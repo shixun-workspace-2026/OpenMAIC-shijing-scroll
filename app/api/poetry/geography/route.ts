@@ -1,0 +1,58 @@
+import type { NextRequest } from 'next/server';
+import { NextResponse } from 'next/server';
+import { z } from 'zod';
+import { apiError } from '@/lib/server/api-response';
+import { withRequestOwner } from '@/lib/server/identity/with-owner';
+import {
+  analyzePoetryGeography,
+  findRelatedPoemsByPlace,
+} from '@/lib/server/poetry-geography';
+
+export const runtime = 'nodejs';
+
+const postSchema = z.object({
+  query: z.string().trim().min(2, '请输入至少 2 个字的诗句或诗名。').max(600),
+  title: z.string().trim().max(80).optional(),
+  author: z.string().trim().max(40).optional(),
+});
+
+export async function GET(request: NextRequest) {
+  return withRequestOwner(request, async (_principal, responseHeaders) => {
+    const place = request.nextUrl.searchParams.get('place')?.trim() ?? '';
+    if (!place) {
+      return apiError('INVALID_REQUEST', 400, '请提供地名参数 place。');
+    }
+    const poems = await findRelatedPoemsByPlace(place, 6);
+    responseHeaders.set('cache-control', 'no-store');
+    return NextResponse.json({ place, poems }, { status: 200, headers: responseHeaders });
+  });
+}
+
+export async function POST(request: NextRequest) {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return apiError('INVALID_REQUEST', 400, '请求格式无效。');
+  }
+
+  const parsed = postSchema.safeParse(body);
+  if (!parsed.success) {
+    return apiError(
+      'INVALID_REQUEST',
+      400,
+      parsed.error.issues[0]?.message || '请输入有效的诗句或诗名。',
+    );
+  }
+
+  return withRequestOwner(request, async (_principal, responseHeaders) => {
+    try {
+      const analysis = await analyzePoetryGeography(request, parsed.data);
+      responseHeaders.set('cache-control', 'no-store');
+      return NextResponse.json({ analysis }, { status: 200, headers: responseHeaders });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : '诗词地理分析失败，请稍后重试。';
+      return apiError('UPSTREAM_ERROR', 502, msg);
+    }
+  });
+}

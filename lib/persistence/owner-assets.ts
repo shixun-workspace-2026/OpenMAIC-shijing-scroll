@@ -49,6 +49,7 @@ import type { AssetMeta, AssetRef, BinaryBlob } from '@openmaic/dsl';
 import type { Queryable, WithTransaction } from '@openmaic/storage/document/pg';
 
 import { fenceOwnerWrite } from './owner-merges';
+import { privateLibraryReadsEnabled } from '@/lib/server/identity/registry';
 
 /**
  * The single asset partition every caller shared before per-owner partitions.
@@ -255,6 +256,7 @@ export function createOwnerAssetStore(
     const own = await read(principal);
     if (own !== null) return own;
     const foreign = await foreignReadablePrincipal(queryable, ref, principal.key);
+    if (privateLibraryReadsEnabled() && foreign !== LEGACY_SHARED_ASSET_PRINCIPAL) return null;
     return foreign === undefined ? null : read({ key: foreign });
   }
 
@@ -301,6 +303,7 @@ export function createOwnerAssetStore(
       // `undefined` is "this byte layer cannot sign", independent of the entry.
       if (own !== null) return own;
       const foreign = await foreignReadablePrincipal(queryable, ref, principal.key);
+      if (privateLibraryReadsEnabled() && foreign !== LEGACY_SHARED_ASSET_PRINCIPAL) return null;
       return foreign === undefined ? null : resolveIndirect({ key: foreign }, ref, request);
     };
   }

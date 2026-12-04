@@ -1,0 +1,15 @@
+.background {
+  background: radial-gradient(ellipse at 50% 42%, #faf8f2 0%, #f5f0e5 66%, #efe9da 100%);
+}
+
+.slideArea {
+  background: transparent;
+}
+
+.decoration {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}

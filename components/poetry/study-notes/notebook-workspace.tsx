@@ -1,0 +1,479 @@
+'use client';
+import { useEffect, useRef, useState } from 'react';
+import { useShijingAuth } from '@/lib/store/shijing-auth';
+import { ShijingAuthMenu } from '../auth-menu';
+import {
+  emptyNotebook,
+  validateNotebookDocument,
+  notebookMarkdown,
+} from '@/lib/poetry/notebook-document';
+import {
+  notebookDraftKey,
+  notebookRequest,
+  downloadNotebooks,
+  downloadMarkdown,
+} from '@/lib/poetry/notebook-client';
+import { notesChanged, studyIdentity, StudyNoteRequestError } from '@/lib/poetry/study-note-client';
+import type {
+  Notebook,
+  NotebookDocument,
+  NotebookPage,
+  NotebookSource,
+} from '@/lib/poetry/notebook-types';
+import { useNotesResource } from './use-study-notes';
+import { NotebookEditor } from './notebook-editor';
+import styles from './study-notes.module.css';
+
+type Draft = Notebook & { dirty: boolean };
+function readDrafts(key: string): Record<string, Draft> {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(key) || '{}');
+    const out: Record<string, Draft> = {};
+    for (const [id, v] of Object.entries(raw)) {
+      const d = v as Draft;
+      if (
+        d.id === id &&
+        /^[a-f0-9-]{36}$/i.test(id) &&
+        typeof d.title === 'string' &&
+        d.title.length <= 120 &&
+        Number.isInteger(d.revision) &&
+        d.revision >= 0 &&
+        d.dirty === true
+      ) {
+        validateNotebookDocument(d.document);
+        out[id] = d;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+export function NotebookWorkspace({
+  pending,
+  onInserted,
+}: {
+  pending?: NotebookSource | null;
+  onInserted?: (id: string) => void;
+}) {
+  const auth = useShijingAuth();
+  const identity = `${auth.authVersion}:${auth.ownerId}`;
+  return (
+    <Workspace
+      key={identity}
+      owner={auth.ownerId ?? 'guest'}
+      identity={identity}
+      pending={pending}
+      onInserted={onInserted}
+    />
+  );
+}
+function Workspace({
+  owner,
+  identity,
+  pending,
+  onInserted,
+}: {
+  owner: string;
+  identity: string;
+  pending?: NotebookSource | null;
+  onInserted?: (id: string) => void;
+}) {
+  const [q, setQ] = useState(''),
+    [page, setPage] = useState(1),
+    [book, setBook] = useState<Draft | null>(null),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(''),
+    [notice, setNotice] = useState(''),
+    [epoch, setEpoch] = useState(0),
+    [confirmDelete, setConfirmDelete] = useState(false),
+    [confirmReload, setConfirmReload] = useState(false),
+    [conflicted, setConflicted] = useState(false);
+  const key = notebookDraftKey(owner),
+    [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const draftRef = useRef(drafts);
+  draftRef.current = drafts;
+  const busyRef = useRef(false);
+  const list = useNotesResource<NotebookPage>(
+    `?q=${encodeURIComponent(q)}&page=${page}`,
+    '/api/poetry/notebooks',
+  );
+  useEffect(() => {
+    const refresh = () => {
+      const next = readDrafts(key);
+      draftRef.current = next;
+      setDrafts(next);
+    };
+    refresh();
+    window.addEventListener('shijing-notebook-drafts', refresh);
+    return () => window.removeEventListener('shijing-notebook-drafts', refresh);
+  }, [key]);
+  const remember = (next: Draft | null, removeId?: string) => {
+    const all = { ...readDrafts(key), ...draftRef.current };
+    if (removeId) delete all[removeId];
+    if (next?.dirty) all[next.id] = next;
+    draftRef.current = all;
+    setDrafts(all);
+    try {
+      sessionStorage.setItem(key, JSON.stringify(all));
+      window.dispatchEvent(new Event('shijing-notebook-drafts'));
+    } catch {
+      setError('本地草稿空间不足，请及时保存或导出当前笔记。');
+    }
+  };
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (Object.keys(draftRef.current).length) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
+  const update = (patch: Partial<Draft>) => {
+    if (!book) return;
+    const next = { ...book, ...patch, dirty: true };
+    setBook(next);
+    remember(next);
+    setNotice('未保存 · 草稿留在本页浏览器会话中');
+  };
+  const open = async (id: string, cloud = false) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setError('');
+    setConfirmDelete(false);
+    setConfirmReload(false);
+    setConflicted(false);
+    try {
+      const local = draftRef.current[id];
+      if (local && !cloud) {
+        setBook(local);
+        setEpoch((n) => n + 1);
+        setNotice('已恢复本地草稿，保存后同步到书斋。');
+        return;
+      }
+      const result = await notebookRequest<{ notebook: Notebook }>(`?id=${id}`);
+      if (studyIdentity() !== identity) return;
+      if (cloud) remember(null, id);
+      setBook({ ...result.notebook, dirty: false });
+      setEpoch((n) => n + 1);
+      setNotice('已打开云端札记');
+    } catch (e) {
+      if (studyIdentity() === identity) setError(e instanceof Error ? e.message : '打开失败。');
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
+  const create = () => {
+    if (busy) return;
+    const id = crypto.randomUUID(),
+      now = new Date().toISOString();
+    const next: Draft = {
+      id,
+      title: '未题名札记',
+      document: emptyNotebook(),
+      revision: 0,
+      preview: '',
+      poemCount: 0,
+      createdAt: now,
+      updatedAt: now,
+      dirty: true,
+      availableSourceIds: [],
+    };
+    setBook(next);
+    remember(next);
+    setEpoch((n) => n + 1);
+    setError('');
+    setConfirmDelete(false);
+    setConfirmReload(false);
+    setNotice('给札记起个名字，再写下第一段感悟。');
+    setConflicted(false);
+  };
+  const save = async () => {
+    if (!book || busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await notebookRequest<{ notebook: Notebook }>('', {
+        method: book.revision ? 'PATCH' : 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          id: book.id,
+          title: book.title,
+          document: book.document,
+          ...(book.revision ? { expectedRevision: book.revision } : {}),
+        }),
+      });
+      if (studyIdentity() !== identity) return;
+      setBook({ ...result.notebook, dirty: false });
+      remember(null, book.id);
+      setConflicted(false);
+      setNotice('已保存到我的书斋');
+      notesChanged();
+    } catch (e) {
+      if (studyIdentity() === identity) {
+        setError(e instanceof Error ? e.message : '保存失败，草稿仍保留。');
+        if (e instanceof StudyNoteRequestError && e.status === 409) {
+          setConflicted(true);
+          setNotice('可先导出当前草稿，再载入云端版本进行核对。');
+        }
+      }
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
+  const exportBook = async () => {
+    if (!book) return;
+    try {
+      if (book.dirty || !book.revision)
+        downloadMarkdown(
+          new Blob(
+            [`# ${book.title.replace(/[\r\n<>]/g, ' ')}\n\n${notebookMarkdown(book.document)}`],
+            { type: 'text/markdown;charset=utf-8' },
+          ),
+          '诗境-札记草稿.md',
+        );
+      else await downloadNotebooks(book.id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '导出失败。');
+    }
+  };
+  if (!list.signedIn)
+    return (
+      <div className={styles.scope}>
+        <p className={styles.hint}>登录后，新建札记，可把多首诗、赏析与课堂讲解收入同一篇笔记。</p>
+        {pending && <p className={styles.hint}>请先登录，再重新选择要收入的摘录。</p>}
+        <ShijingAuthMenu triggerLabel="登录后保存札记" />
+      </div>
+    );
+  return (
+    <section className={styles.scope} aria-label="我的札记本">
+      {pending && !book && (
+        <div className={styles.pending} role="status">
+          已选中摘录：{pending.text.slice(0, 70)}
+          {pending.text.length > 70 ? '…' : ''}
+          <br />
+          请打开一本札记，或新建札记收入。
+        </div>
+      )}
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
+      {book ? (
+        <>
+          <div className={styles.actions}>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setBook(null);
+                setError('');
+                setNotice('');
+              }}
+            >
+              返回札记目录
+            </button>
+            <button type="button" disabled={busy} onClick={create}>
+              新建札记
+            </button>
+          </div>
+          <label className={styles.search}>
+            札记名称
+            <input
+              aria-label="札记名称"
+              value={book.title}
+              maxLength={120}
+              disabled={busy}
+              onChange={(e) => update({ title: e.target.value })}
+            />
+          </label>
+          <p className={styles.hint}>可收入多首诗的引文，并在引文之间直接书写。</p>
+          <NotebookEditor
+            key={`${book.id}:${epoch}`}
+            document={book.document}
+            availableSourceIds={book.availableSourceIds}
+            pending={pending ?? null}
+            onInserted={onInserted ?? (() => {})}
+            onChange={(document: NotebookDocument) => update({ document })}
+            disabled={busy}
+          />
+          <div className={styles.actions}>
+            <button
+              type="button"
+              className={styles.primary}
+              disabled={busy || !book.title.trim() || !book.dirty}
+              onClick={() => void save()}
+            >
+              {busy ? '处理中…' : '保存札记'}
+            </button>
+            <button type="button" disabled={busy} onClick={() => void exportBook()}>
+              导出 Markdown
+            </button>
+          </div>
+          <p className={styles.hint} role="status" aria-live="polite">
+            {notice || (book.dirty ? '未保存' : '已保存')}
+          </p>
+          {(book.revision > 0 || conflicted) && (
+            <div className={styles.actions}>
+              <button type="button" disabled={busy} onClick={() => setConfirmReload(true)}>
+                载入云端版本
+              </button>
+              {book.revision > 0 && (
+                <button type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>
+                  删除札记
+                </button>
+              )}
+            </div>
+          )}
+          {confirmReload && (
+            <div className={styles.pending}>
+              <p>载入云端版本会替换当前草稿。可以先导出保留。</p>
+              <button type="button" disabled={busy} onClick={() => void open(book.id, true)}>
+                确认替换当前草稿
+              </button>
+              <button type="button" onClick={() => setConfirmReload(false)}>
+                取消
+              </button>
+            </div>
+          )}
+          {confirmDelete && (
+            <div className={styles.pending}>
+              <p>确认删除《{book.title}》？</p>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  busyRef.current = true;
+                  setBusy(true);
+                  try {
+                    await notebookRequest('', {
+                      method: 'DELETE',
+                      headers: { 'content-type': 'application/json' },
+                      body: JSON.stringify({ id: book.id, expectedRevision: book.revision }),
+                    });
+                    if (studyIdentity() !== identity) return;
+                    remember(null, book.id);
+                    setBook(null);
+                    setConfirmDelete(false);
+                    notesChanged();
+                  } catch (e) {
+                    setError(e instanceof Error ? e.message : '删除失败。');
+                  } finally {
+                    busyRef.current = false;
+                    setBusy(false);
+                  }
+                }}
+              >
+                确认删除
+              </button>
+              <button type="button" onClick={() => setConfirmDelete(false)}>
+                取消
+              </button>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <div className={styles.groupHeader}>
+            <h3>我的札记</h3>
+            <button type="button" disabled={busy} className={styles.primary} onClick={create}>
+              新建札记
+            </button>
+          </div>
+          <label className={styles.search}>
+            搜索札记
+            <input
+              type="search"
+              value={q}
+              maxLength={100}
+              placeholder="札记名、诗题、作者或正文"
+              onChange={(e) => {
+                setQ(e.target.value);
+                setPage(1);
+              }}
+            />
+          </label>
+          {Object.values(drafts).length > 0 && (
+            <div className={styles.draftShelf}>
+              <p className={styles.hint}>本地未保存草稿</p>
+              {Object.values(drafts).map((d) => (
+                <div key={d.id} className={styles.actions}>
+                  <button type="button" disabled={busy} onClick={() => void open(d.id)}>
+                    {d.title || '未题名札记'} · 恢复草稿
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      if (window.confirm('丢弃这份本地草稿？')) remember(null, d.id);
+                    }}
+                  >
+                    丢弃草稿
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {list.error ? (
+            <p role="alert" className={styles.error}>
+              {list.error}
+              <button type="button" onClick={list.reload}>
+                重试
+              </button>
+            </p>
+          ) : list.loading ? (
+            <p role="status">正在翻阅札记…</p>
+          ) : list.data?.notebooks.length ? (
+            list.data.notebooks.map((n) => (
+              <article className={styles.notebookCard} key={n.id}>
+                <button type="button" disabled={busy} onClick={() => void open(n.id)}>
+                  <strong>{n.title}</strong>
+                  <span>{n.preview.slice(0, 110) || '尚未落笔'}</span>
+                  <small>
+                    {n.poemCount} 首诗 · {new Date(n.updatedAt).toLocaleDateString('zh-CN')}
+                  </small>
+                </button>
+              </article>
+            ))
+          ) : (
+            <p className={styles.empty}>
+              {q ? '没有找到匹配的札记。' : '新建一本札记，收集沿途读到的诗意。'}
+            </p>
+          )}
+          {list.data && list.data.total > 12 && (
+            <nav className={styles.pagination} aria-label="札记分页">
+              <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+                上一页
+              </button>
+              {page} / {Math.ceil(list.data.total / 12)}
+              <button disabled={page * 12 >= list.data.total} onClick={() => setPage((p) => p + 1)}>
+                下一页
+              </button>
+            </nav>
+          )}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              setError('');
+              try {
+                await downloadNotebooks();
+              } catch (e) {
+                setError(e instanceof Error ? e.message : '导出失败。');
+              }
+            }}
+          >
+            导出全部 Markdown
+          </button>
+        </>
+      )}
+    </section>
+  );
+}

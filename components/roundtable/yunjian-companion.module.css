@@ -186,6 +186,31 @@
   color: var(--yj-ink);
 }
 
+.personaToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--yj-rule);
+  border-radius: 999px;
+  background: var(--yj-surface);
+  color: var(--yj-muted);
+  font-size: 11px;
+  line-height: 1.3;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    border-color 160ms ease,
+    color 160ms ease,
+    background-color 160ms ease;
+}
+
+.personaToggle:hover {
+  border-color: var(--yj-green);
+  background: var(--yj-selected);
+  color: var(--yj-green);
+}
+
 /* Compact circular avatar mode (docked or narrow viewport) */
 .dockedWrap {
   position: absolute;
@@ -558,6 +583,86 @@
 .submitBtn:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+.geoQuickPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(43, 91, 76, 0.28);
+  background: rgba(252, 249, 242, 0.94);
+  color: var(--yj-green, #2b5b4c);
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+  box-shadow: 0 4px 12px -6px rgba(34, 46, 40, 0.25);
+  transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+
+.geoQuickPill:hover {
+  background: #2b5b4c;
+  border-color: #2b5b4c;
+  color: #faf7f0;
+  transform: translateY(-1px);
+}
+
+.lessonGeoBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  background: rgba(43, 91, 76, 0.06);
+  border-bottom: 1px solid var(--yj-rule);
+}
+
+.lessonGeoIcon {
+  color: var(--yj-green, #2b5b4c);
+  flex-shrink: 0;
+}
+
+.lessonGeoLabel {
+  font-size: 11.5px;
+  color: var(--yj-muted);
+}
+
+.lessonGeoLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.msgGeoBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px dashed rgba(114, 100, 77, 0.22);
+}
+
+.geoChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(43, 91, 76, 0.28);
+  background: rgba(255, 253, 248, 0.92);
+  color: var(--yj-green, #2b5b4c);
+  font-size: 11.5px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.geoChip:hover {
+  background: #2b5b4c;
+  border-color: #2b5b4c;
+  color: #faf7f0;
 }
 
 @keyframes yunjian-pulse {

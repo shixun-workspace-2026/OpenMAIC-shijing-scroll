@@ -3,10 +3,10 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
 import {
+  getYunjianPersona,
   resolveYunjianVideoState,
-  YUNJIAN_AVATAR,
+  YUNJIAN_PERSONAS,
   YUNJIAN_QUICK_PROMPTS,
-  YUNJIAN_VIDEOS,
 } from '@/lib/poetry/yunjian';
 
 vi.mock('@/lib/server/resolve-model', () => ({
@@ -36,15 +36,21 @@ describe('Yunjian 24fps living-painting video state machine and assets', () => {
     );
   });
 
-  it('ships all 3 Wan 24fps MP4 video loops, posters, and circular avatar', () => {
+  it('ships all 3 Wan living-painting MP4 loops, posters, and circular avatars for female and male personas', () => {
     const publicDir = path.resolve(process.cwd(), 'public');
-    expect(fs.existsSync(path.join(publicDir, YUNJIAN_AVATAR.replace(/^\//, '')))).toBe(true);
-    for (const item of Object.values(YUNJIAN_VIDEOS)) {
-      const videoPath = path.join(publicDir, item.src.replace(/^\//, ''));
-      const posterPath = path.join(publicDir, item.poster.replace(/^\//, ''));
-      expect(fs.existsSync(videoPath), `Missing video: ${item.src}`).toBe(true);
-      expect(fs.statSync(videoPath).size).toBeGreaterThan(20_000);
-      expect(fs.existsSync(posterPath), `Missing poster: ${item.poster}`).toBe(true);
+    for (const persona of Object.values(YUNJIAN_PERSONAS)) {
+      expect(getYunjianPersona(persona.id).id).toBe(persona.id);
+      expect(
+        fs.existsSync(path.join(publicDir, persona.avatar.replace(/^\//, ''))),
+        `Missing avatar: ${persona.avatar}`,
+      ).toBe(true);
+      for (const item of Object.values(persona.videos)) {
+        const videoPath = path.join(publicDir, item.src.replace(/^\//, ''));
+        const posterPath = path.join(publicDir, item.poster.replace(/^\//, ''));
+        expect(fs.existsSync(videoPath), `Missing video: ${item.src}`).toBe(true);
+        expect(fs.statSync(videoPath).size).toBeGreaterThan(20_000);
+        expect(fs.existsSync(posterPath), `Missing poster: ${item.poster}`).toBe(true);
+      }
     }
     expect(YUNJIAN_QUICK_PROMPTS.length).toBeGreaterThanOrEqual(3);
   });

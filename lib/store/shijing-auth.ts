@@ -8,6 +8,9 @@ export interface ShijingAuthUser {
   readonly displayName: string;
   readonly avatar: string;
   readonly createdAt: string;
+  readonly role?: 'user' | 'admin';
+  readonly status?: 'active' | 'disabled';
+  readonly lastLoginAt?: string | null;
 }
 
 export interface ShijingPendingClaim {
@@ -39,7 +42,10 @@ interface ShijingAuthState extends ShijingAuthSnapshot {
   claimGuestWork: () => Promise<{ status: string }>;
 }
 
-let inflightRefresh: Promise<ShijingAuthSnapshot | null> | null = null;
+let inflightRefresh: {
+  version: number;
+  promise: Promise<ShijingAuthSnapshot | null>;
+} | null = null;
 
 async function parseErrorMessage(response: Response, fallback: string): Promise<string> {
   try {
@@ -67,16 +73,18 @@ export const useShijingAuth = create<ShijingAuthState>((set, get) => ({
   authVersion: 0,
 
   refresh: async () => {
-    if (inflightRefresh) return inflightRefresh;
+    const version = get().authVersion;
+    if (inflightRefresh?.version === version) return inflightRefresh.promise;
     set({ loading: true });
-    inflightRefresh = (async () => {
+    const promise = (async () => {
       try {
         const res = await fetch('/api/auth/me', { cache: 'no-store' });
         if (!res.ok) {
-          set({ loaded: true, loading: false });
+          if (get().authVersion === version) set({ loaded: true, loading: false });
           return null;
         }
         const data = (await res.json()) as ShijingAuthSnapshot;
+        if (get().authVersion !== version) return null;
         set({
           loaded: true,
           loading: false,
@@ -88,13 +96,14 @@ export const useShijingAuth = create<ShijingAuthState>((set, get) => ({
         });
         return data;
       } catch {
-        set({ loaded: true, loading: false });
+        if (get().authVersion === version) set({ loaded: true, loading: false });
         return null;
       } finally {
-        inflightRefresh = null;
+        if (inflightRefresh?.version === version) inflightRefresh = null;
       }
     })();
-    return inflightRefresh;
+    inflightRefresh = { version, promise };
+    return promise;
   },
 
   login: async ({ username, password }) => {
@@ -148,10 +157,14 @@ export const useShijingAuth = create<ShijingAuthState>((set, get) => ({
   },
 
   logout: async () => {
-    await fetch('/api/auth/logout', { method: 'POST' });
+    const response = await fetch('/api/auth/logout', { method: 'POST' });
+    if (!response.ok) throw new Error(await parseErrorMessage(response, '退出失败，请稍后重试。'));
     set((state) => ({
       mode: 'guest',
+      ownerId: null,
       user: null,
+      courseCount: 0,
+      loaded: false,
       pendingClaim: null,
       authVersion: state.authVersion + 1,
     }));

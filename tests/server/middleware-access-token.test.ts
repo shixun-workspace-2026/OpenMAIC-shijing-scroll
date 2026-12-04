@@ -60,6 +60,17 @@ describe('middleware access-token gate', () => {
     const response = await middleware(apiRequest());
     expect(response.status).toBe(401);
   });
+
+  it('allows public plaza reads while retaining access-code protection on author and admin endpoints', async () => {
+    for (const path of ['/api/poetry/plaza', '/api/poetry/plaza/pub_1', '/api/poetry/plaza/pub_1/media?ref=asset']) {
+      const response = await middleware(new NextRequest(`http://localhost${path}`));
+      expect(response.headers.get('x-middleware-next')).toBe('1');
+    }
+    for (const path of ['/api/poetry/publications', '/api/admin/publications', '/api/poetry/plaza-other']) {
+      expect((await middleware(new NextRequest(`http://localhost${path}`))).status).toBe(401);
+    }
+    expect((await middleware(new NextRequest('http://localhost/api/poetry/plaza', { method:'POST' }))).status).toBe(401);
+  });
 });
 
 // The retired classroom chat route has no handler. The access gate still

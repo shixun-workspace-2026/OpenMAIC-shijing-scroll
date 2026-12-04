@@ -16,6 +16,7 @@ import {
   Repeat,
   BookOpen,
   Loader2,
+  NotebookPen,
   Volume2,
   Quote,
   X,
@@ -27,6 +28,8 @@ import { useAudioRecorder } from '@/lib/hooks/use-audio-recorder';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { toast } from 'sonner';
 import { useSettingsStore, PLAYBACK_SPEEDS } from '@/lib/store/settings';
+import { useStageStore } from '@/lib/store/stage';
+import { requestNotebookExcerpt } from '@/lib/poetry/notebook-client';
 import { useModelCapabilities } from '@/lib/model-settings/use-model-settings';
 import { useASRAvailable } from '@/lib/hooks/use-asr-available';
 import { ProactiveCard } from '@/components/chat/proactive-card';
@@ -243,6 +246,9 @@ export function Roundtable({
   const setAutoPlayLecture = useSettingsStore((s) => s.setAutoPlayLecture);
   const playbackSpeed = useSettingsStore((s) => s.playbackSpeed);
   const setPlaybackSpeed = useSettingsStore((s) => s.setPlaybackSpeed);
+  const stageId = useStageStore((s) => s.stage?.id);
+  const currentSceneId = useStageStore((s) => s.currentSceneId);
+  const [excerptedText, setExcerptedText] = useState<string | null>(null);
   const [isInputOpen, setIsInputOpen] = useState(false);
   const [isVoiceOpen, setIsVoiceOpen] = useState(false);
   const [inputValue, setInputValue] = useState('');
@@ -1868,6 +1874,7 @@ export function Roundtable({
                       )}
                     >
                       <div
+                        data-speaker-role={bubbleRole}
                         onClick={(e) => {
                           e.stopPropagation();
                           if (bubbleRole === 'user') return;
@@ -1936,27 +1943,59 @@ export function Roundtable({
                           })()}
 
                         <div ref={bubbleScrollRef} className="overflow-y-auto scrollbar-hide">
-                          {/* Agent name + audio indicator header */}
+                          {/* Agent name + audio indicator + quick notebook excerpt header */}
                           {bubbleRole !== 'user' && bubbleName && (
-                            <div className="flex items-center gap-1 mb-0.5">
-                              <span className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 truncate">
-                                {bubbleName}
-                              </span>
-                              {(() => {
-                                const aiState =
-                                  speakingAgentId === audioAgentId
-                                    ? (audioIndicatorState ?? 'idle')
-                                    : 'idle';
-                                if (aiState === 'generating')
-                                  return (
-                                    <Loader2 className="w-3 h-3 text-amber-500 dark:text-amber-400 animate-spin" />
-                                  );
-                                if (aiState === 'playing')
-                                  return (
-                                    <Volume2 className="w-3 h-3 text-gray-400 dark:text-gray-500" />
-                                  );
-                                return null;
-                              })()}
+                            <div className="flex items-center justify-between gap-2 mb-0.5">
+                              <div className="flex items-center gap-1 min-w-0">
+                                <span className="text-[10px] font-semibold text-gray-400 dark:text-gray-500 truncate">
+                                  {bubbleName}
+                                </span>
+                                {(() => {
+                                  const aiState =
+                                    speakingAgentId === audioAgentId
+                                      ? (audioIndicatorState ?? 'idle')
+                                      : 'idle';
+                                  if (aiState === 'generating')
+                                    return (
+                                      <Loader2 className="w-3 h-3 text-amber-500 dark:text-amber-400 animate-spin" />
+                                    );
+                                  if (aiState === 'playing')
+                                    return (
+                                      <Volume2 className="w-3 h-3 text-gray-400 dark:text-gray-500" />
+                                    );
+                                  return null;
+                                })()}
+                              </div>
+                              {stageId &&
+                                !isBubbleLoading &&
+                                sourceText &&
+                                sourceText.trim() &&
+                                sourceText !== idleText && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      const trimmed = sourceText.trim();
+                                      const isAnswer = bubbleRole === 'agent';
+                                      requestNotebookExcerpt({
+                                        stageId,
+                                        sceneId: currentSceneId ?? undefined,
+                                        kind: isAnswer ? 'answer' : 'lecture',
+                                        text: trimmed,
+                                        label: isAnswer ? '先生回答 · AI' : '课堂讲解 · AI',
+                                      });
+                                      setExcerptedText(trimmed);
+                                    }}
+                                    className="inline-flex items-center gap-1 shrink-0 rounded-full border border-[#d6d0c4] bg-[#faf7f0] px-2 py-0.5 text-[10.5px] font-medium text-[#3f5770] hover:border-[#3f5770]/50 hover:bg-[#eef3f7] transition-colors cursor-pointer"
+                                    title="将当前这段讲解收入右侧读书札记"
+                                    aria-label="将当前这段讲解收入札记"
+                                  >
+                                    <NotebookPen className="w-2.5 h-2.5" aria-hidden="true" />
+                                    <span>
+                                      {excerptedText === sourceText.trim() ? '已收入札记' : '收入札记'}
+                                    </span>
+                                  </button>
+                                )}
                             </div>
                           )}
                           {isBubbleLoading ? (

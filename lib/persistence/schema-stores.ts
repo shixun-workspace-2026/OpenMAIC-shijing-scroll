@@ -29,6 +29,7 @@ import { PBL_MIGRATIONS } from './pbl-studies';
 import { SESSION_MATERIAL_LINK_MIGRATIONS } from './session-material-links';
 import { STAGE_META_MIGRATIONS } from './stage-meta';
 import { WORKSPACE_MODEL_CONFIG_MIGRATIONS } from './workspace-model-config';
+import { STUDY_NOTE_MIGRATIONS } from './study-notes';
 
 export const APP_SCHEMA_STORES: readonly SchemaMigrationSet[] = [
   RUNTIME_PG_MIGRATIONS,
@@ -49,4 +50,5 @@ export const APP_SCHEMA_STORES: readonly SchemaMigrationSet[] = [
   SANDBOX_ENVIRONMENT_MIGRATIONS,
   PBL_PROJECT_MIGRATIONS,
   PBL_MIGRATIONS,
+  STUDY_NOTE_MIGRATIONS,
 ];

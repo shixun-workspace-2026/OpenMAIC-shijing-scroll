@@ -1,0 +1,50 @@
+'use client';
+import { noteRequest, studyIdentity } from './study-note-client';
+import type { ExcerptKind, NotebookSource } from './notebook-types';
+export const notebookRequest = <T>(path: string, init?: RequestInit) =>
+  noteRequest<T>(path, init, '/api/poetry/notebooks');
+export interface ExcerptIntent {
+  stageId: string;
+  kind: ExcerptKind;
+  text: string;
+  sceneId?: string | null;
+  poemTitle?: string;
+  poemAuthor?: string;
+  verseKey?: string | null;
+  label?: string;
+}
+export const excerptEvent = 'shijing-notebook-excerpt';
+export function requestNotebookExcerpt(intent: ExcerptIntent) {
+  window.dispatchEvent(
+    new CustomEvent(excerptEvent, {
+      detail: { ...intent, identity: studyIdentity(), requestId: crypto.randomUUID() },
+    }),
+  );
+}
+export async function downloadNotebooks(id?: string) {
+  const identity = studyIdentity();
+  const response = await fetch(
+    `/api/poetry/notebooks?view=export${id ? `&id=${encodeURIComponent(id)}` : ''}`,
+    { cache: 'no-store' },
+  );
+  if (!response.ok) {
+    const d = await response.json().catch(() => null);
+    throw new Error(d?.error || '导出失败，请重试。');
+  }
+  const blob = await response.blob();
+  if (studyIdentity() !== identity) throw new Error('账号已切换，请重新导出。');
+  downloadMarkdown(blob, id ? '诗境-札记.md' : '诗境-全部札记.md');
+}
+export function downloadMarkdown(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+export const notebookDraftKey = (owner: string) =>
+  `shijing-notebook-drafts:v2:${encodeURIComponent(owner)}`;
+export function sourceHref(s: NotebookSource) {
+  return s.stageId ? `/classroom/${encodeURIComponent(s.stageId)}` : null;
+}

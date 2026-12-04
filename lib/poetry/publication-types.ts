@@ -1,0 +1,44 @@
+import type { Slide } from '@openmaic/dsl';
+
+export type PublicationState = 'published' | 'withdrawn' | 'removed';
+export interface PublicScene {
+  id: string;
+  title: string;
+  slide: Slide | null;
+  narration: { text: string; audioRef: string | null }[];
+  texts: string[];
+  media: { kind: 'image' | 'video' | 'audio'; ref: string }[];
+}
+export interface PublicationSummary {
+  id: string;
+  title: string;
+  description: string;
+  authorName: string;
+  coverRef: string | null;
+  revision: number;
+  sceneCount: number;
+  publishedAt: string;
+  updatedAt: string;
+}
+export interface PublicPublication extends PublicationSummary {
+  scenes: PublicScene[];
+}
+export interface OwnedPublication extends PublicationSummary {
+  stageId: string;
+  status: PublicationState;
+  ownerId: string;
+  coverSource: string | null;
+}
+export interface PublicationPage<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+export interface PublicationDraft {
+  publication: OwnedPublication | null;
+  name: string;
+  description: string;
+  generationComplete: boolean;
+  images: { ref: string; label: string }[];
+}

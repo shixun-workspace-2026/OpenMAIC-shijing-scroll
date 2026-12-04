@@ -39,7 +39,7 @@ const functions = [
   {
     title: '诗人对话',
     description: '选一位诗人聊聊，回看你们的对话。',
-    href: '/poets',
+    href: '/poets/chat',
     image: '/poetry/scroll/panel-04.webp',
     position: '21% 45%',
   },

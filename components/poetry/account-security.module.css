@@ -1,0 +1,107 @@
+.dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(420px, calc(100% - 32px));
+  height: fit-content;
+  max-height: 90dvh;
+  overflow-y: auto;
+  padding: 26px;
+  border: 1px solid #dcd8ca;
+  border-radius: 5px;
+  background: #f8f5ed;
+  color: #353b32;
+  font:
+    400 14px/1.8 'Noto Sans SC',
+    'Microsoft YaHei',
+    sans-serif;
+  box-shadow: 0 20px 70px #252c2533;
+}
+.dialog::backdrop {
+  background: #252b2966;
+  backdrop-filter: blur(3px);
+}
+.dialog * {
+  box-sizing: border-box;
+}
+.dialog button,
+.dialog input {
+  font: inherit;
+}
+.dialog :is(button, input):focus-visible {
+  outline: 2px solid #9a4836;
+  outline-offset: 3px;
+}
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid #dcd8ca;
+  padding-bottom: 13px;
+}
+.header h2 {
+  font:
+    500 24px 'Noto Serif SC',
+    'SimSun',
+    serif;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+.header button {
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  border: 0;
+  background: transparent;
+  color: #7d8073;
+  cursor: pointer;
+}
+.hint {
+  color: #7d8073;
+  font-size: 13px;
+}
+.field {
+  display: grid;
+  gap: 6px;
+  margin: 16px 0;
+}
+.field input {
+  width: 100%;
+  border: 1px solid #dcd8ca;
+  border-radius: 3px;
+  padding: 9px 12px;
+  background: #fffefa;
+  color: #353b32;
+}
+.error {
+  color: #9a4836;
+  padding: 10px 12px;
+  border: 1px solid #bb665440;
+  background: #ad514c0a;
+}
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 24px;
+}
+.actions button {
+  padding: 8px 16px;
+  border: 1px solid #dcd8ca;
+  border-radius: 3px;
+  background: transparent;
+  color: #353b32;
+  cursor: pointer;
+}
+.actions .primary {
+  background: #9a4836;
+  color: #fffdf5;
+  border-color: #9a4836;
+}
+.dialog button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}

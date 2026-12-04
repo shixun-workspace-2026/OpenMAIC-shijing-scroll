@@ -50,10 +50,37 @@ import { useCanvasStore } from '@/lib/store/canvas';
 import { useSettingsStore } from '@/lib/store/settings';
 import { ttsSelection } from '@/lib/audio/tts-selection';
 import { BrowserSpeechPlayer, type SpeechLineSettings } from '@/lib/audio/browser-speech-player';
+import { db } from '@/lib/device-storage/database';
+import { getYunjianPersona, readYunjianPersona } from '@/lib/poetry/yunjian';
 import { createLogger } from '@/lib/logger';
 import i18n from '@/lib/i18n/config';
 
 const log = createLogger('PlaybackEngine');
+
+function lectureSpeechHash(text: string): string {
+  let hash = 5381;
+  for (let i = 0; i < text.length; i += 1) {
+    hash = ((hash << 5) + hash + text.charCodeAt(i)) >>> 0;
+  }
+  return hash.toString(36);
+}
+
+function base64ToAudioBlob(base64: string, format: string): Blob {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  const mime =
+    format === 'wav'
+      ? 'audio/wav'
+      : format === 'ogg'
+        ? 'audio/ogg'
+        : format === 'webm'
+          ? 'audio/webm'
+          : 'audio/mpeg';
+  return new Blob([bytes], { type: mime });
+}
 
 export class PlaybackEngine {
   private scenes: Scene[] = [];
@@ -87,6 +114,7 @@ export class PlaybackEngine {
   private speechTimerStart: number = 0; // Date.now() when timer was scheduled
   private speechTimerRemaining: number = 0; // remaining ms (set on pause)
   private playbackGeneration: number = 0;
+  private serverTtsAbort: AbortController | null = null;
   // Keep the cursor on speech for progress/persistence; defer its cues until playback starts.
   private pendingNavigationSpeechIndex: number | null = null;
 
@@ -490,6 +518,8 @@ export class PlaybackEngine {
   // ==================== Private ====================
 
   private invalidatePlaybackGeneration(): number {
+    this.serverTtsAbort?.abort();
+    this.serverTtsAbort = null;
     this.playbackGeneration += 1;
     return this.playbackGeneration;
   }
@@ -646,14 +676,26 @@ export class PlaybackEngine {
           .then((audioStarted) => {
             if (!this.isCurrentGeneration(generation)) return;
             if (!audioStarted) {
-              // No pre-generated audio — try browser-native TTS only when it is
-              // the selected provider AND actually enabled (opt-in, #665).
+              const selection = ttsSelection();
+              // No pre-generated audio — try browser-native TTS when it is selected,
+              // or synthesize on-demand via qwen-tts for existing classrooms that
+              // were generated before server TTS was enabled.
               if (
                 hasText &&
-                ttsSelection()?.providerId === 'browser-native-tts' &&
+                selection?.providerId === 'browser-native-tts' &&
                 this.browserSpeech.isSupported()
               ) {
                 this.playBrowserSpeech(speechAction.text, generation, scheduleReadingTimer);
+              } else if (
+                hasText &&
+                typeof window !== 'undefined' &&
+                selection?.providerId === 'qwen-tts'
+              ) {
+                void this.playServerSpeechOnDemand(
+                  speechAction.text,
+                  generation,
+                  scheduleReadingTimer,
+                );
               } else {
                 scheduleReadingTimer();
               }
@@ -765,6 +807,107 @@ export class PlaybackEngine {
       this.callbacks.onSpeechEnd?.();
       if (this.mode === 'playing') this.processNext(generation);
     };
+  }
+
+  /**
+   * On-demand server TTS (qwen-tts) for classrooms generated before server TTS
+   * was configured, cached in IndexedDB keyed by Yunjian's active persona voice.
+   */
+  private async playServerSpeechOnDemand(
+    text: string,
+    generation: number,
+    fallback: () => void,
+  ): Promise<void> {
+    const cleanText = text.trim();
+    if (!cleanText || !this.isCurrentGeneration(generation) || this.mode !== 'playing') {
+      return;
+    }
+
+    const persona = readYunjianPersona();
+    const profile = getYunjianPersona(persona);
+    const cacheId = `lecture-tts:qwen-tts:${persona}:${lectureSpeechHash(cleanText)}`;
+
+    // 1. Fast path: replay from local IndexedDB audioFiles cache if already synthesized
+    try {
+      const cachedStarted = await this.audioPlayer.play(cacheId);
+      if (!this.isCurrentGeneration(generation)) return;
+      if (cachedStarted) return;
+    } catch {
+      // Proceed to on-demand synthesis
+    }
+
+    // 2. Synthesize via /api/generate/tts with active persona voice (Serena / Moon)
+    const controller = new AbortController();
+    this.serverTtsAbort?.abort();
+    this.serverTtsAbort = controller;
+
+    try {
+      const speed = useSettingsStore.getState().ttsSpeed ?? 1;
+      const response = await fetch('/api/generate/tts', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          text: cleanText,
+          audioId: cacheId,
+          ttsVoice: profile.qwenVoice,
+          ttsSpeed: speed,
+        }),
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        if (this.isCurrentGeneration(generation) && this.mode === 'playing') fallback();
+        return;
+      }
+
+      const payload = (await response.json()) as {
+        data?: { base64?: string; format?: string };
+        base64?: string;
+        format?: string;
+      };
+      const base64 = payload.data?.base64 ?? payload.base64;
+      const format = payload.data?.format ?? payload.format ?? 'wav';
+      if (!base64 || !this.isCurrentGeneration(generation) || this.mode !== 'playing') {
+        if (!base64 && this.isCurrentGeneration(generation) && this.mode === 'playing') {
+          fallback();
+        }
+        return;
+      }
+
+      const blob = base64ToAudioBlob(base64, format);
+      try {
+        await db.audioFiles.put({
+          id: cacheId,
+          stageId: this.sceneId || 'lecture',
+          blob,
+          duration: 0,
+          format,
+          text: cleanText,
+          createdAt: Date.now(),
+        });
+      } catch {
+        // IndexedDB failure does not block immediate playback via object URL
+      }
+
+      if (!this.isCurrentGeneration(generation) || this.mode !== 'playing') return;
+
+      const blobUrl = URL.createObjectURL(blob);
+      const started = await this.audioPlayer.play(cacheId, blobUrl);
+      // Release temporary URL once audioPlayer has resolved bytes (or failed)
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+      if (!started && this.isCurrentGeneration(generation) && this.mode === 'playing') {
+        fallback();
+      }
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      log.warn('On-demand lecture TTS fallback to reading timer:', err);
+      if (this.isCurrentGeneration(generation) && this.mode === 'playing') {
+        fallback();
+      }
+    } finally {
+      if (this.serverTtsAbort === controller) {
+        this.serverTtsAbort = null;
+      }
+    }
   }
 
   /**

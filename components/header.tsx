@@ -166,6 +166,7 @@ export function Header({
         {dualStageSwitch}
 
         <HeaderControls
+          showGlobalControls={false}
           mode={mode}
           canEdit={canEdit}
           onToggleEditMode={onToggleEditMode}

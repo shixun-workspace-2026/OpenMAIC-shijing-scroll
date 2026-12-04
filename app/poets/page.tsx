@@ -1,31 +1,27 @@
 import type { Metadata } from 'next';
-import { scrollPoets } from '@/lib/poetry/scroll-poets';
-import { ShijingLink } from '@/components/poetry/shijing-link';
-import styles from '@/components/poetry/shijing-pages.module.css';
-export const metadata: Metadata = { title: '诗人对话 · 诗境' };
-export default function PoetsDirectory() {
+import { searchPoetryAuthors } from '@/lib/server/poetry-authors';
+import { PoetsDirectory } from './poets-directory';
+
+export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: '诗人列传 · 诗境',
+  description: '浏览历代唐宋元清诗人词客小传，点诗见人、以人寻诗，一键生成古诗词声画课堂。',
+};
+
+export default async function PoetsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; dynasty?: string; page?: string }>;
+}) {
+  const params = await searchParams;
+  const q = params.q ?? '';
+  const dynasty = params.dynasty ?? '';
+  const page = Math.max(1, Number.parseInt(params.page ?? '1', 10) || 1);
+
+  const initialData = await searchPoetryAuthors(q, dynasty, page, 18);
+
   return (
-    <main className={styles.page} lang="zh-CN">
-      <div className={styles.wrap}>
-        <h1 className={styles.title}>诗人对话</h1>
-        <p className={styles.intro}>选一位诗人聊聊作品、诗里的景物或你读诗时想到的问题。</p>
-        <div className={styles.grid}>
-          {scrollPoets.map((poet) => (
-            <ShijingLink
-              key={poet.slug}
-              href={`/poets/${poet.slug}`}
-              verse={poet.verse}
-              className={styles.card}
-            >
-              <img src={`/poetry/scroll/poets/${poet.slug}.webp`} alt="" />
-              <h2>{poet.name}</h2>
-              <p>
-                {poet.dynasty} · 《{poet.work}》
-              </p>
-            </ShijingLink>
-          ))}
-        </div>
-      </div>
-    </main>
+    <PoetsDirectory initialData={initialData} initialQuery={q} initialDynasty={dynasty} />
   );
 }

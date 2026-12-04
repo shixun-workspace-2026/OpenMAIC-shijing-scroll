@@ -39,6 +39,8 @@ const log = createLogger('OwnerIdentity');
  */
 
 export interface OwnerAuthenticationOptions {
+  /** Keep course documents and account media readable by their owner only. */
+  readonly privateLibrary?: boolean;
   /**
    * The host's methods, asked in this order. At least one. Include
    * {@link sharedTeamAuthMethod} (last) to keep a `PERSISTENCE_SHARED_OWNER_ID`
@@ -57,6 +59,7 @@ export interface OwnerAuthenticationOptions {
 
 /** The methods core resolves one request with. */
 export interface OwnerAuthConfiguration {
+  readonly privateLibrary?: boolean;
   readonly methods: readonly OwnerAuthMethod[];
   readonly anonymousFallback: boolean;
 }
@@ -222,6 +225,9 @@ export function configureOwnerAuthentication(options: OwnerAuthenticationOptions
   if (options.anonymousFallback !== undefined && typeof options.anonymousFallback !== 'boolean') {
     throw new Error('configureOwnerAuthentication: anonymousFallback must be a boolean.');
   }
+  if (options.privateLibrary !== undefined && typeof options.privateLibrary !== 'boolean') {
+    throw new Error('configureOwnerAuthentication: privateLibrary must be a boolean.');
+  }
   if (options.methods.length === 0) {
     throw new Error(
       'configureOwnerAuthentication needs at least one method; leave it uncalled for the ' +
@@ -241,7 +247,13 @@ export function configureOwnerAuthentication(options: OwnerAuthenticationOptions
   state.configured = {
     methods: Object.freeze([...options.methods]),
     anonymousFallback: options.anonymousFallback ?? true,
+    ...(options.privateLibrary === undefined ? {} : { privateLibrary: options.privateLibrary }),
   };
+}
+
+/** A host privacy policy; request identity is still resolved by the normal seam. */
+export function privateLibraryReadsEnabled(): boolean {
+  return registry().configured?.privateLibrary === true;
 }
 
 /**

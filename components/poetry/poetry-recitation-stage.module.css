@@ -11,6 +11,7 @@
   --pr-font-display: 'Source Han Serif SC', 'Noto Serif SC', 'STSong', 'Songti SC', 'SimSun', serif;
   --pr-font-sub: 'KaiTi', 'Source Han Serif SC', 'STSong', serif;
   --pr-font-body: 'Inter Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  position: relative;
   width: 100%;
   height: 100%;
   display: flex;
@@ -20,10 +21,84 @@
   padding: 16px 24px 20px;
   font-family: var(--pr-font-body);
   color: var(--pr-ink);
+  background: radial-gradient(ellipse at 50% 42%, #faf8f2 0%, #f5f0e5 66%, #efe9da 100%);
   overflow: hidden;
 }
 
+:global(.dark) .stageRoot {
+  background: #111827;
+}
+/* Song-dynasty gongbi corner motifs, restored to the recitation surface. */
+.cornerWillow,
+.cornerPlum {
+  position: absolute;
+  top: 0;
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+  will-change: transform;
+}
+.cornerWillow {
+  left: -4px;
+  top: -4px;
+  width: clamp(180px, min(22vw, 38vh), 330px);
+  opacity: 0.78;
+  transform-origin: 0% 0%;
+  animation: stageWillowSway 11.5s ease-in-out infinite;
+}
+.cornerPlum {
+  right: -2px;
+  top: -2px;
+  width: clamp(220px, min(28vw, 48vh), 410px);
+  opacity: 0.86;
+  transform-origin: 100% 0%;
+  animation: stagePlumBreathe 14s ease-in-out infinite;
+}
+:global(.dark) .cornerWillow,
+:global(.dark) .cornerPlum {
+  opacity: 0;
+}
+@keyframes stageWillowSway {
+  0%,
+  100% {
+    transform: rotate(-1.1deg) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: rotate(1.3deg) translate3d(3px, 1px, 0);
+  }
+}
+@keyframes stagePlumBreathe {
+  0%,
+  100% {
+    transform: rotate(0deg) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: rotate(-0.55deg) translate3d(-1px, 1px, 0);
+  }
+}
+@media (max-width: 960px) {
+  .cornerWillow,
+  .cornerPlum {
+    opacity: 0.42;
+  }
+}
+@media (max-width: 680px) {
+  .cornerWillow,
+  .cornerPlum {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cornerWillow,
+  .cornerPlum {
+    animation: none;
+  }
+}
+
 .stageInner {
+  position: relative;
+  z-index: 2;
   width: min(860px, 100%);
   max-height: 100%;
   display: flex;

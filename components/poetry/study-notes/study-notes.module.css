@@ -1,0 +1,630 @@
+.scope {
+  --sn-ink: #28352f;
+  --sn-paper: #fffdf8;
+  --sn-muted: #69746e;
+  --sn-rule: #dedad0;
+  --sn-green: #315246;
+  --sn-red: #974e40;
+  color: var(--sn-ink);
+  font-size: 14px;
+  line-height: 1.7;
+  min-width: 0;
+}
+.notebookAnchor {
+  position: absolute;
+  top: 16px;
+  right: 0;
+  bottom: 16px;
+  z-index: 34;
+  width: min(400px, calc(100% - 32px));
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+.scope .notebookTrigger {
+  pointer-events: auto;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: 72px;
+  padding: 12px 6px;
+  width: 38px;
+  border-radius: 12px 0 0 12px;
+  min-height: 104px;
+  box-shadow: 0 3px 12px rgb(40 53 47 / 8%);
+}
+.scope .notebookTrigger[hidden] {
+  display: none;
+}
+.pending {
+  border-left: 3px solid var(--sn-red, #974e40);
+  padding: 10px 12px;
+  background: rgb(151 78 64 / 5%);
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+.richEditor {
+  border: 1px solid var(--sn-rule);
+  border-radius: 8px;
+  background: var(--sn-paper);
+  overflow: hidden;
+}
+.richToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px;
+  border-bottom: 1px solid var(--sn-rule);
+}
+.scope .richToolbar button {
+  font-size: 12px;
+  padding: 4px 8px;
+  min-height: 32px;
+}
+.richDocument {
+  min-height: 280px;
+  padding: 14px;
+  outline: none;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.richDocument:focus {
+  box-shadow: inset 0 0 0 1px var(--sn-green);
+}
+.richDocument p {
+  margin: 0 0 12px;
+}
+.richDocument h1 {
+  font-size: 23px;
+  margin: 16px 0 10px;
+}
+.richDocument h2 {
+  font-size: 19px;
+  margin: 14px 0 8px;
+}
+.richDocument ul {
+  list-style: disc;
+  padding-left: 22px;
+}
+.richDocument ol {
+  list-style: decimal;
+  padding-left: 22px;
+}
+.richDocument figure {
+  --excerpt-accent: #9a4638;
+  --excerpt-bg: rgb(154 70 56 / 5.5%);
+  --excerpt-badge-bg: rgb(154 70 56 / 12%);
+  margin: 8px 0;
+  padding: 7px 10px;
+  border-left: 3px solid var(--excerpt-accent);
+  background: var(--excerpt-bg);
+  border-radius: 0 6px 6px 0;
+  white-space: normal;
+  line-height: 1.45;
+}
+.richDocument figure[data-excerpt-kind='verse'],
+.richDocument figure[data-excerpt-kind='poem'] {
+  --excerpt-accent: #9a4638;
+  --excerpt-bg: rgb(154 70 56 / 5.5%);
+  --excerpt-badge-bg: rgb(154 70 56 / 12%);
+}
+.richDocument figure[data-excerpt-kind='annotation'] {
+  --excerpt-accent: #2e604b;
+  --excerpt-bg: rgb(46 96 75 / 5.5%);
+  --excerpt-badge-bg: rgb(46 96 75 / 12%);
+}
+.richDocument figure[data-excerpt-kind='translation'] {
+  --excerpt-accent: #2f5d7a;
+  --excerpt-bg: rgb(47 93 122 / 5.5%);
+  --excerpt-badge-bg: rgb(47 93 122 / 12%);
+}
+.richDocument figure[data-excerpt-kind='appreciation'] {
+  --excerpt-accent: #6e4c78;
+  --excerpt-bg: rgb(110 76 120 / 5.5%);
+  --excerpt-badge-bg: rgb(110 76 120 / 12%);
+}
+.richDocument figure[data-excerpt-kind='poet'] {
+  --excerpt-accent: #8c5e2a;
+  --excerpt-bg: rgb(140 94 42 / 5.5%);
+  --excerpt-badge-bg: rgb(140 94 42 / 12%);
+}
+.richDocument figure[data-excerpt-kind='lecture'],
+.richDocument figure[data-excerpt-kind='answer'] {
+  --excerpt-accent: #3f5770;
+  --excerpt-bg: rgb(63 87 112 / 5.5%);
+  --excerpt-badge-bg: rgb(63 87 112 / 12%);
+}
+.richDocument figure[data-excerpt-kind='legacy'] {
+  --excerpt-accent: #616862;
+  --excerpt-bg: rgb(97 104 98 / 5.5%);
+  --excerpt-badge-bg: rgb(97 104 98 / 12%);
+}
+.richDocument figure > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.richDocument figcaption {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--excerpt-accent);
+  min-width: 0;
+  overflow: hidden;
+}
+.richDocument figcaption em {
+  font-style: normal;
+  font-weight: 600;
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--excerpt-badge-bg);
+  color: var(--excerpt-accent);
+  flex-shrink: 0;
+}
+.richDocument figcaption span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.richDocument figure > div > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.richDocument blockquote {
+  white-space: pre-wrap;
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--sn-ink);
+  font-family: 'Noto Serif SC', 'Songti SC', serif;
+  cursor: text;
+}
+.richDocument figure textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 5px 0 0;
+  padding: 6px 8px;
+  border: 1px solid var(--excerpt-accent);
+  border-radius: 5px;
+  background: var(--sn-paper);
+  color: var(--sn-ink);
+  font-family: 'Noto Serif SC', 'Songti SC', serif;
+  font-size: 13.5px;
+  line-height: 1.55;
+  resize: vertical;
+  min-height: 52px;
+  max-height: 320px;
+  outline: none;
+}
+.richDocument figure textarea:focus {
+  box-shadow: 0 0 0 2px var(--excerpt-badge-bg);
+}
+.richDocument figure small {
+  color: var(--sn-muted);
+  font-size: 11px;
+}
+.scope .richDocument figure button {
+  font-size: 11px;
+  line-height: 1.2;
+  min-height: 22px;
+  padding: 2px 7px;
+  color: var(--sn-muted);
+  border-color: var(--sn-rule);
+}
+.scope .richDocument figure button:hover {
+  color: var(--excerpt-accent);
+  border-color: var(--excerpt-accent);
+}
+.scope .richDocument figure button[data-excerpt-save='true'] {
+  background: var(--excerpt-accent);
+  border-color: var(--excerpt-accent);
+  color: #fffdf8;
+}
+.scope .richDocument figure button[data-excerpt-save='true']:hover {
+  color: #fffdf8;
+  opacity: 0.92;
+}
+.richDocument figure a {
+  font-size: 11px;
+  color: var(--excerpt-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.richDocument :global(.ProseMirror-selectednode) {
+  outline: 2px solid var(--excerpt-accent);
+}
+.notebookCard {
+  border-bottom: 1px solid var(--sn-rule);
+}
+.scope .notebookCard > button {
+  border: 0;
+  border-radius: 0;
+  padding: 14px 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  width: 100%;
+  text-align: left;
+}
+.notebookCard strong {
+  font:
+    600 18px 'Noto Serif SC',
+    'Songti SC',
+    serif;
+}
+.notebookCard span {
+  color: var(--sn-ink);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.notebookCard small {
+  color: var(--sn-muted);
+  font-size: 11px;
+}
+.draftShelf {
+  border: 1px dashed var(--sn-rule);
+  padding: 10px;
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+.excerptButton {
+  font-size: 11px;
+  color: var(--sn-red, #974e40);
+  background: transparent;
+  border: 1px solid var(--sn-rule, #dedad0);
+  border-radius: 4px;
+  padding: 3px 7px;
+  min-height: 30px;
+  cursor: pointer;
+  margin: 4px 0 4px 6px;
+}
+.notebookTabLabel {
+  writing-mode: vertical-rl;
+  font-family: 'Noto Serif SC', 'Songti SC', serif;
+  letter-spacing: 0.16em;
+  font-weight: 600;
+}
+.notebook {
+  pointer-events: auto;
+  width: 100%;
+  min-height: 0;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--sn-rule);
+  border-radius: 12px 0 0 12px;
+  background: var(--sn-paper);
+  box-shadow: 0 8px 28px rgb(40 53 47 / 14%);
+  overflow: hidden;
+}
+.notebook[hidden] {
+  display: none;
+}
+.notebookHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--sn-rule);
+}
+.notebookHeader h2 {
+  font-size: 19px;
+}
+.notebookHeader button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.notebookBody {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 12px 16px;
+}
+.scope button,
+.editor button,
+.pagination button,
+.export button {
+  border: 1px solid var(--sn-rule, #dedad0);
+  background: var(--sn-paper, #fffdf8);
+  color: var(--sn-green, #315246);
+  border-radius: 6px;
+  padding: 6px 10px;
+  min-height: 36px;
+  cursor: pointer;
+  font: inherit;
+}
+.scope button:disabled,
+.editor button:disabled,
+.export button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.scope :is(button, a, input, textarea):focus-visible,
+.editor :is(button, textarea):focus-visible {
+  outline: 2px solid var(--sn-green, #315246);
+  outline-offset: 3px;
+}
+.scope h2 {
+  margin: 0;
+  font-family: 'Noto Serif SC', 'Songti SC', serif;
+  font-size: 22px;
+}
+.hint {
+  font-size: 12px;
+  color: var(--sn-muted, #69746e);
+  margin: 5px 0;
+  overflow-wrap: anywhere;
+}
+.error {
+  color: var(--sn-red, #974e40);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.panelHeading,
+.groupHeader,
+.editorFooter,
+.noteMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.panelHeading {
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+.editor {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 0;
+  color: var(--sn-ink, #28352f);
+  font-size: 13px;
+}
+.editor label {
+  font-weight: 600;
+}
+.editor textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  resize: vertical;
+  min-height: 110px;
+  max-height: 320px;
+  border: 1px solid var(--sn-rule, #dedad0);
+  background: var(--sn-paper, #fffdf8);
+  color: inherit;
+  border-radius: 6px;
+  padding: 10px;
+  line-height: 1.7;
+  font: inherit;
+}
+.quote {
+  border-left: 2px solid var(--sn-red, #974e40);
+  padding: 4px 0 4px 10px;
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+  font-family: 'Noto Serif SC', 'Songti SC', serif;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+.tags button {
+  font-size: 12px;
+  padding: 4px 9px;
+  border-radius: 999px;
+}
+.tags button[aria-pressed='true'] {
+  color: var(--sn-paper, #fffdf8);
+  background: var(--sn-green, #315246);
+  border-color: var(--sn-green, #315246);
+}
+.primary {
+  background: var(--sn-green, #315246) !important;
+  color: var(--sn-paper, #fffdf8) !important;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.actions a {
+  color: var(--sn-green, #315246);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.textButton {
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--sn-green, #315246);
+  font-size: 12px;
+  cursor: pointer;
+}
+.list {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+.note {
+  border-top: 1px dashed var(--sn-rule, #dedad0);
+  padding-top: 12px;
+  min-width: 0;
+}
+.noteMeta {
+  font-size: 12px;
+  color: var(--sn-muted, #69746e);
+}
+.content {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 8px 0 12px;
+}
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  color: var(--sn-red, #974e40);
+}
+.empty {
+  padding: 20px 0;
+  text-align: center;
+  color: var(--sn-muted, #69746e);
+}
+.pagination {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  align-items: center;
+  margin: 16px 0;
+  font-size: 12px;
+}
+.group {
+  border: 1px solid var(--sn-rule, #dedad0);
+  background: var(--sn-paper, #fffdf8);
+  border-radius: 12px;
+  padding: 20px;
+  margin: 16px 0;
+}
+.group h3 {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  margin: 0;
+  font:
+    600 19px 'Noto Serif SC',
+    'Songti SC',
+    serif;
+}
+.group h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+.search {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 20px 0 10px;
+  max-width: 520px;
+}
+.search input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid var(--sn-rule, #dedad0);
+  border-radius: 8px;
+  color: inherit;
+  background: var(--sn-paper, #fffdf8);
+  font: inherit;
+}
+.export {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+.studyTabs {
+  display: flex;
+  gap: 8px;
+  margin: 24px 0;
+  border-bottom: 1px solid #dedad0;
+}
+.studyTabs button {
+  font: inherit;
+  padding: 10px 16px;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: #69746e;
+  cursor: pointer;
+}
+.studyTabs button[aria-selected='true'] {
+  color: #315246;
+  border-color: #315246;
+}
+.studyTabs button:focus-visible {
+  outline: 2px solid #315246;
+  outline-offset: 2px;
+}
+.verseRow {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.verseRow > :first-child {
+  min-width: 0;
+  flex: 1;
+}
+.annotate {
+  flex: 0 0 36px;
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  color: #974e40;
+  cursor: pointer;
+  border-radius: 5px;
+  font-size: 12px;
+}
+.annotate:hover,
+.annotate:focus-visible {
+  background: rgb(151 78 64 / 10%);
+  outline: 1px solid #974e40;
+}
+:global(.dark) .scope,
+:global(.dark) .editor {
+  --sn-ink: #dce4df;
+  --sn-paper: #182129;
+  --sn-muted: #aebdb4;
+  --sn-rule: #435048;
+  --sn-green: #a4c8b4;
+  --sn-red: #e3a89a;
+}
+:global(.dark) .tags button[aria-pressed='true'],
+:global(.dark) .primary {
+  background: #315246 !important;
+  color: #f7faf6 !important;
+}
+:global(.dark) .annotate {
+  color: #e3a89a;
+}
+@media (pointer: coarse) {
+  .scope button,
+  .editor button,
+  .annotate {
+    min-height: 44px;
+  }
+  .annotate {
+    flex-basis: 44px;
+  }
+  .editor textarea {
+    font-size: 16px;
+  }
+}
+@media (max-width: 600px) {
+  .group {
+    padding: 14px;
+  }
+}

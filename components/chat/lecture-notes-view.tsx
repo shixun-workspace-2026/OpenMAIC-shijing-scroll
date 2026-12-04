@@ -1,4 +1,5 @@
 'use client';
+import { NotebookExcerptButton } from '@/components/poetry/study-notes/excerpt-button';
 
 import { useEffect, useRef } from 'react';
 import {
@@ -250,25 +251,33 @@ export function LectureNotesView({
                   );
                   if (isSpeech) {
                     return (
-                      <button
-                        key={row.actionId}
-                        type="button"
-                        disabled={!canJump}
-                        title={jumpTitle}
-                        onClick={() => onJumpToAction?.(note.sceneId, row.actionIndex)}
-                        className={cn(
-                          'block w-full text-left rounded-md px-1 py-0.5 text-[12px] leading-[1.8] transition-colors',
-                          isActiveSpeech
-                            ? 'bg-purple-100/80 text-purple-800 dark:bg-purple-900/35 dark:text-purple-200'
-                            : 'text-gray-700 dark:text-gray-300',
-                          canJump
-                            ? 'cursor-pointer hover:bg-purple-50 dark:hover:bg-purple-950/25'
-                            : 'cursor-default',
-                        )}
-                        aria-label={jumpTitle}
-                      >
-                        {content}
-                      </button>
+                      <div key={row.actionId}>
+                        <button
+                          key={row.actionId}
+                          type="button"
+                          disabled={!canJump}
+                          title={jumpTitle}
+                          onClick={() => onJumpToAction?.(note.sceneId, row.actionIndex)}
+                          className={cn(
+                            'block w-full text-left rounded-md px-1 py-0.5 text-[12px] leading-[1.8] transition-colors',
+                            isActiveSpeech
+                              ? 'bg-purple-100/80 text-purple-800 dark:bg-purple-900/35 dark:text-purple-200'
+                              : 'text-gray-700 dark:text-gray-300',
+                            canJump
+                              ? 'cursor-pointer hover:bg-purple-50 dark:hover:bg-purple-950/25'
+                              : 'cursor-default',
+                          )}
+                          aria-label={jumpTitle}
+                        >
+                          {content}
+                        </button>
+                        <NotebookExcerptButton
+                          kind="lecture"
+                          text={row.text}
+                          sceneId={note.sceneId}
+                          label={`云间先生 · ${note.sceneTitle}（AI）`}
+                        />
+                      </div>
                     );
                   }
                   return (

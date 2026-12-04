@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { saveAs } from 'file-saver';
 import {
   ArrowRight,
+  BookOpen,
   Download,
   FileText,
   Loader2,
@@ -28,6 +29,16 @@ import {
 } from '@/lib/poetry/film';
 import { db } from '@/lib/device-storage/database';
 import { resolveAudioBlob } from '@/lib/media/resolve-audio-bytes';
+import { poems as catalogPoems } from '@/lib/poetry/catalog';
+import { poetBioHref } from '@/lib/poetry/author-types';
+import {
+  getYunjianPersona,
+  readYunjianPersona,
+  YUNJIAN_PERSONA_EVENT,
+  YUNJIAN_PERSONA_STORAGE_KEY,
+  type YunjianPersona,
+} from '@/lib/poetry/yunjian';
+import { useShijingBgmDuck } from './shijing-bgm-provider';
 import { resolveStoredBytes } from '@/lib/media/resolve-stored-bytes';
 import { isConcreteMediaAddress } from '@/lib/media/resolve-media-ref';
 import styles from './poetry-recitation-stage.module.css';
@@ -52,6 +63,7 @@ export interface PoetryRecitationStageProps {
   readonly ttsProviderId?: string;
   readonly pauseRequest: number;
   readonly togglePlayRequest?: number;
+  readonly seekToShotRequest?: { readonly shotIndex: number; readonly nonce: number } | null;
   readonly onPlayingChange: (playing: boolean) => void;
   readonly onContextChange: (context: PoetryRecitationContext) => void;
   readonly onSwitchToLecture: () => void;
@@ -80,8 +92,13 @@ function simpleTextHash(text: string): string {
   return hash.toString(36);
 }
 
-function recitationCacheKey(stageId: string, shotIndex: number, text: string): string {
-  return `poetry-recite:${stageId}:${shotIndex}:${simpleTextHash(text)}`;
+function recitationCacheKey(
+  stageId: string,
+  shotIndex: number,
+  text: string,
+  persona: YunjianPersona,
+): string {
+  return `poetry-recite:${stageId}:${shotIndex}:${persona}:${simpleTextHash(text)}`;
 }
 
 function base64ToBlob(base64: string, format: string): Blob {
@@ -178,6 +195,7 @@ export function PoetryRecitationStage({
   ttsProviderId,
   pauseRequest,
   togglePlayRequest = 0,
+  seekToShotRequest = null,
   onPlayingChange,
   onContextChange,
   onSwitchToLecture,
@@ -185,6 +203,8 @@ export function PoetryRecitationStage({
   const isBrowserNativeTts = ttsProviderId === 'browser-native-tts';
   const [serverTtsUnsupported, setServerTtsUnsupported] = useState(false);
   const useBrowserSpeech = isBrowserNativeTts || serverTtsUnsupported;
+  const [yunjianPersona, setYunjianPersona] = useState<YunjianPersona>('female');
+  const personaProfile = getYunjianPersona(yunjianPersona);
   const [loadingMedia, setLoadingMedia] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [resolvedShots, setResolvedShots] = useState<ResolvedShotMedia[]>([]);
@@ -202,14 +222,19 @@ export function PoetryRecitationStage({
   const [isPlaying, setIsPlaying] = useState(false);
   const [playheadMs, setPlayheadMs] = useState(0);
 
+  useShijingBgmDuck('poetry-recitation-stage', active && isPlaying);
+
   const [exportingMp4, setExportingMp4] = useState(false);
   const [exportStatus, setExportStatus] = useState('');
   const [exportError, setExportError] = useState('');
 
   const videoRefs = useRef<Array<HTMLVideoElement | null>>([]);
-  const activeAudioRef = useRef<{ shotIndex: number; mode: RecitationAudioMode; audio: HTMLAudioElement } | null>(
-    null,
-  );
+  const activeAudioRef = useRef<{
+    shotIndex: number;
+    mode: RecitationAudioMode;
+    persona: YunjianPersona;
+    audio: HTMLAudioElement;
+  } | null>(null);
   const playheadRef = useRef(0);
   const isPlayingRef = useRef(false);
   const onPlayingChangeRef = useRef(onPlayingChange);
@@ -220,6 +245,26 @@ export function PoetryRecitationStage({
   onContextChangeRef.current = onContextChange;
 
   const lastSpokenKeyRef = useRef<string | null>(null);
+
+  // Sync live Female <-> Male Yunjian persona so recitation TTS voice switches immediately
+  useEffect(() => {
+    const sync = () => setYunjianPersona(readYunjianPersona());
+    const initTimer = window.setTimeout(sync, 0);
+    const onCustom = (event: Event) => {
+      const detail = (event as CustomEvent<YunjianPersona>).detail;
+      setYunjianPersona(detail === 'male' ? 'male' : 'female');
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === YUNJIAN_PERSONA_STORAGE_KEY) sync();
+    };
+    window.addEventListener(YUNJIAN_PERSONA_EVENT, onCustom);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.clearTimeout(initTimer);
+      window.removeEventListener(YUNJIAN_PERSONA_EVENT, onCustom);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
 
   const stopActiveAudio = useCallback(() => {
     const current = activeAudioRef.current;
@@ -259,7 +304,6 @@ export function PoetryRecitationStage({
         });
 
       const results: ResolvedShotMedia[] = [];
-      const cachedRecitations: Record<number, ResolvedAudioItem> = {};
 
       for (let i = 0; i < manifest.shots.length; i++) {
         const shot = manifest.shots[i];
@@ -291,27 +335,6 @@ export function PoetryRecitationStage({
           }
         }
 
-        // Check device Dexie cache for pure poem recitation audio
-        const verse = shot.verseText.trim();
-        if (verse) {
-          try {
-            const cacheId = recitationCacheKey(manifest.stageId, i, verse);
-            const cached = await db.audioFiles.get(cacheId);
-            if (cached?.blob && cached.blob.size > 0) {
-              const url = URL.createObjectURL(cached.blob);
-              createdUrls.push(url);
-              const durMs =
-                (await probeMediaElementDurationMs(url, 'audio')) ??
-                (cached.duration ? Math.round(cached.duration * 1000) : 0);
-              if (durMs > 0 && !cancelled) {
-                cachedRecitations[results.length] = { blob: cached.blob, url, durationMs: durMs };
-              }
-            }
-          } catch {
-            // Ignore IndexedDB unavailability
-          }
-        }
-
         results.push({
           shotIndex: i,
           clipBlob,
@@ -327,7 +350,6 @@ export function PoetryRecitationStage({
         setLoadError('当前课堂暂未读取到已生成的分镜视频。');
       }
       setResolvedShots(results);
-      setRecitationAudioByShot(cachedRecitations);
       setLoadingMedia(false);
     };
 
@@ -339,36 +361,78 @@ export function PoetryRecitationStage({
     };
   }, [manifest, stopActiveAudio]);
 
-  // Auto-synthesize dedicated pure-verse recitation TTS once per poem when server TTS is configured
+  // Load cached recitation audio for the active Yunjian persona (female: Serena / male: Moon),
+  // and synthesize any missing shots once via server TTS (cached in IndexedDB per persona).
   useEffect(() => {
-    if (
-      !active ||
-      loadingMedia ||
-      resolvedShots.length === 0 ||
-      audioMode !== 'recitation' ||
-      !ttsEnabled ||
-      useBrowserSpeech
-    ) {
-      return;
-    }
-
-    const missingIndices = resolvedShots
-      .map((shot, idx) => ({ shot, idx, verse: manifest.shots[shot.shotIndex]?.verseText.trim() ?? '' }))
-      .filter((item) => item.verse.length > 0 && !recitationAudioByShot[item.idx]);
-
-    if (missingIndices.length === 0) return;
+    if (loadingMedia || resolvedShots.length === 0) return;
 
     let cancelled = false;
     const createdUrls: string[] = [];
+    const activePersona = yunjianPersona;
+    const activeVoice = ttsProviderId === 'qwen-tts' ? personaProfile.qwenVoice : undefined;
 
-    const synthesizeMissing = async () => {
+    const loadAndSynthesize = async () => {
+      stopActiveAudio();
+      const cachedMap: Record<number, ResolvedAudioItem> = {};
+      const missing: Array<{ shot: ResolvedShotMedia; idx: number; verse: string }> = [];
+
+      for (let idx = 0; idx < resolvedShots.length; idx += 1) {
+        if (cancelled) return;
+        const shot = resolvedShots[idx];
+        const verse = manifest.shots[shot.shotIndex]?.verseText.trim() ?? '';
+        if (!verse) continue;
+
+        let loaded = false;
+        try {
+          const cacheId = recitationCacheKey(manifest.stageId, shot.shotIndex, verse, activePersona);
+          const cached = await db.audioFiles.get(cacheId);
+          if (cached?.blob && cached.blob.size > 0) {
+            const url = URL.createObjectURL(cached.blob);
+            createdUrls.push(url);
+            const durMs =
+              (await probeMediaElementDurationMs(url, 'audio')) ??
+              (cached.duration ? Math.round(cached.duration * 1000) : 0);
+            if (durMs > 0 && !cancelled) {
+              cachedMap[idx] = { blob: cached.blob, url, durationMs: durMs };
+              loaded = true;
+            }
+          }
+        } catch {
+          // Ignore IndexedDB unavailability
+        }
+        if (!loaded) {
+          missing.push({ shot, idx, verse });
+        }
+      }
+
+      if (cancelled) return;
+      setRecitationAudioByShot(cachedMap);
+
+      if (
+        !active ||
+        audioMode !== 'recitation' ||
+        !ttsEnabled ||
+        useBrowserSpeech ||
+        missing.length === 0
+      ) {
+        setRecitationNotice('');
+        return;
+      }
+
       setSynthesizingRecitation(true);
-      setRecitationNotice('正在生成古诗纯朗诵配音（首次生成后会本地缓存）…');
+      setRecitationNotice(
+        `正在生成${personaProfile.label}云间朗诵配音（首次生成后本地缓存）…`,
+      );
       let anyFailed = false;
 
-      for (const item of missingIndices) {
+      for (const item of missing) {
         if (cancelled) return;
-        const cacheId = recitationCacheKey(manifest.stageId, item.shot.shotIndex, item.verse);
+        const cacheId = recitationCacheKey(
+          manifest.stageId,
+          item.shot.shotIndex,
+          item.verse,
+          activePersona,
+        );
         try {
           const response = await fetch('/api/generate/tts', {
             method: 'POST',
@@ -376,7 +440,8 @@ export function PoetryRecitationStage({
             body: JSON.stringify({
               text: item.verse,
               audioId: cacheId,
-              ttsSpeed: 0.9,
+              ...(activeVoice ? { ttsVoice: activeVoice } : {}),
+              ttsSpeed: 0.92,
             }),
           });
           if (!response.ok) {
@@ -435,14 +500,26 @@ export function PoetryRecitationStage({
       }
     };
 
-    void synthesizeMissing();
+    void loadAndSynthesize();
     return () => {
       cancelled = true;
-      void createdUrls;
+      createdUrls.forEach((url) => URL.revokeObjectURL(url));
     };
-    // Intentionally trigger when active/mode/shots settle, not on every single shot update
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, loadingMedia, resolvedShots, audioMode, ttsEnabled, useBrowserSpeech, manifest.stageId]);
+  }, [
+    active,
+    loadingMedia,
+    resolvedShots,
+    audioMode,
+    ttsEnabled,
+    useBrowserSpeech,
+    manifest.stageId,
+    manifest.shots,
+    yunjianPersona,
+    personaProfile.label,
+    personaProfile.qwenVoice,
+    ttsProviderId,
+    stopActiveAudio,
+  ]);
 
   const hasLectureAudio = useMemo(
     () => resolvedShots.some((shot) => shot.lectureAudio.length > 0),
@@ -542,6 +619,21 @@ export function PoetryRecitationStage({
     setIsPlaying(true);
   }, [togglePlayRequest, active, resolvedShots.length, timeline.totalDurationMs, stopActiveAudio]);
 
+  useEffect(() => {
+    if (!seekToShotRequest || !active || shotSegs.length === 0) return;
+    const resolvedIdx = resolvedShots.findIndex(
+      (item) => item.shotIndex === seekToShotRequest.shotIndex,
+    );
+    const seg = resolvedIdx >= 0 ? shotSegs[resolvedIdx] : shotSegs[seekToShotRequest.shotIndex];
+    if (!seg) return;
+    const targetMs = seg.startMs + Math.min(300, timeline.crossfadeMs);
+    const raf = window.requestAnimationFrame(() => {
+      stopActiveAudio();
+      setPlayheadMs(Math.max(0, Math.min(timeline.totalDurationMs, targetMs)));
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [seekToShotRequest, active, resolvedShots, shotSegs, timeline.crossfadeMs, timeline.totalDurationMs, stopActiveAudio]);
+
   // Report live playing state & current paused verse/shot context to parent (for Yunjian)
   useEffect(() => {
     onPlayingChangeRef.current(active && isPlaying);
@@ -621,15 +713,21 @@ export function PoetryRecitationStage({
       return;
     }
 
-    // Browser-native TTS fallback for pure poetry recitation (when workspace uses browser-native-tts)
+    // Browser-native TTS fallback for pure poetry recitation (when server TTS is unavailable)
     if (audioMode === 'recitation' && useBrowserSpeech) {
       if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-      const speakKey = `${activePhase}:${activeShotIndex}`;
+      const speakKey = `${activePhase}:${activeShotIndex}:${yunjianPersona}`;
       if (lastSpokenKeyRef.current === speakKey) return;
 
+      const cleanTitle = manifest.title.replace(/[《》]/g, '').trim();
+      const rawSub = (manifest.subtitle || '').trim();
+      const cleanAuthor =
+        rawSub && rawSub !== '诗境声画成片' ? rawSub : '';
       const textToRead =
         activePhase === 'title'
-          ? `${manifest.title.replace(/[《》]/g, '')}。${manifest.subtitle}`
+          ? cleanAuthor
+            ? `${cleanTitle}，${cleanAuthor}`
+            : cleanTitle
           : activePhase === 'shot'
             ? (manifest.shots[resolvedShots[activeShotIndex]?.shotIndex ?? -1]?.verseText ?? '')
             : '';
@@ -643,7 +741,10 @@ export function PoetryRecitationStage({
       utterance.rate = 0.86;
       const voices = window.speechSynthesis.getVoices();
       const zhVoice =
-        voices.find((v) => /zh[-_]CN/i.test(v.lang) && /Xiaoxiao|Yunxi|Microsoft|Google/i.test(v.name)) ??
+        voices.find(
+          (v) => /zh[-_]CN/i.test(v.lang) && personaProfile.browserVoicePattern.test(v.name),
+        ) ??
+        voices.find((v) => /zh[-_]CN/i.test(v.lang) && /Microsoft|Google/i.test(v.name)) ??
         voices.find((v) => /zh/i.test(v.lang));
       if (zhVoice) utterance.voice = zhVoice;
       window.speechSynthesis.speak(utterance);
@@ -661,7 +762,8 @@ export function PoetryRecitationStage({
     }
     if (
       activeAudioRef.current?.shotIndex === activeShotIndex &&
-      activeAudioRef.current?.mode === audioMode
+      activeAudioRef.current?.mode === audioMode &&
+      activeAudioRef.current?.persona === yunjianPersona
     ) {
       return;
     }
@@ -680,7 +782,12 @@ export function PoetryRecitationStage({
     const playTrack = (idx: number, seekMs: number) => {
       if (cancelled || !isPlayingRef.current || idx >= tracks.length) return;
       const audio = new Audio(tracks[idx].url);
-      activeAudioRef.current = { shotIndex: activeShotIndex, mode: audioMode, audio };
+      activeAudioRef.current = {
+        shotIndex: activeShotIndex,
+        mode: audioMode,
+        persona: yunjianPersona,
+        audio,
+      };
       audio.onended = () => {
         if (!cancelled) playTrack(idx + 1, 0);
       };
@@ -702,6 +809,8 @@ export function PoetryRecitationStage({
     isPlaying,
     audioMode,
     useBrowserSpeech,
+    yunjianPersona,
+    personaProfile.browserVoicePattern,
     activeAudioTracksForShot,
     manifest.title,
     manifest.subtitle,
@@ -827,11 +936,27 @@ export function PoetryRecitationStage({
 
   return (
     <div
-      className={`${styles.stageRoot} bg-gray-50 dark:bg-gray-900`}
+      className={`${styles.stageRoot} dark:bg-gray-900`}
       style={active ? undefined : { display: 'none' }}
       aria-hidden={!active}
       lang="zh-CN"
     >
+      {/* Decorative Song-style gongbi corner accents (top-left willow, top-right sparse plum) */}
+      <img
+        src="/poetry/stage/willow-tl.png"
+        alt=""
+        aria-hidden="true"
+        className={styles.cornerWillow}
+        draggable={false}
+      />
+      <img
+        src="/poetry/stage/plum-tr.png"
+        alt=""
+        aria-hidden="true"
+        className={styles.cornerPlum}
+        draggable={false}
+      />
+
       <div className={styles.stageInner}>
         <div
           className={styles.cinemaFrame}
@@ -1110,6 +1235,29 @@ export function PoetryRecitationStage({
             </div>
 
             <div className={styles.rightActions}>
+              {(() => {
+                const rawSub = (manifest.subtitle || '').trim();
+                const inferredFromSub =
+                  rawSub && rawSub !== '诗境声画成片'
+                    ? rawSub.replace(/^(?:唐|宋|元|明|清|五代|先秦|汉末|晋)\s*[·•\s]+/, '').trim()
+                    : '';
+                const matchedCatalog = catalogPoems.find((p) => manifest.title.includes(p.title));
+                const poetName = inferredFromSub || matchedCatalog?.author || '';
+                const href = poetBioHref(poetName);
+                return href ? (
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={styles.ghostBtn}
+                    style={{ textDecoration: 'none' }}
+                    title={`新标签页查看 ${poetName} 的诗人传记`}
+                  >
+                    <BookOpen size={13} />
+                    {poetName} · 传
+                  </a>
+                ) : null;
+              })()}
               <button
                 type="button"
                 className={styles.ghostBtn}

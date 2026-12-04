@@ -1,0 +1,638 @@
+'use client';
+
+import Link from 'next/link';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  ArrowRight,
+  BookOpen,
+  Check,
+  FolderCheck,
+  LoaderCircle,
+  LogOut,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { useAccessCodeGateOpen } from '@/components/access-code-guard';
+import { ShijingAuthMenu } from '@/components/poetry/auth-menu';
+import {
+  PublicationControls,
+  PublicationControlsProvider,
+} from '@/components/poetry/publication-controls';
+import { ShijingBgmControl } from '@/components/poetry/shijing-bgm-control';
+import { subscribeRunsChanged } from '@/lib/generation-run-client/runs-changed';
+import type { RunSnapshot } from '@/lib/generation-run-client/types';
+import { SCHOLAR_USER_AVATAR } from '@/lib/poetry/yunjian';
+import { useShijingAuth } from '@/lib/store/shijing-auth';
+import type { StageListItem } from '@/lib/utils/stage-storage';
+import { STAGE_NAME_MAX_LENGTH } from '@/lib/server/agent-runtime/stage-limits';
+import styles from './personal-study.module.css';
+import { PersonalStudyNotes, StudyNoteCount } from '@/components/poetry/study-notes/personal-notes';
+import noteStyles from '@/components/poetry/study-notes/study-notes.module.css';
+
+interface StudyData {
+  stages: StageListItem[];
+  runs: RunSnapshot[];
+}
+type EditDialog = { kind: 'nickname' } | { kind: 'rename' | 'delete'; stage: StageListItem };
+const runLabels: Record<RunSnapshot['state'], string> = {
+  preparing: '正在准备',
+  outlining: '正在拟定大纲',
+  awaiting_outline_confirmation: '待确认大纲',
+  generating: '正在生成',
+  paused: '已暂停，等待继续',
+  completed: '已完成',
+  ended: '已结束',
+};
+const dateFormat = new Intl.DateTimeFormat('zh-CN', {
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+});
+function formatDate(value: number | string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '时间待同步' : dateFormat.format(date);
+}
+
+async function studyRequest<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, { cache: 'no-store', ...init });
+  const data = await response.json().catch(() => null);
+  if (!response.ok)
+    throw new Error(typeof data?.error === 'string' ? data.error : '操作失败，请稍后重试。');
+  return data as T;
+}
+
+export function PersonalStudy() {
+  const gateOpen = useAccessCodeGateOpen();
+  const {
+    loaded,
+    mode,
+    user,
+    ownerId,
+    authVersion,
+    pendingClaim,
+    refresh,
+    logout,
+    claimGuestWork,
+  } = useShijingAuth();
+  const ownerKey = `${authVersion}:${ownerId}`;
+  const [studyTab, setStudyTab] = useState<{ ownerKey: string; tab: 'works' | 'notes' }>({
+    ownerKey,
+    tab: 'works',
+  });
+  const activeStudyTab = studyTab.ownerKey === ownerKey ? studyTab.tab : 'works';
+  const [library, setLibrary] = useState<(StudyData & { ownerKey: string }) | null>(null);
+  const [loadError, setLoadError] = useState<{ ownerKey: string; message: string } | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [queryState, setQueryState] = useState({ ownerKey, value: '' });
+  const [dialogState, setDialogState] = useState<{ ownerKey: string; value: EditDialog } | null>(
+    null,
+  );
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState('');
+  const [claiming, setClaiming] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const currentIdentity = () =>
+    `${useShijingAuth.getState().authVersion}:${useShijingAuth.getState().ownerId}` === ownerKey;
+
+  // Even before effects run, an old owner's cards/dialogs are no longer rendered.
+  const data = library?.ownerKey === ownerKey ? library : null;
+  const error = loadError?.ownerKey === ownerKey ? loadError.message : '';
+  const query = queryState.ownerKey === ownerKey ? queryState.value : '';
+  const dialog = dialogState?.ownerKey === ownerKey ? dialogState.value : null;
+  const signedIn = mode === 'user' && !!user;
+
+  useEffect(() => {
+    if (!loaded && gateOpen) void refresh();
+  }, [loaded, gateOpen, refresh]);
+
+  useEffect(() => {
+    if (!gateOpen || !loaded) return;
+    let active = true;
+    let inflight = false;
+    const controller = new AbortController();
+    async function load() {
+      if (inflight || !active) return;
+      inflight = true;
+      try {
+        const result = await studyRequest<StudyData>('/api/poetry/mine', {
+          signal: controller.signal,
+        });
+        if (active && currentIdentity()) {
+          setLibrary({
+            ...result,
+            stages: [...result.stages].sort((a, b) => b.updatedAt - a.updatedAt),
+            ownerKey,
+          });
+          setLoadError(null);
+        }
+      } catch (cause) {
+        if (active && currentIdentity())
+          setLoadError({
+            ownerKey,
+            message: cause instanceof Error ? cause.message : '书斋加载失败。',
+          });
+      } finally {
+        inflight = false;
+      }
+    }
+    void load();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void load();
+    };
+    const interval = window.setInterval(onVisible, 10000);
+    const unsubscribe = subscribeRunsChanged(onVisible);
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      active = false;
+      controller.abort();
+      clearInterval(interval);
+      unsubscribe();
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+    // The identity key is the immutable scope of each load cycle.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gateOpen, loaded, ownerKey, revision]);
+
+  useEffect(() => {
+    setDialogState(null);
+    setActionError('');
+  }, [ownerKey]);
+
+  useEffect(() => {
+    const element = dialogRef.current;
+    if (dialog && element && !element.open) element.showModal();
+    if (!dialog && element?.open) element.close();
+  }, [dialog]);
+
+  const activeStageIds = new Set(
+    data?.runs.flatMap((run) => (run.stageId ? [run.stageId] : [])) ?? [],
+  );
+  const works = data?.stages.filter((stage) => !activeStageIds.has(stage.id)) ?? [];
+  const visibleWorks = works.filter((stage) =>
+    `${stage.name} ${stage.description ?? ''}`
+      .toLocaleLowerCase()
+      .includes(query.trim().toLocaleLowerCase()),
+  );
+
+  function openDialog(next: EditDialog) {
+    setValue(next.kind === 'nickname' ? (user?.displayName ?? '') : next.stage.name);
+    setActionError('');
+    setDialogState({ ownerKey, value: next });
+  }
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (!dialog || busy || !currentIdentity()) return;
+    setBusy(true);
+    setActionError('');
+    try {
+      if (dialog.kind === 'nickname') {
+        await studyRequest('/api/auth/me', {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ displayName: value.trim() }),
+        });
+      } else {
+        await studyRequest(`/api/stages/${encodeURIComponent(dialog.stage.id)}`, {
+          method: dialog.kind === 'delete' ? 'DELETE' : 'PATCH',
+          ...(dialog.kind === 'rename'
+            ? {
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ name: value.trim() }),
+              }
+            : {}),
+        });
+      }
+      if (!currentIdentity()) return;
+      if (dialog.kind === 'delete') {
+        setLibrary((previous) =>
+          previous?.ownerKey === ownerKey
+            ? {
+                ...previous,
+                stages: previous.stages.filter((stage) => stage.id !== dialog.stage.id),
+              }
+            : previous,
+        );
+      }
+      setDialogState(null);
+      toast.success(
+        dialog.kind === 'delete'
+          ? '作品已删除'
+          : dialog.kind === 'nickname'
+            ? '昵称已更新'
+            : '作品已重命名',
+      );
+      setRevision((n) => n + 1);
+      await refresh();
+    } catch (cause) {
+      if (currentIdentity())
+        setActionError(cause instanceof Error ? cause.message : '保存失败，请重试。');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function claim() {
+    if (claiming) return;
+    setClaiming(true);
+    try {
+      await claimGuestWork();
+      toast.success('游客创作已并入我的账号');
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : '并入失败，请重试。');
+    } finally {
+      setClaiming(false);
+    }
+  }
+
+  async function signOut() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await logout();
+      toast.success('已切换为游客模式');
+    } catch {
+      toast.error('退出失败，请重试。');
+    } finally {
+      setLoggingOut(false);
+    }
+  }
+
+  return (
+    <PublicationControlsProvider key={ownerKey} active={signedIn && gateOpen}>
+      <main className={`${styles.page} shijingTokens`} lang="zh-CN">
+        <header className={styles.header}>
+          <Link href="/" className={styles.brand}>
+            <span className={styles.seal}>诗</span>诗境
+          </Link>
+          <nav aria-label="书斋导航">
+            <Link href="/">首页</Link>
+            <Link href="/poems">诗词选篇</Link>
+            <Link href="/poets">诗人列传</Link>
+            <Link href="/plaza">作品广场</Link>
+            <ShijingBgmControl compact showInitialHint />
+            <ShijingAuthMenu compact />
+          </nav>
+        </header>
+
+        <section className={styles.intro}>
+          <div>
+            <p className={styles.eyebrow}>一诗一境 · 随心珍藏</p>
+            <h1>
+              我的书斋
+              <span className={styles.titleSeal} aria-hidden="true">
+                藏
+              </span>
+            </h1>
+            <p className={styles.muted}>把读过的诗，留成自己的风景。</p>
+          </div>
+          <Link href="/poems" className={styles.primary}>
+            <Plus size={17} />
+            开启新创作
+          </Link>
+        </section>
+
+        <section className={styles.profile} aria-label="学子名片">
+          <img className={styles.avatar} src={user?.avatar || SCHOLAR_USER_AVATAR} alt="学子头像" />
+          <div className={styles.profileInfo}>
+            <div className={styles.nameRow}>
+              <h2>{signedIn ? user.displayName : '远游学子'}</h2>
+              <span className={styles.badge}>{signedIn ? '学子' : '游客'}</span>
+            </div>
+            <p className={styles.muted}>
+              {signedIn
+                ? `@${user.username}`
+                : '当前为游客体验模式，作品归属于本浏览器的游客身份。'}
+            </p>
+            {signedIn ? (
+              <button
+                className={styles.textButton}
+                onClick={() => openDialog({ kind: 'nickname' })}
+              >
+                <Pencil size={14} />
+                修改昵称
+              </button>
+            ) : (
+              <p className={styles.guestHint}>清除浏览器身份后可能无法找回，请登录并认领作品。</p>
+            )}
+          </div>
+          <div className={styles.profileActions}>
+            {signedIn ? (
+              <>
+                <ShijingAuthMenu compact triggerLabel="切换账号" />
+                <button
+                  className={styles.textButton}
+                  onClick={() => void signOut()}
+                  disabled={loggingOut}
+                >
+                  <LogOut size={14} />
+                  {loggingOut ? '正在退出…' : '退出登录'}
+                </button>
+              </>
+            ) : (
+              <ShijingAuthMenu triggerLabel="登录 / 注册以保存作品" />
+            )}
+          </div>
+          <dl className={styles.stats} style={{ flexWrap: 'wrap' }}>
+            <div>
+              <dt>诗境作品</dt>
+              <dd>{data ? works.length : '—'}</dd>
+            </div>
+            <div>
+              <dt>进行中的创作</dt>
+              <dd>{data ? data.runs.length : '—'}</dd>
+            </div>
+            <div>
+              <dt>读书札记</dt>
+              <dd>
+                <StudyNoteCount key={ownerKey} />
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        {signedIn && pendingClaim && pendingClaim.courseCount > 0 && (
+          <aside className={styles.claim} aria-label="游客作品认领">
+            <FolderCheck size={22} />
+            <p>
+              还有 <strong>{pendingClaim.courseCount}</strong> 节游客创作，等你收入书斋。
+            </p>
+            <button className={styles.secondary} disabled={claiming} onClick={() => void claim()}>
+              {claiming ? '正在并入…' : '一键并入我的账号'}
+            </button>
+          </aside>
+        )}
+
+        <div className={noteStyles.studyTabs} role="tablist" aria-label="书斋内容">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeStudyTab === 'works'}
+            onClick={() => setStudyTab({ ownerKey, tab: 'works' })}
+          >
+            我的作品
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeStudyTab === 'notes'}
+            onClick={() => setStudyTab({ ownerKey, tab: 'notes' })}
+          >
+            我的札记
+          </button>
+        </div>
+        <div hidden={activeStudyTab !== 'notes'} role="tabpanel" aria-label="我的札记">
+          {gateOpen && <PersonalStudyNotes key={ownerKey} />}
+        </div>
+        <div hidden={activeStudyTab !== 'works'} role="tabpanel" aria-label="我的作品">
+          {error && (
+            <div className={styles.error} role="alert">
+              <span>{error}</span>
+              <button onClick={() => setRevision((n) => n + 1)}>重新加载</button>
+            </div>
+          )}
+          {!data && !error && (
+            <div className={styles.loading} role="status">
+              <LoaderCircle className={styles.spin} />
+              正在打开你的书斋…
+            </div>
+          )}
+
+          {!!data?.runs.length && (
+            <section className={styles.section} aria-labelledby="active-title">
+              <div className={styles.sectionHeading}>
+                <h2 id="active-title">
+                  进行中的创作 <small>{data.runs.length}</small>
+                </h2>
+                <p className={styles.muted}>灵感未完，随时回来续写。</p>
+              </div>
+              <div className={styles.runs}>
+                {data.runs.map((run) => {
+                  const total = run.progress.scenesTotal;
+                  const completed = Math.min(total, Math.max(0, run.progress.scenesCompleted));
+                  const title =
+                    run.input.customPoem?.title || run.outline?.courseTitle || '新的诗境创作';
+                  return (
+                    <Link
+                      className={styles.run}
+                      key={run.id}
+                      href={`/generation-preview?run=${encodeURIComponent(run.id)}`}
+                    >
+                      <div className={styles.runTop}>
+                        <span className={styles.runState} data-paused={run.state === 'paused'}>
+                          {runLabels[run.state]}
+                        </span>
+                        <ArrowRight size={18} />
+                      </div>
+                      <h3>{title}</h3>
+                      {total > 0 ? (
+                        <>
+                          <progress max={total} value={completed} aria-label={`${title}生成进度`} />
+                          <p className={styles.muted}>
+                            课件 {completed} / {total} 页 · 继续查看
+                          </p>
+                        </>
+                      ) : (
+                        <p className={styles.muted}>
+                          {run.state === 'awaiting_outline_confirmation'
+                            ? '查看并确认大纲'
+                            : run.state === 'paused'
+                              ? '查看详情并继续创作'
+                              : '正在铺陈诗意，点击查看进展'}
+                        </p>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          <section className={styles.section} aria-labelledby="works-title">
+            <div className={styles.sectionHeading}>
+              <div>
+                <h2 id="works-title">
+                  我的诗境作品 <small>{data ? works.length : '—'}</small>
+                </h2>
+                <p className={styles.muted}>每一次创作，都是与古诗的重逢。</p>
+              </div>
+              <label className={styles.search}>
+                <Search size={17} />
+                <input
+                  type="search"
+                  aria-label="搜索我的作品"
+                  placeholder="搜索作品名称"
+                  value={query}
+                  onChange={(event) => setQueryState({ ownerKey, value: event.target.value })}
+                />
+              </label>
+            </div>
+            {data && visibleWorks.length > 0 && (
+              <div className={styles.gallery}>
+                {visibleWorks.map((stage, index) => (
+                  <article className={styles.work} key={stage.id}>
+                    <Link
+                      className={styles.cover}
+                      href={`/classroom/${encodeURIComponent(stage.id)}`}
+                      tabIndex={-1}
+                      aria-hidden="true"
+                      data-tone={index % 3}
+                    >
+                      <span className={styles.coverCaption}>诗境 · 私藏</span>
+                      <span className={styles.coverTitle}>{stage.name}</span>
+                      <span className={styles.coverSeal}>诗</span>
+                    </Link>
+                    <div className={styles.workInfo}>
+                      <h3>
+                        <Link href={`/classroom/${encodeURIComponent(stage.id)}`}>
+                          {stage.name}
+                        </Link>
+                      </h3>
+                      <p className={styles.muted}>
+                        {stage.sceneCount} 页课件 · 更新于 {formatDate(stage.updatedAt)}
+                      </p>
+                      <p className={styles.created}>创作于 {formatDate(stage.createdAt)}</p>
+                      <div className={styles.workActions}>
+                        <Link href={`/classroom/${encodeURIComponent(stage.id)}`}>
+                          进入课堂
+                          <ArrowRight size={15} />
+                        </Link>
+                        <button
+                          title="重命名作品"
+                          aria-label={`重命名 ${stage.name}`}
+                          onClick={() => openDialog({ kind: 'rename', stage })}
+                        >
+                          <Pencil size={15} />
+                        </button>
+                        <button
+                          title="删除作品"
+                          aria-label={`删除 ${stage.name}`}
+                          onClick={() => openDialog({ kind: 'delete', stage })}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                      <PublicationControls stageId={stage.id} />
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+            {data && !visibleWorks.length && (
+              <div className={styles.empty}>
+                <BookOpen size={36} />
+                <h3>{query.trim() ? '还没有找到这首诗的足迹' : '书斋初开，静候第一首诗'}</h3>
+                <p className={styles.muted}>
+                  {query.trim()
+                    ? '换个关键词，或查看全部作品。'
+                    : '从喜欢的诗开始，让文字化作眼前的风景。'}
+                </p>
+                {query.trim() ? (
+                  <button
+                    className={styles.secondary}
+                    onClick={() => setQueryState({ ownerKey, value: '' })}
+                  >
+                    查看全部作品
+                  </button>
+                ) : (
+                  <Link className={styles.primary} href="/poems">
+                    挑选第一首古诗
+                    <ArrowRight size={16} />
+                  </Link>
+                )}
+              </div>
+            )}
+          </section>
+        </div>
+        <footer className={styles.footer}>读诗，亦是归来。</footer>
+
+        <dialog
+          ref={dialogRef}
+          className={styles.dialog}
+          aria-labelledby="study-dialog-title"
+          onCancel={(event) => {
+            if (busy) event.preventDefault();
+            else setDialogState(null);
+          }}
+          onClose={() => setDialogState(null)}
+        >
+          {dialog && (
+            <form onSubmit={(event) => void save(event)}>
+              <div className={styles.dialogHeader}>
+                <h2 id="study-dialog-title">
+                  {dialog.kind === 'nickname'
+                    ? '修改学子昵称'
+                    : dialog.kind === 'rename'
+                      ? '为作品题名'
+                      : '删除这份诗境？'}
+                </h2>
+                <button
+                  type="button"
+                  className={styles.iconButton}
+                  aria-label="关闭窗口"
+                  disabled={busy}
+                  onClick={() => setDialogState(null)}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              {dialog.kind === 'delete' ? (
+                <p className={styles.deleteHint}>
+                  将删除《{dialog.stage.name}》及其课堂内容，此操作无法撤销。
+                </p>
+              ) : (
+                <label className={styles.field}>
+                  {dialog.kind === 'nickname' ? '昵称' : '作品名称'}
+                  <input
+                    autoFocus
+                    required
+                    maxLength={dialog.kind === 'nickname' ? 32 : STAGE_NAME_MAX_LENGTH}
+                    value={value}
+                    disabled={busy}
+                    onChange={(event) => setValue(event.target.value)}
+                  />
+                </label>
+              )}
+              {actionError && (
+                <p className={styles.fieldError} role="alert">
+                  {actionError}
+                </p>
+              )}
+              <div className={styles.dialogActions}>
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  disabled={busy}
+                  onClick={() => setDialogState(null)}
+                >
+                  取消
+                </button>
+                <button
+                  className={dialog.kind === 'delete' ? styles.danger : styles.primary}
+                  disabled={busy || (dialog.kind !== 'delete' && !value.trim())}
+                >
+                  {busy ? (
+                    <LoaderCircle size={16} className={styles.spin} />
+                  ) : dialog.kind === 'delete' ? (
+                    <Trash2 size={16} />
+                  ) : (
+                    <Check size={16} />
+                  )}
+                  {busy ? '正在处理…' : dialog.kind === 'delete' ? '确认删除' : '保存'}
+                </button>
+              </div>
+            </form>
+          )}
+        </dialog>
+      </main>
+    </PublicationControlsProvider>
+  );
+}

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { poemVerses, type Poem } from './catalog';
 
 const id = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/);
-const text = z.string().trim().min(1).max(1200);
+const text = z.string().trim().min(1).max(4000);
 const ms = z.number().int().nonnegative();
 
 export const poetryPlanSchema = z.object({
@@ -19,14 +19,14 @@ export const poetryPlanSchema = z.object({
     .array(
       z.object({
         id,
-        title: text.max(70),
+        title: text.max(120),
         verseIds: z.array(id).min(1),
         objective: text,
-        talkingPoints: z.array(text).min(1).max(4),
+        talkingPoints: z.array(text).min(1).max(1000),
       }),
     )
     .min(1)
-    .max(8),
+    .max(100),
   subjects: z
     .array(
       z.object({
@@ -35,7 +35,7 @@ export const poetryPlanSchema = z.object({
         description: text,
       }),
     )
-    .max(18),
+    .max(100),
   frames: z
     .array(
       z.object({
@@ -46,7 +46,7 @@ export const poetryPlanSchema = z.object({
       }),
     )
     .min(1)
-    .max(8),
+    .max(64),
   shots: z
     .array(
       z.object({
@@ -67,7 +67,7 @@ export const poetryPlanSchema = z.object({
       }),
     )
     .min(1)
-    .max(16),
+    .max(100),
   cues: z
     .array(
       z.object({
@@ -80,7 +80,7 @@ export const poetryPlanSchema = z.object({
       }),
     )
     .min(1)
-    .max(32),
+    .max(1000),
 });
 
 export type PoetryPlan = z.infer<typeof poetryPlanSchema> & {

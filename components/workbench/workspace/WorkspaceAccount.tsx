@@ -4,7 +4,7 @@
  * The account block at the foot of the workspace rail, and the menu it opens.
  *
  * The workspace has no top bar, so everything the classic home keeps in its
- * floating corner controls lives here: the interface language, the theme, the
+ * floating corner controls lives here: the interface language, the
  * model and provider settings, and the ways out to the project (about, docs,
  * GitHub). A deployment with accounts adds who is signed in, a sign-in entry,
  * its own menu entries and a summary line through the shell extensions
@@ -28,16 +28,12 @@ import {
   Languages,
   LogIn,
   LogOut,
-  Monitor,
-  Moon,
   MoreHorizontal,
   Pencil,
   Settings,
-  SunMedium,
   SquareArrowOutUpRight,
 } from 'lucide-react';
 import { useI18n } from '@/lib/hooks/use-i18n';
-import { useTheme } from '@/lib/hooks/use-theme';
 import { supportedLocales } from '@/lib/i18n';
 import { useBrand } from '@/lib/brand/brand-context';
 import { useUserProfileStore } from '@/lib/store/user-profile';
@@ -255,18 +251,11 @@ function AccountMenu({
   readonly profileEditable: boolean;
 }) {
   const { t, locale, setLocale } = useI18n();
-  const { theme, setTheme } = useTheme();
   const extensions = useWorkbenchShellExtensions();
   const account = useAccountIdentity();
   const hostItems = extensions.accountMenuItems ?? [];
   const onSignOut = account.signedIn ? extensions.identity?.onSignOut : undefined;
   const currentLocale = supportedLocales.find((l) => l.code === locale);
-  const themes = [
-    { value: 'light', icon: SunMedium, label: t('settings.themeOptions.light') },
-    { value: 'dark', icon: Moon, label: t('settings.themeOptions.dark') },
-    { value: 'system', icon: Monitor, label: t('settings.themeOptions.system') },
-  ] as const;
-
   // The profile editor opens at the top of this same panel. Escape, or the
   // collapse at its corner, folds it; closing the menu folds it too.
   const [editing, setEditing] = useState(false);
@@ -483,28 +472,6 @@ function AccountMenu({
               ))}
             </DropdownMenuSubContent>
           </DropdownMenuSub>
-
-          <div className="ws-menu-item ws-menu-static" data-testid="workspace-account-theme">
-            <SunMedium className="size-4" aria-hidden="true" />
-            <span className="flex-1">{t('settings.theme')}</span>
-            <div role="radiogroup" aria-label={t('settings.theme')} className="ws-mini-seg">
-              {themes.map(({ value, icon: Icon, label }) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={theme === value}
-                  aria-label={label}
-                  title={label}
-                  data-testid={`workspace-account-theme-${value}`}
-                  onClick={() => setTheme(value)}
-                  className={cn('ws-mini-seg-btn', theme === value && 'ws-mini-seg-on')}
-                >
-                  <Icon className="size-3.5" aria-hidden="true" />
-                </button>
-              ))}
-            </div>
-          </div>
 
           <DropdownMenuSeparator />
 

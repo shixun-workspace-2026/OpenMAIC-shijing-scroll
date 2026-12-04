@@ -403,6 +403,20 @@ const SHIPPED: readonly (readonly [
     true,
     'c71e6f11af3f4185aeb490b762d9a2b6ccb88e7cbd5c5251254500aac46e08c9',
   ],
+  [
+    'poetry-study-notes',
+    1,
+    'private-notes-and-poem-contexts',
+    true,
+    'b2994557269962ace8cd0d0818c9afbe1a97342345258570eed4f387f4057436',
+  ],
+  [
+    'poetry-study-notes',
+    2,
+    'multi-poem-notebooks',
+    true,
+    '48b5595be0be7d06e4100db3845003c0dcbcabcb2403cb201c5fc04b60026119',
+  ],
 ];
 
 /**

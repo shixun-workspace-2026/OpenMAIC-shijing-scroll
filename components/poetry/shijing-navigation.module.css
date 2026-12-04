@@ -1,84 +1,107 @@
 .header {
+  --paper: #f7f3e9;
+  --paper-light: #fcfaf4;
+  --ink: #252e29;
+  --red: #8b4236;
+  --green: #354c40;
+  --line: #d8cdbd;
   z-index: 30;
   position: sticky;
   top: 0;
-  color: #322a20;
-  background: #faf0db;
-  box-shadow: 0 1px #8e765340;
+  color: var(--ink);
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+  font-family: 'Inter Variable', 'Microsoft YaHei UI', 'PingFang SC', sans-serif;
 }
 .header[data-home='true'] {
   position: fixed;
   inset: 0 0 auto;
-  background: #faf0dbf5;
+  background: rgba(247, 243, 233, 0.94);
+  backdrop-filter: blur(10px);
 }
 .bar {
   max-width: 1440px;
   margin: 0 auto;
   display: flex;
   align-items: center;
-  gap: clamp(1.3rem, 4vw, 5rem);
+  gap: clamp(1rem, 2.2vw, 2.5rem);
   min-height: 64px;
-  padding: 0 clamp(18px, 4vw, 56px);
+  padding: 0 clamp(16px, 3vw, 44px);
 }
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
   text-decoration: none;
-  position: relative;
-  color: #30291e;
-  font:
-    900 2.35rem/1 'KaiTi',
-    'Kaiti SC',
-    'Shijing Serif',
-    'Noto Serif SC',
-    serif;
-  letter-spacing: 0.12em;
+  color: var(--ink);
+  font-family: 'STSong', 'Songti SC', 'SimSun', 'Noto Serif CJK SC', serif;
+  font-size: 1.4rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
   white-space: nowrap;
+  flex-shrink: 0;
 }
-.brand span {
-  display: inline-block;
-  width: 8px;
-  height: 10px;
-  margin-left: 1px;
-  background: #a04437;
-  border-radius: 1px;
+.brandMark {
+  display: grid;
+  width: 2.1rem;
+  height: 2.1rem;
+  place-items: center;
+  border-radius: 0.25rem;
+  background: var(--red);
+  color: var(--paper-light);
 }
 .nav {
   display: flex;
   align-items: center;
-  gap: clamp(0.8rem, 2.5vw, 2.8rem);
+  justify-content: space-between;
+  gap: clamp(0.75rem, 1.5vw, 1.5rem);
   width: 100%;
+  min-width: 0;
 }
-.nav a {
+.links {
+  display: flex;
+  align-items: center;
+  gap: clamp(0.65rem, 1.35vw, 1.55rem);
+  min-width: 0;
+}
+.links a {
   display: flex;
   align-items: center;
   white-space: nowrap;
-  min-height: 64px;
-  border-bottom: 3px solid transparent;
+  min-height: 63px;
+  border-bottom: 2px solid transparent;
   color: inherit;
-  font-size: 0.95rem;
-  font-weight: 600;
+  font-size: 0.875rem;
+  font-weight: 500;
   text-decoration: none;
+  transition: color 140ms ease, border-color 140ms ease;
 }
-.nav a[aria-current='page'] {
-  border-bottom-color: #963e32;
-  color: #7b3026;
+.links a[aria-current='page'] {
+  border-bottom-color: var(--red);
+  color: var(--red);
+  font-weight: 600;
 }
-.nav a:hover {
-  color: #7b3026;
+.links a:hover {
+  color: var(--red);
 }
-.recent {
+.tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
   margin-inline-start: auto;
+  flex-shrink: 0;
 }
 .menu {
   display: none;
   color: inherit;
 }
-@media (max-width: 750px) {
+@media (max-width: 1080px) {
   .bar {
     min-height: 56px;
     justify-content: space-between;
   }
   .brand {
-    font-size: 2rem;
+    font-size: 1.25rem;
   }
   .menu {
     display: flex;
@@ -90,20 +113,35 @@
   .nav {
     display: none;
     position: absolute;
-    padding: 4px 20px 16px;
+    padding: 8px 20px 16px;
     inset: 100% 0 auto;
-    background: #faf0db;
-    box-shadow: 0 10px 15px #45321e20;
+    background: var(--paper);
+    border-bottom: 1px solid var(--line);
+    box-shadow: 0 10px 15px rgba(37, 46, 41, 0.09);
+    flex-direction: column;
+    align-items: stretch;
   }
   .nav[data-open='true'] {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0 24px;
+    display: flex;
+    gap: 12px;
   }
-  .nav a {
+  .links {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 16px;
+  }
+  .links a {
     min-height: 44px;
   }
-  .recent {
-    margin: 0;
+  .tools {
+    margin-inline-start: 0;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 560px) {
+  .links {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

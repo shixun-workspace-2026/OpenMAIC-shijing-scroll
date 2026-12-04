@@ -1,0 +1,181 @@
+.panel {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(139, 118, 92, 0.22);
+}
+
+.compact {
+  margin-top: 12px;
+  padding-top: 12px;
+}
+
+.loadingHint {
+  margin: 0;
+  font-size: 12px;
+  color: #6e6357;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(47, 94, 71, 0.22);
+  background: rgba(47, 94, 71, 0.06);
+  color: #2f5e47;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.tabBar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid rgba(139, 118, 92, 0.22);
+  margin-bottom: 10px;
+}
+
+.tabBtn {
+  appearance: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  padding: 5px 10px 7px;
+  margin-bottom: -1px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #6b6156;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+  white-space: nowrap;
+}
+
+.tabBtn:hover {
+  color: #23201b;
+}
+
+.tabBtnActive {
+  color: #2f5e47;
+  border-bottom-color: #2f5e47;
+  font-weight: 600;
+}
+
+.body {
+  font-size: 12.5px;
+  line-height: 1.72;
+  color: #2c2720;
+}
+
+.notesWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.noteList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.noteItem {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 2px solid rgba(154, 77, 56, 0.35);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.noteTerm {
+  color: #9a4d38;
+  font-weight: 600;
+}
+
+.noteSep {
+  color: #7a6f62;
+}
+
+.proseWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.prosePara {
+  margin: 0;
+  text-align: justify;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.moreBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: #2f5e47;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.moreBtn:hover {
+  text-decoration: underline;
+}
+
+.poetWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.poetHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.poetName {
+  font-weight: 600;
+  font-size: 13.5px;
+  color: #23201b;
+}
+
+.poetCount {
+  font-size: 11px;
+  color: #6e6357;
+}
+
+.poetLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(47, 94, 71, 0.28);
+  background: rgba(47, 94, 71, 0.06);
+  color: #2f5e47;
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.poetLink:hover {
+  background: rgba(47, 94, 71, 0.12);
+}

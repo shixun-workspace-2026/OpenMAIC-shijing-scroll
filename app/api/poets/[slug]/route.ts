@@ -1,0 +1,150 @@
+import { randomUUID } from 'node:crypto';
+import type { NextRequest } from 'next/server';
+import { z } from 'zod';
+import { callLLM } from '@/lib/ai/llm';
+import { isProviderKeyRequired } from '@/lib/ai/providers';
+import {
+  POET_QUESTION_LIMIT,
+  POET_THREAD_TURN_LIMIT,
+  type PoetMessage,
+} from '@/lib/poetry/poet-conversations';
+import { getScrollPoet } from '@/lib/poetry/scroll-poets';
+import { withRequestOwner } from '@/lib/server/identity/with-owner';
+import { poetKnowledge } from '@/lib/server/poet-knowledge';
+import {
+  appendPoetTurn,
+  getPoetThreadStorage,
+  listPoetThreads,
+  readPoetThread,
+} from '@/lib/server/poet-conversations';
+import { resolveModel } from '@/lib/server/resolve-model';
+
+export const runtime = 'nodejs';
+export const maxDuration = 60;
+
+type Params = { params: Promise<{ slug: string }> };
+
+const uuid = z.string().uuid();
+const turnSchema = z.object({
+  content: z.string().trim().min(1).max(POET_QUESTION_LIMIT),
+  threadId: uuid.optional(),
+});
+
+function unavailable(headers: Headers) {
+  return Response.json({ error: '暂时无法连接对话存储，请稍后重试。' }, { status: 503, headers });
+}
+
+function fail(headers: Headers, status: number, error: string) {
+  return Response.json({ error }, { status, headers });
+}
+
+export async function GET(request: NextRequest, { params }: Params) {
+  const { slug } = await params;
+  if (!getScrollPoet(slug)) return Response.json({ error: '未找到这位诗人。' }, { status: 404 });
+  return withRequestOwner(request, async ({ ownerId }, headers) => {
+    headers.set('cache-control', 'no-store');
+    const id = request.nextUrl.searchParams.get('thread');
+    if (id !== null && !uuid.safeParse(id).success) {
+      return fail(headers, 400, '对话编号格式不正确。');
+    }
+    try {
+      const storage = await getPoetThreadStorage();
+      const scope = { ownerId, slug };
+      if (id === null) {
+        return Response.json({ threads: await listPoetThreads(storage, scope) }, { headers });
+      }
+      const stored = await readPoetThread(storage, scope, id);
+      if (!stored) return fail(headers, 404, '未找到这段对话。');
+      return Response.json({ thread: stored.thread }, { headers });
+    } catch {
+      return unavailable(headers);
+    }
+  });
+}
+
+export async function POST(request: NextRequest, { params }: Params) {
+  const { slug } = await params;
+  const poet = getScrollPoet(slug);
+  if (!poet) return Response.json({ error: '未找到这位诗人。' }, { status: 404 });
+  return withRequestOwner(request, async ({ ownerId }, headers) => {
+    headers.set('cache-control', 'no-store');
+    const input = turnSchema.safeParse(await request.json().catch(() => null));
+    if (!input.success) {
+      return fail(headers, 400, `请输入 1 至 ${POET_QUESTION_LIMIT} 字的问题。`);
+    }
+    const scope = { ownerId, slug };
+    const { content, threadId } = input.data;
+    let storage;
+    let stored;
+    try {
+      storage = await getPoetThreadStorage();
+      stored = threadId ? await readPoetThread(storage, scope, threadId) : null;
+    } catch {
+      return unavailable(headers);
+    }
+    if (threadId && !stored) return fail(headers, 404, '未找到这段对话。');
+    const previous = stored?.thread.messages ?? [];
+    if (previous.length >= POET_THREAD_TURN_LIMIT * 2) {
+      return fail(headers, 409, '这段对话已达到长度上限，请开启新对话。');
+    }
+
+    let resolved;
+    try {
+      resolved = await resolveModel({ stage: 'chat-adapter' });
+    } catch {
+      return fail(headers, 503, '语言模型暂未配置或不可用，请检查模型设置。');
+    }
+    if (isProviderKeyRequired(resolved.providerId) && !resolved.apiKey) {
+      return fail(headers, 503, '语言模型暂未配置，请检查模型设置。');
+    }
+
+    const question: PoetMessage = { id: randomUUID(), role: 'user', content };
+    let text: string;
+    try {
+      const context = await poetKnowledge(storage.pool, poet, content);
+      const result = await callLLM(
+        {
+          model: resolved.model,
+          system: [
+            `你扮演${poet.dynasty}文学人物${poet.name}的 AI 对谈角色。以下是本页核选的文本。`,
+            `作品《${poet.work}》，诗句「${poet.verse}」。`,
+            context,
+            '面向中小学生，用通俗中文回答。谈这首作品时结合上面的具体字句。不要杜撰原文、史料、出处或生平，无法确认时明确说明。',
+            '可以第一人称演绎，但涉及历史事实或作者心理时，标明史实、文本解读和想象的区别。现代话题以现代知识回答，不假称知晓历史人物的真实想法。',
+            '问题可以涉及诗词与日常。内容须适龄，尊重隐私，不索取个人信息。按需使用简洁 Markdown。',
+          ].join('\n'),
+          messages: [...previous.slice(-12), question].map(({ role, content }) => ({
+            role,
+            content,
+          })),
+          maxOutputTokens: 720,
+          maxRetries: 0,
+          abortSignal: AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]),
+        },
+        'shijing-poet-chat',
+        undefined,
+        resolved.thinkingConfig ?? { mode: 'disabled', enabled: false },
+        { serverManaged: resolved.serverManaged },
+      );
+      text = result.text.trim();
+    } catch {
+      return fail(headers, 502, '模型暂未给出回复，请稍后重试。');
+    }
+    if (!text) return fail(headers, 502, '模型返回了空白回复，请稍后重试。');
+    if (request.signal.aborted) return fail(headers, 408, '本次请求已中断。');
+
+    try {
+      const thread = await appendPoetTurn(storage, scope, stored, question, {
+        id: randomUUID(),
+        role: 'assistant',
+        content: text,
+      });
+      if (!thread) {
+        return fail(headers, 409, '对话已在其他窗口更新，请重新打开该会话后发送。');
+      }
+      return Response.json({ thread }, { headers });
+    } catch {
+      return unavailable(headers);
+    }
+  });
+}

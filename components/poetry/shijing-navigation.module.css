@@ -1,0 +1,109 @@
+.header {
+  z-index: 30;
+  position: sticky;
+  top: 0;
+  color: #322a20;
+  background: #faf0db;
+  box-shadow: 0 1px #8e765340;
+}
+.header[data-home='true'] {
+  position: fixed;
+  inset: 0 0 auto;
+  background: #faf0dbf5;
+}
+.bar {
+  max-width: 1440px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: clamp(1.3rem, 4vw, 5rem);
+  min-height: 64px;
+  padding: 0 clamp(18px, 4vw, 56px);
+}
+.brand {
+  text-decoration: none;
+  position: relative;
+  color: #30291e;
+  font:
+    900 2.35rem/1 'KaiTi',
+    'Kaiti SC',
+    'Shijing Serif',
+    'Noto Serif SC',
+    serif;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+.brand span {
+  display: inline-block;
+  width: 8px;
+  height: 10px;
+  margin-left: 1px;
+  background: #a04437;
+  border-radius: 1px;
+}
+.nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(0.8rem, 2.5vw, 2.8rem);
+  width: 100%;
+}
+.nav a {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  min-height: 64px;
+  border-bottom: 3px solid transparent;
+  color: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.nav a[aria-current='page'] {
+  border-bottom-color: #963e32;
+  color: #7b3026;
+}
+.nav a:hover {
+  color: #7b3026;
+}
+.recent {
+  margin-inline-start: auto;
+}
+.menu {
+  display: none;
+  color: inherit;
+}
+@media (max-width: 750px) {
+  .bar {
+    min-height: 56px;
+    justify-content: space-between;
+  }
+  .brand {
+    font-size: 2rem;
+  }
+  .menu {
+    display: flex;
+    align-items: center;
+    min-height: 42px;
+    gap: 0.45rem;
+    font-weight: 600;
+  }
+  .nav {
+    display: none;
+    position: absolute;
+    padding: 4px 20px 16px;
+    inset: 100% 0 auto;
+    background: #faf0db;
+    box-shadow: 0 10px 15px #45321e20;
+  }
+  .nav[data-open='true'] {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 24px;
+  }
+  .nav a {
+    min-height: 44px;
+  }
+  .recent {
+    margin: 0;
+  }
+}

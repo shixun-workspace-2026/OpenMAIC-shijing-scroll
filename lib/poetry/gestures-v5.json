@@ -1,0 +1,95 @@
+{
+  "wang-wei": {
+    "x": 237,
+    "y": 411,
+    "width": 79,
+    "height": 77,
+    "frames": 98,
+    "columns": 8,
+    "ms": 4060,
+    "replaceBase": true
+  },
+  "li-bai": {
+    "x": 897,
+    "y": 345,
+    "width": 327,
+    "height": 250,
+    "frames": 117,
+    "columns": 8,
+    "ms": 4850,
+    "replaceBase": true
+  },
+  "du-fu": {
+    "x": 1508,
+    "y": 249,
+    "width": 250,
+    "height": 323,
+    "ms": 6200,
+    "frames": 113,
+    "columns": 8
+  },
+  "qu-yuan": {
+    "x": 2380,
+    "y": 286,
+    "width": 185,
+    "height": 202,
+    "frames": 111,
+    "columns": 8,
+    "ms": 4600
+  },
+  "cao-zhi": {
+    "x": 2831,
+    "y": 322,
+    "width": 217,
+    "height": 102,
+    "frames": 114,
+    "columns": 8,
+    "ms": 4700,
+    "replaceBase": true
+  },
+  "wang-bo": {
+    "x": 3598,
+    "y": 439,
+    "width": 208,
+    "height": 185,
+    "frames": 113,
+    "columns": 8,
+    "ms": 5600
+  },
+  "li-qingzhao": {
+    "x": 4404,
+    "y": 317,
+    "width": 231,
+    "height": 291,
+    "frames": 104,
+    "columns": 8,
+    "ms": 4300
+  },
+  "su-shi": {
+    "x": 5214,
+    "y": 407,
+    "width": 163,
+    "height": 129,
+    "frames": 115,
+    "columns": 8,
+    "ms": 4740
+  },
+  "xin-qiji": {
+    "x": 6723,
+    "y": 313,
+    "width": 294,
+    "height": 243,
+    "ms": 5400,
+    "frames": 98,
+    "columns": 8
+  },
+  "nalan-xingde": {
+    "x": 7670,
+    "y": 243,
+    "width": 154,
+    "height": 153,
+    "frames": 102,
+    "columns": 8,
+    "ms": 5050
+  }
+}

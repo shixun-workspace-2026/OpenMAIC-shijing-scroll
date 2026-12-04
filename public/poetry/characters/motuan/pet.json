@@ -1,0 +1,59 @@
+{
+  "name": "墨团",
+  "version": "hatch-pet-v1-shijing",
+  "spritesheet": "/poetry/characters/motuan/motuan-spritesheet.png",
+  "cellWidth": 192,
+  "cellHeight": 208,
+  "columns": 8,
+  "rows": 8,
+  "animations": {
+    "idle": {
+      "row": 0,
+      "frames": 6,
+      "durationMs": 1200,
+      "loop": true
+    },
+    "running-right": {
+      "row": 1,
+      "frames": 6,
+      "durationMs": 680,
+      "loop": true
+    },
+    "running-left": {
+      "row": 2,
+      "frames": 6,
+      "durationMs": 680,
+      "loop": true
+    },
+    "waving": {
+      "row": 3,
+      "frames": 4,
+      "durationMs": 680,
+      "loop": false
+    },
+    "jumping": {
+      "row": 4,
+      "frames": 6,
+      "durationMs": 780,
+      "loop": false
+    },
+    "failed": {
+      "row": 5,
+      "frames": 4,
+      "durationMs": 1100,
+      "loop": true
+    },
+    "waiting": {
+      "row": 6,
+      "frames": 4,
+      "durationMs": 1100,
+      "loop": true
+    },
+    "thinking": {
+      "row": 7,
+      "frames": 6,
+      "durationMs": 1080,
+      "loop": true
+    }
+  }
+}

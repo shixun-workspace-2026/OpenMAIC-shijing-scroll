@@ -1,0 +1,518 @@
+.hero {
+  --scroll-screen-height: 100vh;
+  --scroll-nav-height: 64px;
+  --scroll-view-ratio: 0.67;
+  --scroll-meta-min: 3.25rem;
+  --scroll-calligraphy-min: 6.5rem;
+  --scroll-view-height: max(
+    16rem,
+    min(
+      calc(var(--scroll-screen-height) * var(--scroll-view-ratio)),
+      calc(
+        var(--scroll-screen-height) - var(--scroll-nav-height) - var(--scroll-meta-min) -
+          var(--scroll-calligraphy-min)
+      )
+    )
+  );
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows:
+    minmax(var(--scroll-meta-min), 0.55fr)
+    var(--scroll-view-height)
+    minmax(var(--scroll-calligraphy-min), 1fr);
+  box-sizing: border-box;
+  height: var(--scroll-screen-height);
+  min-height: calc(
+    var(--scroll-nav-height) + 16rem + var(--scroll-meta-min) + var(--scroll-calligraphy-min)
+  );
+  padding-block-start: var(--scroll-nav-height);
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    repeating-linear-gradient(0deg, #76562f09 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, #fff8e82b 0 1px, transparent 1px 5px),
+    radial-gradient(ellipse at center, #f9ecd1 20%, #ebd9b7 75%, #dbc39d 100%);
+  color: #282b25;
+  font-family: 'STSong', 'Songti SC', 'Noto Serif CJK SC', 'SimSun', serif;
+}
+
+@supports (height: 100svh) {
+  .hero {
+    --scroll-screen-height: 100svh;
+  }
+}
+
+.verseBand {
+  grid-row: 1;
+  display: grid;
+  place-content: center;
+  min-width: 0;
+  margin: 0;
+  padding: 0.55rem clamp(1.15rem, 4vw, 3.5rem);
+  background: radial-gradient(ellipse at center, #fff4dc9c, transparent 72%);
+  color: #513d28;
+  font-size: clamp(0.95rem, 1.5vw, 1.25rem);
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.1em;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.poemBand {
+  container-type: size;
+  grid-row: 3;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  min-width: 0;
+  place-items: center;
+  overflow: hidden;
+  margin: 0;
+  background:
+    linear-gradient(0deg, #e9dbbfb3, #eee2c99c),
+    #e8d9bc url('/poetry/scroll/ink/silk-water.webp') center / cover no-repeat;
+}
+
+.poemSheets {
+  z-index: -1;
+  position: absolute;
+  inset: 0;
+}
+
+.poemPanel {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.poemPicture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+@container (min-aspect-ratio: 8/1) and (max-aspect-ratio: 14/1) {
+  .poemPicture {
+    object-fit: cover;
+  }
+}
+
+@container (min-aspect-ratio: 2.16/1) and (max-aspect-ratio: 2.74/1) {
+  .poemPicture {
+    object-fit: cover;
+  }
+}
+
+.poemPanel[data-entering='true'] {
+  animation: poem-panel-enter 520ms ease-out both;
+}
+
+@keyframes poem-panel-enter {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.verseFallback {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 0.4em;
+  padding-inline: 1rem;
+  color: #33281b;
+  font-family: 'KaiTi', 'Kaiti SC', var(--shijing-serif);
+  font-size: clamp(1.55rem, 4vw, 2.75rem);
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.viewport {
+  grid-row: 2;
+  width: 100%;
+  min-width: 0;
+  height: var(--scroll-view-height);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: pan-x pan-y pinch-zoom;
+  background: #e5ddc4;
+  box-shadow: 0 -1px #ad916363;
+  cursor: grab;
+  user-select: none;
+}
+
+.viewport::-webkit-scrollbar {
+  display: none;
+}
+
+.viewport:active {
+  cursor: grabbing;
+}
+
+.viewport:focus-visible {
+  outline: 2px solid #fff6db;
+  outline-offset: -4px;
+}
+
+.artwork {
+  position: relative;
+  width: calc(var(--scroll-view-height) * var(--scroll-aspect));
+  height: 100%;
+}
+
+.panels {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  pointer-events: none;
+}
+
+.panel {
+  display: block;
+  flex: 0 0 var(--scroll-panel-share);
+  width: var(--scroll-panel-share);
+  height: 100%;
+  max-width: none;
+  object-fit: fill;
+}
+
+.motion {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+
+.motion[data-ready='false'] {
+  visibility: hidden;
+}
+.nameplate {
+  position: absolute;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid #705b4166;
+  border-radius: 3px;
+  background: #faf3ddf2;
+  box-shadow: 0 2px 8px #281d1740;
+  color: #30281e;
+  font-size: clamp(0.875rem, 1.18vw, 1.0625rem);
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+}
+
+.nameplate::before {
+  width: 0.28rem;
+  height: 0.28rem;
+  margin-inline-end: 0.43rem;
+  border-radius: 1px;
+  background: var(--poet-accent);
+  content: '';
+}
+
+.nameplate:hover,
+.nameplate[aria-expanded='true'] {
+  border-color: var(--poet-accent);
+  background: #fff7df;
+  color: var(--poet-accent);
+}
+
+.arrow {
+  position: absolute;
+  grid-row: 2 / 3;
+  grid-column: 1 / 2;
+  top: 50%;
+  z-index: 4;
+  display: grid;
+  width: 2.75rem;
+  height: 3.15rem;
+  place-items: center;
+  border: 1px solid #fff5dc99;
+  border-radius: 1.5rem;
+  background: #292b23ad;
+  box-shadow: 0 3px 18px #16181239;
+  color: #fff8e8;
+  transform: translateY(-50%);
+  touch-action: none;
+  cursor: pointer;
+}
+
+.arrow[data-direction='left'] {
+  left: clamp(0.4rem, 1.55vw, 1.45rem);
+}
+
+.arrow[data-direction='right'] {
+  right: clamp(0.4rem, 1.55vw, 1.45rem);
+}
+
+.arrow[aria-disabled='true'] {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.arrow:not([aria-disabled='true']):hover {
+  background: #282822e3;
+}
+
+.arrow svg {
+  width: 1.45rem;
+  height: 1.45rem;
+  stroke-width: 1.6;
+}
+
+.nameplate:focus-visible,
+.arrow:focus-visible,
+.bubble :is(a, button):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+
+.bubble {
+  position: absolute;
+  z-index: 5;
+  padding: 0.875rem;
+  border: 1px solid #92765099;
+  border-radius: 0.625rem;
+  background: #fff8e7f7;
+  box-shadow: 0 0.55rem 1.8rem #30251e49;
+  color: #2c2a22;
+  transform: translateY(-50%);
+  cursor: auto;
+  user-select: text;
+}
+
+.bubble[data-pinned='false'] {
+  padding-block: 0.6rem;
+  pointer-events: none;
+}
+
+.bubble::before {
+  position: absolute;
+  z-index: -1;
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 1px solid #92765099;
+  background: #fff8e7;
+  transform: rotate(45deg);
+  content: '';
+}
+
+.bubble[data-side='right']::before,
+.bubble[data-side='left']::before {
+  top: calc(50% - 0.375rem);
+}
+
+.bubble[data-side='right']::before {
+  left: -0.375rem;
+  border-right: 0;
+  border-top: 0;
+}
+
+.bubble[data-side='left']::before {
+  right: -0.375rem;
+  border-left: 0;
+  border-bottom: 0;
+}
+
+.bubble[data-side='above'] {
+  transform: translateY(-100%);
+}
+
+.bubble[data-side='below'] {
+  transform: none;
+}
+
+.bubble:is([data-side='above'], [data-side='below'])::before {
+  left: clamp(0.7rem, calc(var(--bubble-pointer-x) - 0.375rem), calc(100% - 1.45rem));
+}
+
+.bubble[data-side='above']::before {
+  bottom: -0.375rem;
+  border-left: 0;
+  border-top: 0;
+}
+
+.bubble[data-side='below']::before {
+  top: -0.375rem;
+  border-bottom: 0;
+  border-right: 0;
+}
+
+.verse {
+  margin: 0;
+  font-size: clamp(1rem, 1.45vw, 1.2rem);
+  font-weight: 600;
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+
+.bubble[data-pinned='true'] .verse {
+  padding-inline-end: 0.85rem;
+}
+
+.source {
+  margin: 0.2rem 0 0;
+  color: #675847;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.8rem;
+}
+
+.actions :is(button, a) {
+  display: inline-flex;
+  min-height: 2.3rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding-inline: 0.57rem;
+  border: 1px solid #9176507f;
+  border-radius: 0.33rem;
+  font-family: var(--body, sans-serif);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.actions a {
+  background: var(--poet-accent);
+  color: #fff8e8;
+  text-decoration: none;
+}
+
+.actions button:hover {
+  background: #eee1c9;
+}
+
+.actions a:hover {
+  filter: brightness(0.88);
+}
+
+.dismiss {
+  position: absolute;
+  z-index: 1;
+  top: 0.35rem;
+  right: 0.35rem;
+  display: grid;
+  width: 1.55rem;
+  height: 1.55rem;
+  place-items: center;
+  border-radius: 0.25rem;
+  color: #5f503c;
+  cursor: pointer;
+}
+
+.dismiss:hover {
+  background: #eee1c9;
+}
+
+.voiceStatus {
+  margin-top: 0.55rem;
+  color: #842f26;
+  font-size: 0.75rem;
+}
+
+.visuallyHidden,
+.skip:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip:focus {
+  position: absolute;
+  z-index: 6;
+  top: calc(var(--scroll-nav-height) + 0.75rem);
+  left: 0.75rem;
+  padding: 0.5rem 0.65rem;
+  background: #fff7df;
+  color: #282b25;
+}
+
+@media (max-width: 750px) {
+  .hero {
+    --scroll-nav-height: 56px;
+    --scroll-view-ratio: 0.64;
+    --scroll-calligraphy-min: 7.5rem;
+  }
+}
+
+@media (max-width: 40rem) {
+  .arrow {
+    width: 2.4rem;
+    height: 2.75rem;
+  }
+
+  .actions :is(button, a) {
+    min-height: 2.65rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .poemPanel[data-entering='true'],
+  .motion[data-action='gesture'] img {
+    animation: none;
+  }
+}
+
+.hero {
+  font-family: var(--shijing-serif);
+}
+.nameplate {
+  font-size: clamp(1rem, 1.3vw, 1.2rem);
+  font-weight: 700;
+}
+.bubble {
+  text-align: left;
+  font-family: var(--shijing-serif);
+}
+.bubble .work {
+  margin: 0 20px 4px 0;
+  color: #70463a;
+  font-size: 15px;
+  font-weight: 700;
+}
+.bubble .verse {
+  margin: 0;
+  display: grid;
+  justify-items: start;
+  padding: 0;
+  line-height: 1.55;
+  font-size: clamp(20px, 2vw, 24px);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.bubble .verse span {
+  display: block;
+}
+.bubble .source {
+  color: #514137;
+  font-size: 13px;
+  font-weight: 600;
+}
+.actions {
+  font-family: var(--shijing-sans);
+  font-weight: 600;
+}

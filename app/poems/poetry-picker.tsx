@@ -1,0 +1,539 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  LoaderCircle,
+  Search,
+  X,
+} from 'lucide-react';
+import { useAccessCodeGateOpen } from '@/components/access-code-guard';
+import { RunApiError, runApiErrorText } from '@/lib/generation-run-client/api';
+import { startClassicRun } from '@/lib/generation-run-client/start';
+import { useI18n } from '@/lib/hooks/use-i18n';
+import {
+  courseGenerationUsable,
+  requireModelCapabilities,
+} from '@/lib/model-settings/capabilities';
+import { customPoemFromInput, findPoem, type CustomPoemInput } from '@/lib/poetry/catalog';
+import type {
+  LibraryPoem,
+  LibraryPoemSummary,
+  PoetrySearchResult,
+} from '@/lib/poetry/library-types';
+import { MotuanCompanion } from '@/components/poetry/motuan-companion';
+import { ShijingAuthMenu } from '@/components/poetry/auth-menu';
+import styles from './poetry-picker.module.css';
+
+export function PoetryPicker({ initialPoemId }: { initialPoemId?: string }) {
+  const router = useRouter();
+  const { t } = useI18n();
+  const gateOpen = useAccessCodeGateOpen();
+  const starting = useRef(false);
+  const detailRequest = useRef<AbortController | null>(null);
+  const [query, setQuery] = useState('');
+  const [collection, setCollection] = useState('');
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState<PoetrySearchResult | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [searchError, setSearchError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [catalogSelection, setCatalogSelection] = useState(() => findPoem(initialPoemId));
+  const [selected, setSelected] = useState<LibraryPoem | null>(null);
+  const [detailLoading, setDetailLoading] = useState<string | null>(null);
+  const [original, setOriginal] = useState(false);
+  const [manual, setManual] = useState(false);
+  const [custom, setCustom] = useState<CustomPoemInput>({ title: '', author: '', text: '' });
+  const [excerpt, setExcerpt] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setSearchError(false);
+    const timer = setTimeout(
+      () => {
+        const params = new URLSearchParams({ q: query, collection, page: String(page) });
+        void fetch(`/api/poetry?${params}`, { signal: controller.signal })
+          .then(async (response) => {
+            if (!response.ok) throw new Error('search');
+            return (await response.json()) as PoetrySearchResult;
+          })
+          .then((data) => {
+            if (!controller.signal.aborted) {
+              setResult(data);
+              setLoading(false);
+            }
+          })
+          .catch(() => {
+            if (!controller.signal.aborted) {
+              setSearchError(true);
+              setLoading(false);
+            }
+          });
+      },
+      query.trim() ? 250 : 0,
+    );
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, collection, page, retry]);
+  useEffect(() => () => detailRequest.current?.abort(), []);
+
+  const selectedText = selected?.paragraphs.join('\n') ?? '';
+  const curated = manual ? undefined : catalogSelection;
+  const needsExcerpt =
+    selectedText.length > 2000 ||
+    selectedText.split(/(?<=[，。！？；!?;])|\r?\n/u).filter((s) => s.trim()).length > 32 ||
+    (selected?.title.length ?? 0) > 70;
+  let source: CustomPoemInput | undefined;
+  try {
+    const input = manual
+      ? custom
+      : selected
+        ? {
+            title: selected.title.slice(0, 70),
+            author: selected.author.slice(0, 70),
+            text: needsExcerpt ? excerpt : selectedText,
+          }
+        : undefined;
+    if (input) {
+      customPoemFromInput(input);
+      source = input;
+    }
+  } catch {
+    /* Confirmation waits for a valid text or excerpt. */
+  }
+
+  const lessonSource = curated ? { poemId: curated.id } : source ? { customPoem: source } : null;
+
+  async function choose(poem: LibraryPoemSummary) {
+    detailRequest.current?.abort();
+    const controller = new AbortController();
+    detailRequest.current = controller;
+    setDetailLoading(poem.id);
+    setSelected(null);
+    setCatalogSelection(undefined);
+    setError(null);
+    setOriginal(false);
+    setExcerpt('');
+    try {
+      const response = await fetch(`/api/poetry?id=${encodeURIComponent(poem.id)}`, {
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error('detail');
+      const data = (await response.json()) as { poem: LibraryPoem };
+      if (!controller.signal.aborted) {
+        setSelected(data.poem);
+        setDetailLoading(null);
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        setError(t('poetry.detailError'));
+        setDetailLoading(null);
+      }
+    }
+  }
+
+  async function confirmPoem() {
+    if (!lessonSource || starting.current) return;
+    starting.current = true;
+    setPending(true);
+    setError(null);
+    try {
+      const capabilities = await requireModelCapabilities();
+      if (!capabilities || !courseGenerationUsable(capabilities))
+        throw new Error(t('poetry.unavailable'));
+      const run = await startClassicRun({
+        ...lessonSource,
+        materialIds: [],
+        interactive: false,
+        taskEngine: false,
+        capabilities,
+      });
+      router.push(`/generation-preview?run=${encodeURIComponent(run.id)}`);
+    } catch (cause) {
+      setError(
+        cause instanceof RunApiError
+          ? runApiErrorText(cause, t)
+          : cause instanceof Error
+            ? cause.message
+            : t('poetry.failed'),
+      );
+      starting.current = false;
+      setPending(false);
+    }
+  }
+
+  function changeQuery(value: string) {
+    setQuery(value);
+    setPage(1);
+  }
+
+  return (
+    <main className={`${styles.page} shijingTokens`} lang="zh-CN">
+      <header className={styles.header}>
+        <Link href="/" className={styles.brand}>
+          <span className={styles.seal}>诗</span>
+          <span>
+            诗境<small>{t('poetry.brandCaption')}</small>
+          </span>
+        </Link>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
+          <Link href="/" className={styles.back}>
+            <ArrowLeft />
+            {t('poetry.backHome')}
+          </Link>
+          <ShijingAuthMenu compact />
+        </div>
+      </header>
+      <section className={styles.intro} aria-labelledby="picker-title">
+        <p className={styles.eyebrow}>{t('poetry.step')}</p>
+        <h1 id="picker-title">{t('poetry.title')}</h1>
+        <p>{t('poetry.hint')}</p>
+      </section>
+      <div className={styles.layout} data-curated={curated ? true : undefined}>
+        <section className={styles.library} aria-label={t('poetry.source')}>
+          <div className={styles.toolbar}>
+            <label className={styles.collectionFilter}>
+              <span>{t('poetry.collection')}</span>
+              <select
+                value={collection}
+                disabled={pending}
+                onChange={(event) => {
+                  setCollection(event.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="">{t('poetry.allCollections')}</option>
+                {(result?.collections ?? []).map((book) => (
+                  <option value={book.name} key={book.name}>
+                    {book.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              className={styles.manualToggle}
+              type="button"
+              aria-pressed={manual}
+              disabled={pending}
+              onClick={() => {
+                detailRequest.current?.abort();
+                setDetailLoading(null);
+                setManual(!manual);
+                setError(null);
+              }}
+            >
+              {manual ? t('poetry.returnLibrary') : t('poetry.custom')}
+            </button>
+          </div>
+          {manual ? (
+            <div className={styles.customFields}>
+              <p>{t('poetry.customHint')}</p>
+              <div className={styles.fieldRow}>
+                <label>
+                  {t('poetry.poemTitle')}
+                  <input
+                    maxLength={70}
+                    value={custom.title}
+                    disabled={pending}
+                    onChange={(event) => setCustom({ ...custom, title: event.target.value })}
+                  />
+                </label>
+                <label>
+                  {t('poetry.author')}
+                  <input
+                    maxLength={70}
+                    value={custom.author}
+                    disabled={pending}
+                    onChange={(event) => setCustom({ ...custom, author: event.target.value })}
+                  />
+                </label>
+              </div>
+              <label>
+                {t('poetry.text')}
+                <textarea
+                  rows={10}
+                  maxLength={2000}
+                  value={custom.text}
+                  disabled={pending}
+                  onChange={(event) => setCustom({ ...custom, text: event.target.value })}
+                />
+              </label>
+              <p className={styles.meta}>{t('poetry.sourceHint')}</p>
+            </div>
+          ) : (
+            <>
+              <label className={styles.search}>
+                <Search aria-hidden="true" />
+                <input
+                  type="search"
+                  maxLength={100}
+                  value={query}
+                  disabled={pending}
+                  placeholder={t('poetry.search')}
+                  aria-label={t('poetry.search')}
+                  onChange={(event) => changeQuery(event.target.value)}
+                />
+                {query && (
+                  <button
+                    type="button"
+                    aria-label={t('poetry.clear')}
+                    disabled={pending}
+                    onClick={() => changeQuery('')}
+                  >
+                    <X />
+                  </button>
+                )}
+              </label>
+              <div className={styles.resultHeading} aria-live="polite">
+                <span>{query.trim() ? t('poetry.results') : t('poetry.browse')}</span>
+                <span>
+                  {loading
+                    ? t('poetry.searching')
+                    : result
+                      ? t('poetry.resultCount', { count: result.total.toLocaleString() })
+                      : '—'}
+                </span>
+              </div>
+              {loading ? (
+                <div className={styles.skeleton} aria-label={t('poetry.searching')} role="status">
+                  {[0, 1, 2, 3].map((n) => (
+                    <div key={n}>
+                      <i />
+                      <i />
+                    </div>
+                  ))}
+                </div>
+              ) : searchError ? (
+                <div className={styles.notice} role="alert">
+                  <p>{t('poetry.searchError')}</p>
+                  <button type="button" onClick={() => setRetry(retry + 1)}>
+                    {t('common.retry')}
+                  </button>
+                </div>
+              ) : result?.poems.length ? (
+                <div className={styles.results}>
+                  {result.poems.map((poem, index) => (
+                    <button
+                      key={poem.id}
+                      type="button"
+                      className={styles.poemRow}
+                      aria-pressed={selected?.id === poem.id}
+                      disabled={pending}
+                      onClick={() => {
+                        setManual(false);
+                        void choose(poem);
+                      }}
+                    >
+                      <span className={styles.rowNumber}>
+                        {String((page - 1) * 12 + index + 1).padStart(2, '0')}
+                      </span>
+                      <span className={styles.rowBody}>
+                        <span className={styles.rowTitle}>
+                          <strong>{poem.title}</strong>
+                          <span>
+                            {poem.dynasty ? `${poem.dynasty} · ` : ''}
+                            {poem.author}
+                          </span>
+                        </span>
+                        <span className={styles.snippet}>{poem.preview}</span>
+                        <span className={styles.collectionBadge}>{poem.collection}</span>
+                      </span>
+                      <span className={styles.rowArrow}>
+                        {detailLoading === poem.id ? (
+                          <LoaderCircle className={styles.spinner} />
+                        ) : selected?.id === poem.id ? (
+                          <Check />
+                        ) : (
+                          <ArrowRight />
+                        )}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className={styles.notice}>
+                  <Search />
+                  <p>{t('poetry.noMatch')}</p>
+                </div>
+              )}
+              {!loading && !searchError && result && result.total > result.pageSize && (
+                <nav className={styles.pagination} aria-label={t('poetry.pagination')}>
+                  <button
+                    type="button"
+                    disabled={pending || page === 1}
+                    aria-label={t('poetry.previous')}
+                    onClick={() => setPage(page - 1)}
+                  >
+                    <ChevronLeft />
+                  </button>
+                  <span>
+                    {page} / {Math.ceil(result.total / result.pageSize)}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={pending || page * result.pageSize >= result.total}
+                    aria-label={t('poetry.next')}
+                    onClick={() => setPage(page + 1)}
+                  >
+                    <ChevronRight />
+                  </button>
+                </nav>
+              )}
+            </>
+          )}
+          <footer className={styles.sourceNote}>
+            <span>
+              {t('poetry.corpusCount', { count: result?.libraryTotal.toLocaleString() ?? '—' })}
+            </span>
+            <a
+              href="https://github.com/chinese-poetry/chinese-poetry"
+              target="_blank"
+              rel="noreferrer"
+            >
+              chinese-poetry <ExternalLink />
+            </a>
+          </footer>
+        </section>
+        <section className={styles.preview} aria-labelledby="selection-preview">
+          <div className={styles.previewHead}>
+            <h2 id="selection-preview">{t('poetry.preview')}</h2>
+            {selected && !manual && (
+              <button type="button" disabled={pending} onClick={() => setOriginal(!original)}>
+                {original ? t('poetry.simplified') : t('poetry.original')}
+              </button>
+            )}
+          </div>
+          <div className={styles.paper} aria-live="polite">
+            {detailLoading ? (
+              <div className={styles.empty}>
+                <LoaderCircle className={styles.spinner} />
+                <p>{t('poetry.loadingText')}</p>
+              </div>
+            ) : curated ? (
+              <>
+                <span className={styles.paperMark} aria-hidden="true">
+                  诗
+                </span>
+                <h3>
+                  {curated.title}
+                  {curated.excerpt ? '（节选）' : ''}
+                </h3>
+                <p className={styles.poet}>唐 · {curated.author}</p>
+                {curated.id === 'fengqiao-yebo' && (
+                  <figure className={styles.videoPreview}>
+                    <video
+                      controls
+                      muted
+                      playsInline
+                      preload="none"
+                      poster="/poetry/fengqiao-night.webp"
+                      aria-label="《枫桥夜泊》动态意境"
+                    >
+                      <source src="/poetry/fengqiao-preview.mp4" type="video/mp4" />
+                    </video>
+                    <figcaption>动态意境 · 无声片段</figcaption>
+                  </figure>
+                )}
+                <div className={styles.verses}>
+                  {curated.verses.map((verse, index) => (
+                    <p key={index}>{verse}</p>
+                  ))}
+                </div>
+              </>
+            ) : (manual ? source : selected) ? (
+              <>
+                <span className={styles.paperMark} aria-hidden="true">
+                  {selected && !manual ? selected.genre : '诗'}
+                </span>
+                <h3>
+                  {manual ? custom.title : original ? selected!.original.title : selected!.title}
+                </h3>
+                <p className={styles.poet}>
+                  {manual
+                    ? custom.author || t('poetry.unknownAuthor')
+                    : [
+                        selected!.collection,
+                        selected!.dynasty,
+                        original ? selected!.original.author : selected!.author,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                </p>
+                <div className={styles.verses}>
+                  {(manual
+                    ? custom.text.split('\n')
+                    : original
+                      ? selected!.original.paragraphs
+                      : selected!.paragraphs
+                  ).map((verse, index) => (
+                    <p key={index}>{verse}</p>
+                  ))}
+                </div>
+                {selected && !manual && (
+                  <a
+                    className={styles.originalLink}
+                    href={selected.sourceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {t('poetry.sourceLink')} <ExternalLink />
+                  </a>
+                )}
+              </>
+            ) : (
+              <div className={styles.empty}>
+                <BookOpen />
+                <h3>{t('poetry.emptyTitle')}</h3>
+                <p>{t('poetry.empty')}</p>
+              </div>
+            )}
+          </div>
+          {selected && !manual && needsExcerpt && (
+            <label className={styles.excerpt}>
+              {t('poetry.excerptHint')}
+              <textarea
+                rows={4}
+                maxLength={2000}
+                value={excerpt}
+                disabled={pending}
+                onChange={(event) => setExcerpt(event.target.value)}
+              />
+            </label>
+          )}
+          <div className={styles.previewFoot}>
+            <p>{t('poetry.confirmHint')}</p>
+            <button
+              type="button"
+              className={styles.primary}
+              disabled={!gateOpen || !lessonSource || pending || !!detailLoading}
+              aria-busy={pending}
+              onClick={() => void confirmPoem()}
+            >
+              {pending ? t('poetry.starting') : t('poetry.confirm')}
+              {pending ? <LoaderCircle className={styles.spinner} /> : <ArrowRight />}
+            </button>
+            {error && (
+              <p className={styles.error} role="alert">
+                {error}
+              </p>
+            )}
+          </div>
+        </section>
+      </div>
+      <MotuanCompanion hostSignal={{ scopeKey: 'poetry-picker' }} />
+    </main>
+  );
+}

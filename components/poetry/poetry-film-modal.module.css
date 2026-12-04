@@ -1,0 +1,522 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgb(22 30 27 / 62%);
+  backdrop-filter: blur(8px);
+}
+
+.dialog {
+  --pf-paper: #f6f4ef;
+  --pf-surface: #fffdf8;
+  --pf-ink: #28352f;
+  --pf-muted: #69746e;
+  --pf-rule: #dedfd7;
+  --pf-accent: #974e40;
+  --pf-green: #315246;
+  --pf-green-hover: #223f34;
+  --pf-selected: #edf1ea;
+  --pf-font-display: 'Source Han Serif SC', 'Noto Serif SC', 'STSong', 'Songti SC', 'SimSun', serif;
+  --pf-font-sub: 'KaiTi', 'Source Han Serif SC', 'STSong', serif;
+  --pf-font-body: 'Inter Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  width: min(940px, 100%);
+  max-height: calc(100vh - 36px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--pf-rule);
+  border-radius: 18px;
+  background: var(--pf-surface);
+  color: var(--pf-ink);
+  font-family: var(--pf-font-body);
+  box-shadow: 0 24px 64px rgb(16 24 21 / 34%);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--pf-rule);
+  background: var(--pf-paper);
+}
+
+.headerLeft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sealBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  background: var(--pf-accent);
+  color: var(--pf-surface);
+  font-family: var(--pf-font-display);
+  font-size: 13px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.titleGroup {
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--pf-font-display);
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--pf-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.subtitle {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--pf-muted);
+}
+
+.closeBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--pf-muted);
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.closeBtn:hover {
+  background: rgb(40 53 47 / 8%);
+  color: var(--pf-ink);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px 18px;
+  overflow-y: auto;
+}
+
+/* 16:9 Cinema Stage */
+.stageWrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #171e1b;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 8%);
+}
+
+.videoLayer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  transition: opacity 120ms linear;
+}
+
+.paperCard {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 32px;
+  text-align: center;
+  background: radial-gradient(circle at 50% 44%, #faf8f3 0%, #f3efe5 65%, #e6dfd1 100%);
+  color: var(--pf-ink);
+  pointer-events: none;
+  transition: opacity 120ms linear;
+}
+
+.paperCard::before {
+  content: '';
+  position: absolute;
+  inset: 18px;
+  border: 1px solid rgb(120 128 120 / 32%);
+  pointer-events: none;
+}
+
+.paperCard::after {
+  content: '';
+  position: absolute;
+  inset: 24px;
+  border: 1px solid rgb(120 128 120 / 16%);
+  pointer-events: none;
+}
+
+.cardKicker {
+  font-family: var(--pf-font-sub);
+  font-size: 13px;
+  letter-spacing: 0.28em;
+  color: var(--pf-muted);
+}
+
+.cardMainTitle {
+  margin: 0;
+  font-family: var(--pf-font-display);
+  font-size: clamp(26px, 4.2vw, 44px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #24312b;
+}
+
+.cardRule {
+  width: 72px;
+  height: 1.5px;
+  background: rgb(151 78 64 / 45%);
+}
+
+.cardSub {
+  font-family: var(--pf-font-sub);
+  font-size: clamp(14px, 1.8vw, 18px);
+  color: #53615b;
+  letter-spacing: 0.08em;
+}
+
+.cardSeal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  margin-top: 6px;
+  border-radius: 5px;
+  background: var(--pf-accent);
+  color: var(--pf-surface);
+  font-family: var(--pf-font-display);
+  font-size: 13px;
+  line-height: 1.05;
+  box-shadow: inset 0 0 0 1.5px rgb(255 253 248 / 45%);
+}
+
+/* Antique subtitle overlay */
+.subtitleScrim {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 40px 28px 18px;
+  background: linear-gradient(
+    to bottom,
+    rgb(18 25 22 / 0%) 0%,
+    rgb(18 25 22 / 46%) 48%,
+    rgb(18 25 22 / 78%) 100%
+  );
+  text-align: center;
+  pointer-events: none;
+  transition: opacity 220ms ease;
+}
+
+.subtitleVerse {
+  font-family: var(--pf-font-display);
+  font-size: clamp(18px, 2.5vw, 26px);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #fffdf8;
+  text-shadow: 0 2px 10px rgb(0 0 0 / 70%);
+}
+
+.subtitleCaption {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--pf-font-sub);
+  font-size: clamp(12px, 1.4vw, 14.5px);
+  color: rgb(238 233 221 / 92%);
+  text-shadow: 0 1px 6px rgb(0 0 0 / 70%);
+}
+
+.captionDot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: #cf6d5c;
+  flex-shrink: 0;
+}
+
+.centerOverlayBtn {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: rgb(20 28 25 / 22%);
+  color: #fffdf8;
+  cursor: pointer;
+  transition: background-color 180ms ease;
+}
+
+.centerOverlayBtn:hover {
+  background: rgb(20 28 25 / 32%);
+}
+
+.centerPlayCircle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 999px;
+  background: rgb(49 82 70 / 92%);
+  color: #fffdf8;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 32%);
+}
+
+.loadingOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: rgb(23 30 27 / 86%);
+  color: #f6f4ef;
+  font-size: 13px;
+}
+
+/* Playback transport */
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--pf-rule);
+  border-radius: 12px;
+  background: var(--pf-paper);
+}
+
+.playBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--pf-green);
+  color: var(--pf-surface);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 140ms ease;
+}
+
+.playBtn:hover:not(:disabled) {
+  background: var(--pf-green-hover);
+}
+
+.playBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.scrubber {
+  flex: 1;
+  accent-color: var(--pf-green);
+  cursor: pointer;
+}
+
+.timeReadout {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--pf-muted);
+  white-space: nowrap;
+}
+
+/* Shot pill strip */
+.shotStrip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.shotPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--pf-rule);
+  border-radius: 999px;
+  background: var(--pf-surface);
+  color: var(--pf-muted);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.shotPill:hover {
+  border-color: var(--pf-green);
+  color: var(--pf-ink);
+}
+
+.shotPill[data-active='true'] {
+  border-color: var(--pf-green);
+  background: var(--pf-selected);
+  color: var(--pf-green);
+  font-weight: 600;
+}
+
+/* Footer options & export actions */
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 6px;
+  border-top: 1px solid var(--pf-rule);
+}
+
+.toggles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.toggleLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--pf-ink);
+  cursor: pointer;
+  user-select: none;
+}
+
+.toggleLabel input {
+  accent-color: var(--pf-green);
+}
+
+.toggleMuted {
+  font-size: 11.5px;
+  color: var(--pf-muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.secondaryBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border: 1px solid var(--pf-rule);
+  border-radius: 999px;
+  background: var(--pf-surface);
+  color: var(--pf-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
+}
+
+.secondaryBtn:hover:not(:disabled) {
+  border-color: var(--pf-green);
+  background: var(--pf-paper);
+}
+
+.secondaryBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.primaryBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--pf-green);
+  color: var(--pf-surface);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.primaryBtn:hover:not(:disabled) {
+  background: var(--pf-green-hover);
+}
+
+.primaryBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.statusNote {
+  margin: 0;
+  font-size: 12px;
+  color: var(--pf-muted);
+}
+
+.errorNote {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid rgb(151 78 64 / 32%);
+  border-radius: 8px;
+  background: #f9efec;
+  color: #7d3629;
+  font-size: 12.5px;
+}
+
+.spin {
+  animation: pf-spin 900ms linear infinite;
+}
+
+@keyframes pf-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}

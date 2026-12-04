@@ -1,0 +1,64 @@
+{
+  "li-bai": {
+    "x": 95,
+    "y": 338,
+    "width": 359,
+    "height": 300,
+    "restingVariant": true
+  },
+  "li-qingzhao": {
+    "x": 1028,
+    "y": 386,
+    "width": 258,
+    "height": 273,
+    "restingVariant": true
+  },
+  "wang-wei": {
+    "x": 1830,
+    "y": 327,
+    "width": 190,
+    "height": 181
+  },
+  "du-fu": {
+    "x": 2622,
+    "y": 334,
+    "width": 267,
+    "height": 314
+  },
+  "qu-yuan": {
+    "x": 3437,
+    "y": 189,
+    "width": 361,
+    "height": 404
+  },
+  "cao-zhi": {
+    "x": 4608,
+    "y": 263,
+    "width": 289,
+    "height": 283
+  },
+  "wang-bo": {
+    "x": 5331,
+    "y": 305,
+    "width": 245,
+    "height": 234
+  },
+  "su-shi": {
+    "x": 6045,
+    "y": 455,
+    "width": 241,
+    "height": 229
+  },
+  "xin-qiji": {
+    "x": 6769,
+    "y": 342,
+    "width": 526,
+    "height": 411
+  },
+  "nalan-xingde": {
+    "x": 7953,
+    "y": 298,
+    "width": 346,
+    "height": 371
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "name": "云间先生",
+  "variant": "female",
+  "version": "hatch-pet-portrait-v1-shijing",
+  "spritesheet": "/poetry/characters/yunjian/yunjian-female-spritesheet.png",
+  "cellWidth": 256,
+  "cellHeight": 320,
+  "columns": 6,
+  "rows": 5,
+  "animations": {
+    "idle": {
+      "row": 0,
+      "frames": 6,
+      "durationMs": 2400,
+      "loop": true
+    },
+    "lecturing": {
+      "row": 1,
+      "frames": 6,
+      "durationMs": 1650,
+      "loop": true
+    },
+    "listening": {
+      "row": 2,
+      "frames": 4,
+      "durationMs": 2200,
+      "loop": true
+    },
+    "annotating": {
+      "row": 3,
+      "frames": 6,
+      "durationMs": 1850,
+      "loop": true
+    },
+    "smiling": {
+      "row": 4,
+      "frames": 4,
+      "durationMs": 1350,
+      "loop": false
+    }
+  }
+}

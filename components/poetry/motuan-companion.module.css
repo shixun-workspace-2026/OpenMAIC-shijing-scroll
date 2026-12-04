@@ -1,0 +1,496 @@
+.pet,
+.restore,
+.panel {
+  --mt-paper: #f6f4ef;
+  --mt-surface: #fffdf8;
+  --mt-ink: #28352f;
+  --mt-muted: #69746e;
+  --mt-rule: #dedfd7;
+  --mt-accent: #974e40;
+  --mt-accent-soft: #f2e7e0;
+  --mt-green: #315246;
+  --mt-green-hover: #223f34;
+  --mt-selected: #edf1ea;
+  --mt-font-display: 'STSong', 'Songti SC', 'SimSun', 'Noto Serif CJK SC', serif;
+  --mt-font-body: 'Inter Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-family: var(--mt-font-body);
+  color: var(--mt-ink);
+}
+
+.pet {
+  position: fixed;
+  z-index: 46;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.pet:active {
+  cursor: grabbing;
+}
+
+.pet:focus-visible,
+.restore:focus-visible {
+  outline: 2px solid var(--mt-green);
+  outline-offset: 3px;
+}
+
+.sprite {
+  width: var(--mt-cell-width);
+  height: var(--mt-cell-height);
+  background: url('/poetry/characters/motuan/motuan-spritesheet.png') no-repeat 0 var(--mt-row-y);
+  background-size: calc(var(--mt-cols) * var(--mt-cell-width))
+    calc(var(--mt-rows) * var(--mt-cell-height));
+  animation: motuan-sprite-frames var(--mt-duration) steps(var(--mt-frames), jump-none)
+    var(--mt-iterations);
+  filter: drop-shadow(0 5px 10px rgb(40 53 47 / 14%));
+  transition: transform 160ms ease;
+}
+
+.pet:hover .sprite {
+  transform: translateY(-2px);
+}
+
+.pet[data-animation='idle'] .sprite {
+  animation:
+    motuan-sprite-frames var(--mt-duration) steps(var(--mt-frames), jump-none) var(--mt-iterations),
+    motuan-breathe 2.8s ease-in-out infinite;
+}
+
+.zzz {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  z-index: 2;
+  font-family: var(--mt-font-display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--mt-muted);
+  pointer-events: none;
+  animation: motuan-zzz 2.4s ease-in-out infinite;
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border: 1px solid var(--mt-rule);
+  border-radius: 999px;
+  background: rgb(255 253 248 / 95%);
+  color: var(--mt-ink);
+  font-size: 11.5px;
+  font-weight: 550;
+  letter-spacing: 0.02em;
+  box-shadow: 0 3px 10px rgb(40 53 47 / 10%);
+  white-space: nowrap;
+}
+
+.label[data-tone='error'] {
+  border-color: #dec2b8;
+  background: var(--mt-accent-soft);
+  color: var(--mt-accent);
+}
+
+.label[data-tone='review'],
+.label[data-tone='success'] {
+  border-color: #c5d3cb;
+  background: var(--mt-selected);
+  color: var(--mt-green);
+}
+
+.labelDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mt-green);
+  flex-shrink: 0;
+}
+
+.label[data-tone='error'] .labelDot {
+  background: var(--mt-accent);
+}
+
+.label[data-tone='working'] .labelDot {
+  background: var(--mt-accent);
+  animation: motuan-pulse 1.3s ease-in-out infinite;
+}
+
+/* Peeking edge-docked tab (shows Motuan peeking out from the screen edge) */
+.restore {
+  position: fixed;
+  z-index: 46;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 54px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--mt-rule);
+  background: rgb(255 253 248 / 96%);
+  box-shadow: 0 4px 14px rgb(40 53 47 / 14%);
+  cursor: pointer;
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.restore[data-side='left'] {
+  left: 0;
+  border-left: 0;
+  border-radius: 0 14px 14px 0;
+}
+
+.restore[data-side='left']:hover {
+  transform: translateX(4px);
+}
+
+.restore[data-side='right'] {
+  right: 0;
+  border-right: 0;
+  border-radius: 14px 0 0 14px;
+}
+
+.restore[data-side='right']:hover {
+  transform: translateX(-4px);
+}
+
+.restoreImg {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.restore[data-side='left'] .restoreImg {
+  transform: translateX(-6px);
+}
+
+.restore[data-side='right'] .restoreImg {
+  transform: translateX(6px);
+}
+
+.panel {
+  position: fixed;
+  z-index: 47;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--mt-rule);
+  border-radius: 14px;
+  background: var(--mt-surface);
+  box-shadow: 0 12px 34px rgb(40 53 47 / 16%);
+  animation: motuan-panel-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--mt-rule);
+  background: var(--mt-paper);
+}
+
+.headerIdentity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.headerThumb {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.headerTitle {
+  margin: 0;
+  font-family: var(--mt-font-display);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+}
+
+.headerSub {
+  font-size: 11px;
+  color: var(--mt-muted);
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mt-muted);
+  cursor: pointer;
+}
+
+.iconBtn:hover {
+  background: var(--mt-selected);
+  color: var(--mt-ink);
+}
+
+.statusBanner {
+  margin: 10px 12px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--mt-rule);
+  border-radius: 9px;
+  background: var(--mt-paper);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--mt-ink);
+}
+
+.statusBanner[data-tone='error'] {
+  border-color: #e4cbc2;
+  background: var(--mt-accent-soft);
+  color: var(--mt-accent);
+}
+
+.statusBanner[data-tone='review'],
+.statusBanner[data-tone='success'] {
+  border-color: #c5d3cb;
+  background: var(--mt-selected);
+  color: var(--mt-green-hover);
+}
+
+.messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+
+.greeting {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--mt-muted);
+}
+
+.quickChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.quickChip {
+  padding: 4px 10px;
+  border: 1px solid var(--mt-rule);
+  border-radius: 999px;
+  background: var(--mt-paper);
+  color: var(--mt-ink);
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.quickChip:hover:not(:disabled) {
+  background: var(--mt-selected);
+  border-color: var(--mt-green);
+  color: var(--mt-green);
+}
+
+.msg {
+  align-self: flex-start;
+  max-width: 90%;
+  margin: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--mt-rule);
+  border-radius: 10px;
+  background: var(--mt-paper);
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.msg[data-role='user'] {
+  align-self: flex-end;
+  border-color: transparent;
+  background: var(--mt-selected);
+  color: var(--mt-green-hover);
+}
+
+.handoffBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  border-top: 1px solid var(--mt-rule);
+  background: #f9f7f2;
+  font-size: 11.5px;
+  color: var(--mt-muted);
+}
+
+.handoffBtn {
+  flex: none;
+  padding: 4px 10px;
+  border: 1px solid var(--mt-green);
+  border-radius: 999px;
+  background: var(--mt-surface);
+  color: var(--mt-green);
+  font-size: 11.5px;
+  font-weight: 550;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.handoffBtn:hover {
+  background: var(--mt-green);
+  color: var(--mt-surface);
+}
+
+.error {
+  margin: 0;
+  padding: 5px 12px;
+  background: var(--mt-accent-soft);
+  color: var(--mt-accent);
+  font-size: 12px;
+}
+
+.form {
+  display: flex;
+  align-items: flex-end;
+  gap: 7px;
+  padding: 9px 12px;
+  border-top: 1px solid var(--mt-rule);
+  background: var(--mt-paper);
+}
+
+.form textarea {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  padding: 6px 8px;
+  border: 1px solid var(--mt-rule);
+  border-radius: 8px;
+  background: var(--mt-surface);
+  color: var(--mt-ink);
+  font-size: 12.5px;
+  line-height: 1.45;
+  outline: none;
+}
+
+.form textarea:focus {
+  border-color: var(--mt-green);
+}
+
+.sendBtn {
+  flex: none;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--mt-green);
+  color: var(--mt-surface);
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.sendBtn:hover:not(:disabled) {
+  background: var(--mt-green-hover);
+}
+
+.sendBtn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+@keyframes motuan-sprite-frames {
+  from {
+    background-position-x: 0;
+  }
+  to {
+    background-position-x: var(--mt-last-frame);
+  }
+}
+
+@keyframes motuan-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes motuan-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes motuan-breathe {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes motuan-zzz {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: translate(0, 3px) scale(0.92);
+  }
+  50% {
+    opacity: 0.9;
+    transform: translate(3px, -4px) scale(1.04);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sprite,
+  .labelDot,
+  .panel,
+  .zzz {
+    animation: none !important;
+  }
+
+  .sprite,
+  .restore {
+    transition: none !important;
+  }
+}

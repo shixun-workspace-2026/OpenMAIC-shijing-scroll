@@ -1,0 +1,25 @@
+{
+  "snapshot": "b8594f81a89752241442f2ce267d6f66f96704ee",
+  "files": 1270,
+  "records": 389185,
+  "collections": {
+    "花间集": 498,
+    "南唐二主词": 45,
+    "元曲": 10914,
+    "宋诗": 254225,
+    "唐诗": 57603,
+    "四书五经": 16,
+    "宋词": 21050,
+    "幽梦影": 219,
+    "御定全唐诗": 43103,
+    "曹操诗集": 26,
+    "楚辞": 65,
+    "纳兰性德诗集": 258,
+    "蒙学": 838,
+    "论语": 20,
+    "诗经": 305
+  },
+  "source": "https://github.com/chinese-poetry/chinese-poetry",
+  "license": "MIT",
+  "normalization": "OpenCC TSCharacters/TSPhrases ver.1.1.9, first-listed mappings; original retained"
+}

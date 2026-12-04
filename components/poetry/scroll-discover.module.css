@@ -1,0 +1,327 @@
+.contents {
+  --scroll-paper: #f6f2e9;
+  --scroll-ink: #23392f;
+  --scroll-subtle: #515e50;
+  --scroll-rule: #d5d5c7;
+  --scroll-heading: 'Songti SC', 'STSong', 'Noto Serif SC', SimSun, serif;
+  background: var(--scroll-paper);
+  color: var(--scroll-ink);
+}
+
+.discover,
+.shelf {
+  padding-inline: max(clamp(1rem, 6vw, 4.5rem), calc((100vw - 1160px) / 2));
+  padding-block: clamp(3.5rem, 9vh, 6rem);
+}
+
+.discover {
+  background: linear-gradient(180deg, #ebece0 0, var(--scroll-paper) 26%);
+}
+
+.shelf {
+  background: #eeeee3;
+  border-top: 1px solid var(--scroll-rule);
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 2rem;
+  row-gap: 0.5rem;
+  margin-block-end: clamp(1.5rem, 5vh, 2.75rem);
+}
+
+.heading h2 {
+  margin: 0;
+  font: 500 clamp(2rem, 4vw, 3.5rem) / 1.15 var(--scroll-heading);
+  letter-spacing: 0.06em;
+}
+
+.heading p,
+.empty {
+  margin: 0;
+  color: var(--scroll-subtle);
+  font-size: 0.9rem;
+  line-height: 1.8;
+}
+
+.functions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: clamp(0.75rem, 2.4vw, 2rem);
+  row-gap: 1.8rem;
+}
+
+.functionLink {
+  position: relative;
+  display: block;
+  border-bottom: 1px solid var(--scroll-rule);
+  color: inherit;
+  text-decoration: none;
+}
+
+.functionImage,
+.poemImage {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: #d7ddd2;
+  isolation: isolate;
+}
+
+.functionImage {
+  aspect-ratio: 4 / 3;
+}
+
+.functionImage img,
+.poemImage img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 350ms ease;
+}
+
+.functionLink:hover .functionImage img,
+.poemCard:hover .poemImage img {
+  transform: scale(1.035);
+}
+
+.playMark {
+  position: absolute;
+  inset: auto auto 0.9rem 0.9rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0.66rem;
+  border: 1px solid #fff8e6;
+  border-radius: 50%;
+  background: #254139c9;
+  color: #fff8e6;
+  fill: currentColor;
+}
+
+.functionText {
+  display: grid;
+  gap: 0.45rem;
+  padding: 1.15rem 2rem 1.25rem 0;
+}
+
+.functionText strong {
+  font: 600 clamp(1.28rem, 2vw, 1.72rem) / 1.4 var(--scroll-heading);
+}
+
+.functionText > span {
+  font-size: 0.82rem;
+  line-height: 1.75;
+  color: var(--scroll-subtle);
+}
+
+.functionArrow {
+  position: absolute;
+  inset: auto 0.4rem 1.25rem auto;
+  width: 1rem;
+  color: #476c58;
+}
+
+.functionLink:focus-visible,
+.poemCard:focus-visible,
+.textLink:focus-visible,
+.recentList a:focus-visible {
+  outline: 2px solid #27634e;
+  outline-offset: -2px;
+}
+
+.textLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--scroll-ink);
+  font-size: 0.87rem;
+}
+
+.textLink:hover,
+.recentList a:hover {
+  color: #3b735c;
+}
+
+.slide {
+  flex-basis: min(48%, 34rem);
+}
+
+.poemCard {
+  display: block;
+  min-height: 100%;
+  background: #fcf9f2;
+  color: inherit;
+  text-decoration: none;
+}
+
+.poemImage {
+  aspect-ratio: 16 / 9;
+}
+
+.poemText {
+  position: relative;
+  min-height: 8.25rem;
+  padding: 1.15rem 2.5rem 1.4rem 1.3rem;
+}
+
+.byline {
+  color: var(--scroll-subtle);
+  font-size: 0.75rem;
+}
+
+.poemText h3 {
+  margin: 0.3rem 0;
+  font: 500 clamp(1.25rem, 2.4vw, 1.75rem) / 1.35 var(--scroll-heading);
+}
+
+.poemText p {
+  margin: 0;
+  font: 400 1rem / 1.65 var(--scroll-heading);
+  color: var(--scroll-subtle);
+}
+
+.poemArrow {
+  position: absolute;
+  right: 1rem;
+  bottom: 1.4rem;
+}
+
+.carouselControls {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.carouselControls > button {
+  position: static;
+  width: 2.6rem;
+  height: 2.6rem;
+  translate: none;
+  transform: none;
+  border-color: #9eafa1;
+  background: transparent;
+  color: var(--scroll-ink);
+}
+
+.carouselControls > button:not(:disabled):hover {
+  background: #dce7d8;
+}
+
+.recent {
+  margin: clamp(2.5rem, 6vh, 4.5rem) 0 0;
+  padding-top: 1.6rem;
+  border-top: 1px solid var(--scroll-rule);
+  scroll-margin-top: 1.5rem;
+}
+
+.recentHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.65rem;
+}
+
+.recentHeading h2 {
+  min-width: 0;
+  margin: 0;
+  font: 500 1.6rem / 1.45 var(--scroll-heading);
+  overflow-wrap: anywhere;
+}
+
+.recentList {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 2rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.recentList a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 0.15rem;
+  border-bottom: 1px solid var(--scroll-rule);
+  color: var(--scroll-ink);
+}
+
+.recentList span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.recentList svg {
+  flex-shrink: 0;
+}
+
+@media (max-width: 50rem) {
+  .functions {
+    grid-template-columns: 1fr;
+  }
+
+  .functionLink {
+    display: grid;
+    grid-template-columns: minmax(6.5rem, 38%) minmax(0, 1fr);
+    align-items: center;
+    gap: clamp(0.65rem, 3vw, 1.5rem);
+    padding-block-end: 0.8rem;
+  }
+
+  .functionText {
+    padding-block: 0;
+  }
+
+  .functionArrow {
+    inset: 50% 0.3rem auto auto;
+    translate: 0 -50%;
+  }
+
+  .playMark {
+    width: 1.8rem;
+    height: 1.8rem;
+    padding: 0.45rem;
+    inset: auto auto 0.45rem 0.45rem;
+  }
+
+  .slide {
+    flex-basis: 86%;
+  }
+
+  .recentList {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .functionImage img,
+  .poemImage img {
+    transition: none;
+  }
+}
+
+.contents {
+  --scroll-heading: var(--shijing-serif);
+  font-family: var(--shijing-sans);
+}
+.heading h2 {
+  font-weight: 800;
+}
+.functionText strong,
+.poemText h3 {
+  font-weight: 700;
+}
+@media (min-width: 880px) {
+  .functions {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.recent {
+  scroll-margin-top: 84px;
+}

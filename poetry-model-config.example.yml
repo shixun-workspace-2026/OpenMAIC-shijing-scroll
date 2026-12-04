@@ -1,0 +1,31 @@
+﻿providers:
+  deepseek:
+    preset: deepseek
+    apiKey: YOUR_API_KEY_HERE
+    baseUrl: https://api.deepseek.com/v1
+    models:
+      - deepseek-flash
+  poetry-images:
+    preset: openai-image
+    apiKey: YOUR_API_KEY_HERE
+    baseUrl: https://api.sudocode.chat/v1
+    models:
+      - gpt-image-2
+  wan:
+    preset: wan
+    apiKey: YOUR_API_KEY_HERE
+    baseUrl: https://dashscope.aliyuncs.com
+    models:
+      - wan2.6-i2v-flash
+  browser-native-tts:
+    preset: browser-native-tts
+    models:
+      - default
+slots:
+  course.outline: deepseek:deepseek-flash
+  course.content: deepseek:deepseek-flash
+  course.actions: deepseek:deepseek-flash
+  classroom: deepseek:deepseek-flash
+  image: poetry-images:gpt-image-2
+  video: wan:wan2.6-i2v-flash
+  tts: browser-native-tts:default

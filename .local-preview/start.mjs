@@ -1,7 +1,7 @@
 
 import EmbeddedPostgres from 'embedded-postgres';
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 
@@ -31,16 +31,31 @@ function run(program, args) {
 }
 let server;
 let stopped = false;
+let startedDb = false;
 async function stop() {
   if (stopped) return;
   stopped = true;
   if (server && !server.killed) server.kill();
-  await db.stop().catch(() => {});
+  if (startedDb) await db.stop().catch(() => {});
 }
 for (const event of ['SIGINT','SIGTERM','SIGBREAK']) process.once(event, () => void stop());
 try {
   if (!existsSync(join(dbDir, 'PG_VERSION'))) await db.initialise();
-  await db.start();
+  const pidFile = join(dbDir, 'postmaster.pid');
+  let dbAlreadyRunning = false;
+  if (existsSync(pidFile)) {
+    const pid = Number(readFileSync(pidFile, 'utf8').split(/\r?\n/)[0]?.trim());
+    if (Number.isInteger(pid) && pid > 0) {
+      try { process.kill(pid, 0); dbAlreadyRunning = true; } catch {}
+    }
+    if (!dbAlreadyRunning) unlinkSync(pidFile);
+  }
+  if (!dbAlreadyRunning) {
+    await db.start();
+    startedDb = true;
+  } else {
+    console.log('Reusing running Poetry database on 127.0.0.1:' + dbPort);
+  }
   console.log('Poetry database: 127.0.0.1:' + dbPort);
   await run(process.execPath, ['scripts/sync-interactive-assets.mjs']);
   await run(process.execPath, ['scripts/prepare-code-editor.mjs']);
@@ -61,5 +76,9 @@ try {
       .catch(error => console.error('Import:', error.message));
   }
   server = spawn(process.execPath, [join(path,'node_modules','next','dist','bin','next'), 'dev', '--hostname','127.0.0.1','--port',String(port)], { cwd:path, env, stdio:'inherit', windowsHide:true });
-  await new Promise((resolve,reject) => { server.on('error',reject); server.on('exit',resolve); });
+  console.log('Shijing Scroll starting at http://127.0.0.1:' + port + ' (first compile may take ~20-40s)...');
+  await new Promise((resolve,reject) => { server.on('error',reject); server.on('exit', (code) => code ? reject(new Error('Next dev exited ' + code)) : resolve()); });
+} catch (error) {
+  console.error('Failed to start Shijing Scroll:', error);
+  process.exitCode = 1;
 } finally { await stop(); }

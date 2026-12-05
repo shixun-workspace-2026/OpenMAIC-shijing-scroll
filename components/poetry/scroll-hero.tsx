@@ -7,6 +7,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -22,7 +23,8 @@ import {
   scrollPoets,
   type ScrollPoet,
 } from '@/lib/poetry/scroll-poets';
-import generatedMotionAnchors from '@/lib/poetry/gestures-v5.json';
+import generatedMotionAnchors from '@/lib/poetry/gestures-v6.json';
+import layeredScrollManifest from '@/lib/poetry/layered-scroll-scenes.json';
 import styles from './scroll-hero.module.css';
 
 const SCROLL_KEY = 'shijing:scroll:ink:source-x';
@@ -128,6 +130,131 @@ interface MotionCrop {
 
 const motionAnchors: Partial<Record<string, MotionCrop>> = generatedMotionAnchors;
 
+interface SeparatedActorCrop extends MotionCrop {
+  foreground?: boolean;
+}
+
+interface SeparatedScrollAssets {
+  panels: Partial<Record<number, HTMLImageElement>>;
+  actors: Partial<Record<string, { idle: HTMLImageElement; foreground?: HTMLImageElement }>>;
+}
+
+const separatedPanelNumbers: readonly number[] = layeredScrollManifest.panels;
+const separatedActors: Partial<Record<string, SeparatedActorCrop>> = layeredScrollManifest.actors;
+const separatedArtwork = '/poetry/scroll/ink/separated';
+
+async function decodeBitmap(src: string, width: number, height: number, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const bitmap = new window.Image();
+  const cancel = () => bitmap.removeAttribute('src');
+  signal.addEventListener('abort', cancel, { once: true });
+  try {
+    bitmap.src = src;
+    await bitmap.decode();
+    signal.throwIfAborted();
+    if (bitmap.naturalWidth !== width || bitmap.naturalHeight !== height) {
+      throw new Error(`Unexpected bitmap size for ${src}`);
+    }
+    return bitmap;
+  } finally {
+    signal.removeEventListener('abort', cancel);
+  }
+}
+
+function useSeparatedScrollAssets() {
+  const [assets, setAssets] = useState<SeparatedScrollAssets | null>(null);
+
+  useEffect(() => {
+    if (!separatedPanelNumbers.length) return;
+    const request = new AbortController();
+    const { signal } = request;
+    const panelAssets = separatedPanelNumbers.map(async (number) => {
+      const filename = `panel-${String(number).padStart(2, '0')}.webp`;
+      return [
+        number,
+        await decodeBitmap(
+          `${separatedArtwork}/${filename}`,
+          SCROLL_PANEL_WIDTH,
+          SCROLL_HEIGHT,
+          signal,
+        ),
+      ] as const;
+    });
+    const actorAssets = Object.entries(layeredScrollManifest.actors).map(async ([slug, crop]) => {
+      const { width, height, foreground } = crop as SeparatedActorCrop;
+      const prefix = `${separatedArtwork}/${slug}`;
+      const [idle, front] = await Promise.all([
+        decodeBitmap(`${prefix}-idle.webp`, width, height, signal),
+        foreground ? decodeBitmap(`${prefix}-front.webp`, width, height, signal) : undefined,
+      ]);
+      return [slug, { idle, foreground: front }] as const;
+    });
+    // Present the clean tiles and their complete idle figures in the same commit.
+    void Promise.all([Promise.all(panelAssets), Promise.all(actorAssets)]).then(
+      ([panels, actors]) => {
+        if (!signal.aborted) {
+          setAssets({ panels: Object.fromEntries(panels), actors: Object.fromEntries(actors) });
+        }
+      },
+      () => request.abort(),
+    );
+
+    return () => request.abort();
+  }, []);
+
+  return assets;
+}
+
+function cropStyle({ x, y, width, height }: MotionCrop): CSSProperties {
+  return {
+    left: `${(100 * x) / SCROLL_WIDTH}%`,
+    top: `${(100 * y) / SCROLL_HEIGHT}%`,
+    width: `${(100 * width) / SCROLL_WIDTH}%`,
+    height: `${(100 * height) / SCROLL_HEIGHT}%`,
+  };
+}
+
+function drawStill(
+  painter: CanvasRenderingContext2D,
+  bitmap: HTMLImageElement,
+  width: number,
+  height: number,
+) {
+  painter.clearRect(0, 0, width, height);
+  painter.drawImage(bitmap, 0, 0, width, height);
+}
+
+function PreparedScrollBitmap({
+  bitmap,
+  panel,
+  foreground,
+}: {
+  bitmap: HTMLImageElement;
+  panel?: number;
+  foreground?: { slug: string; crop: MotionCrop };
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const { naturalWidth: width, naturalHeight: height } = bitmap;
+  useLayoutEffect(() => {
+    const painter = canvas.current?.getContext('2d');
+    if (painter) drawStill(painter, bitmap, width, height);
+  }, [bitmap, width, height]);
+
+  return (
+    <canvas
+      ref={canvas}
+      className={foreground ? styles.motion : styles.panel}
+      style={foreground ? cropStyle(foreground.crop) : undefined}
+      width={width}
+      height={height}
+      data-scroll-panel={panel}
+      data-layer-source={panel ? 'clean' : undefined}
+      data-poet-foreground={foreground?.slug}
+      aria-hidden="true"
+    />
+  );
+}
+
 function useReducedMotion() {
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
@@ -145,24 +272,32 @@ function PoetMotion({
   crop,
   index,
   reduced,
+  idleFrame,
 }: {
   poet: ScrollPoet;
   crop: MotionCrop;
   index: number;
   reduced: boolean;
+  idleFrame?: HTMLImageElement;
 }) {
   const overlay = useRef<HTMLCanvasElement>(null);
   const hasMoved = useRef(false);
   const [ready, setReady] = useState(false);
   const [running, setRunning] = useState(false);
 
+  useLayoutEffect(() => {
+    const painter = overlay.current?.getContext('2d');
+    if (painter && idleFrame) drawStill(painter, idleFrame, crop.width, crop.height);
+  }, [idleFrame, crop.width, crop.height, reduced]);
+
   useEffect(() => {
     const node = overlay.current;
     const context = node?.getContext('2d');
-    if (!node || !context || (reduced && !crop.replaceBase)) return;
+    if (!node || !context || (reduced && (!crop.replaceBase || idleFrame))) return;
 
+    const request = new AbortController();
     let visible = false;
-    let decoded = false;
+    let requested = false;
     let active = false;
     let timer = 0;
     let frameId = 0;
@@ -171,7 +306,7 @@ function PoetMotion({
     const { width, height, columns, frames, ms } = crop;
 
     const draw = (frame: number) => {
-      if (!sprite || !decoded || frame === previousFrame) return;
+      if (!sprite || frame === previousFrame) return;
       previousFrame = frame;
       context.clearRect(0, 0, width, height);
       context.drawImage(
@@ -187,17 +322,26 @@ function PoetMotion({
       );
     };
 
+    const drawIdle = () => {
+      if (idleFrame) {
+        previousFrame = -1;
+        drawStill(context, idleFrame, width, height);
+      } else {
+        draw(0);
+      }
+    };
+
     const clear = () => {
       window.clearTimeout(timer);
       window.cancelAnimationFrame(frameId);
       timer = 0;
       active = false;
       setRunning(false);
-      draw(0);
+      drawIdle();
     };
 
     const schedule = () => {
-      if (reduced || !visible || !decoded || document.hidden || active || timer) return;
+      if (reduced || !visible || !sprite || document.hidden || active || timer) return;
       const delay = hasMoved.current ? 3000 + Math.random() * 2000 : 550 * (1 + (index % 4));
       timer = window.setTimeout(() => {
         timer = 0;
@@ -208,13 +352,13 @@ function PoetMotion({
         const tick = (now: number) => {
           const progress = Math.max(0, (now - start) / ms);
           if (progress >= 1) {
-            draw(0);
+            drawIdle();
             active = false;
             setRunning(false);
             schedule();
             return;
           }
-          draw(Math.min(frames - 1, Math.floor(progress * (frames - 1))));
+          draw(Math.min(frames - 1, Math.floor(progress * frames)));
           frameId = window.requestAnimationFrame(tick);
         };
         frameId = window.requestAnimationFrame(tick);
@@ -223,16 +367,29 @@ function PoetMotion({
 
     const sync = () => {
       if (visible && !document.hidden) {
-        if (!sprite) {
-          sprite = new window.Image();
-          sprite.onload = () => {
-            decoded = true;
-            draw(0);
-            setReady(true);
-            schedule();
-          };
-          sprite.src = `/poetry/scroll/ink/gestures-v5/${poet.slug}.webp`;
-        } else schedule();
+        if (sprite) {
+          schedule();
+        } else if (!requested) {
+          requested = true;
+          const src = idleFrame
+            ? `${separatedArtwork}/${poet.slug}-motion.webp`
+            : `/poetry/scroll/ink/gestures-v6/${poet.slug}.webp?v=3`;
+          void decodeBitmap(
+            src,
+            columns * width,
+            Math.ceil(frames / columns) * height,
+            request.signal,
+          ).then(
+            (atlas) => {
+              if (request.signal.aborted) return;
+              sprite = atlas;
+              drawIdle();
+              setReady(true);
+              schedule();
+            },
+            () => {},
+          );
+        }
       } else clear();
     };
 
@@ -246,14 +403,12 @@ function PoetMotion({
     observer.observe(node);
     document.addEventListener('visibilitychange', sync);
     return () => {
-      window.clearTimeout(timer);
-      window.cancelAnimationFrame(frameId);
-      draw(0);
+      clear();
       observer.disconnect();
       document.removeEventListener('visibilitychange', sync);
-      if (sprite) sprite.onload = null;
+      request.abort();
     };
-  }, [crop, index, poet.slug, reduced]);
+  }, [crop, idleFrame, index, poet.slug, reduced]);
 
   return (
     <canvas
@@ -261,16 +416,12 @@ function PoetMotion({
       className={styles.motion}
       width={crop.width}
       height={crop.height}
-      style={{
-        left: `${(100 * crop.x) / SCROLL_WIDTH}%`,
-        top: `${(100 * crop.y) / SCROLL_HEIGHT}%`,
-        width: `${(100 * crop.width) / SCROLL_WIDTH}%`,
-        height: `${(100 * crop.height) / SCROLL_HEIGHT}%`,
-      }}
+      style={cropStyle(crop)}
       data-poet-motion={poet.slug}
       data-frame-count={crop.frames}
       data-action={running && !reduced ? 'gesture' : 'idle'}
-      data-ready={ready && (!reduced || !!crop.replaceBase)}
+      data-ready={!!idleFrame || (ready && (!reduced || !!crop.replaceBase))}
+      data-layer-source={idleFrame ? 'separated' : 'legacy'}
       aria-hidden="true"
     />
   );
@@ -390,6 +541,7 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const reduced = useReducedMotion();
+  const separatedAssets = useSeparatedScrollAssets();
   const { audioRef, audioEnabled, voiceStatus, playVoice, clearVoice } = usePoetRecitation();
   const nameplates = useRef<Record<string, HTMLButtonElement | null>>({});
   const hoverTimeout = useRef(0);
@@ -725,24 +877,57 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
           saveTimeout.current = window.setTimeout(savePosition, 120);
         }}
       >
-        <div className={styles.artwork} style={artworkStyle}>
+        <div
+          className={styles.artwork}
+          style={artworkStyle}
+          data-layered-scroll={separatedAssets ? 'ready' : 'fallback'}
+        >
           <div className={styles.panels} aria-hidden="true">
-            {panels.map((src, index) => (
-              <Image
-                key={src}
-                src={src}
-                alt=""
-                className={styles.panel}
-                width={SCROLL_PANEL_WIDTH}
-                height={SCROLL_HEIGHT}
-                unoptimized
-                draggable={false}
-                loading={index < 2 ? 'eager' : 'lazy'}
-                fetchPriority={index === 0 ? 'high' : 'auto'}
-              />
-            ))}
+            {panels.map((src, index) => {
+              const panel = index + 1;
+              const clean = separatedAssets?.panels[panel];
+              return clean ? (
+                <PreparedScrollBitmap key={src} bitmap={clean} panel={panel} />
+              ) : (
+                <Image
+                  key={src}
+                  src={src}
+                  alt=""
+                  className={styles.panel}
+                  width={SCROLL_PANEL_WIDTH}
+                  height={SCROLL_HEIGHT}
+                  unoptimized
+                  draggable={false}
+                  loading={index < 2 ? 'eager' : 'lazy'}
+                  fetchPriority={index === 0 ? 'high' : 'auto'}
+                  data-scroll-panel={panel}
+                  data-layer-source="original"
+                />
+              );
+            })}
           </div>
           {scrollPoets.map((poet, index) => {
+            const separatedCrop = separatedActors[poet.slug];
+            if (separatedCrop) {
+              const actor = separatedAssets?.actors[poet.slug];
+              return actor ? (
+                <Fragment key={poet.slug}>
+                  <PoetMotion
+                    poet={poet}
+                    crop={separatedCrop}
+                    index={index}
+                    reduced={reduced}
+                    idleFrame={actor.idle}
+                  />
+                  {actor.foreground && (
+                    <PreparedScrollBitmap
+                      bitmap={actor.foreground}
+                      foreground={{ slug: poet.slug, crop: separatedCrop }}
+                    />
+                  )}
+                </Fragment>
+              ) : null;
+            }
             const crop = motionAnchors[poet.slug];
             return crop ? (
               <PoetMotion key={poet.slug} poet={poet} crop={crop} index={index} reduced={reduced} />

@@ -5,3 +5,4 @@ if not exist "node_modules\next\dist\bin\next" (
   if errorlevel 1 exit /b 1
 )
 node ".local-preview\start.mjs"
+if errorlevel 1 pause

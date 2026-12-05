@@ -1,0 +1,98 @@
+{
+  "panels": [1, 2, 3, 4, 5, 6, 7],
+  "actors": {
+    "wang-wei": {
+      "x": 158,
+      "y": 405,
+      "width": 237,
+      "height": 259,
+      "frames": 94,
+      "columns": 8,
+      "ms": 4060
+    },
+    "li-bai": {
+      "x": 885,
+      "y": 359,
+      "width": 338,
+      "height": 263,
+      "frames": 125,
+      "columns": 8,
+      "ms": 5400
+    },
+    "du-fu": {
+      "x": 1508,
+      "y": 249,
+      "width": 250,
+      "height": 323,
+      "ms": 6200,
+      "frames": 113,
+      "columns": 8
+    },
+    "qu-yuan": {
+      "x": 2285,
+      "y": 306,
+      "width": 246,
+      "height": 341,
+      "frames": 124,
+      "columns": 8,
+      "ms": 5350
+    },
+    "cao-zhi": {
+      "x": 2798,
+      "y": 323,
+      "width": 234,
+      "height": 296,
+      "frames": 114,
+      "columns": 8,
+      "ms": 4700
+    },
+    "wang-bo": {
+      "x": 3540,
+      "y": 439,
+      "width": 367,
+      "height": 278,
+      "frames": 113,
+      "columns": 8,
+      "ms": 5600,
+      "foreground": true
+    },
+    "li-qingzhao": {
+      "x": 4360,
+      "y": 327,
+      "width": 281,
+      "height": 325,
+      "frames": 100,
+      "columns": 8,
+      "ms": 4600
+    },
+    "su-shi": {
+      "x": 5142,
+      "y": 408,
+      "width": 287,
+      "height": 166,
+      "frames": 96,
+      "columns": 8,
+      "ms": 4740,
+      "foreground": true
+    },
+    "xin-qiji": {
+      "x": 6744,
+      "y": 332,
+      "width": 258,
+      "height": 234,
+      "frames": 98,
+      "columns": 8,
+      "ms": 5400,
+      "foreground": true
+    },
+    "nalan-xingde": {
+      "x": 7600,
+      "y": 239,
+      "width": 257,
+      "height": 349,
+      "frames": 128,
+      "columns": 8,
+      "ms": 5500
+    }
+  }
+}

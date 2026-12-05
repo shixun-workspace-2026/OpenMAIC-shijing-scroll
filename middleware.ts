@@ -28,6 +28,14 @@ export async function middleware(request: NextRequest) {
   // This machine-only route verifies its own signed gateway request in Node.
   if (pathname === '/api/sandbox/preview/resolve') return NextResponse.next();
 
+  // Public plaza serves published snapshots only; author/admin writes keep their gates.
+  if (
+    (request.method === 'GET' || request.method === 'HEAD') &&
+    (pathname === '/api/poetry/plaza' || pathname.startsWith('/api/poetry/plaza/'))
+  ) {
+    return NextResponse.next();
+  }
+
   // Return an actual server-side 404 when either half of the workbench is off.
   // Edge middleware cannot reliably inspect server-only deployment variables,
   // so it enforces the public gate and leaves the complete runtime/database

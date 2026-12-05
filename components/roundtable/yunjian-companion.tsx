@@ -1,17 +1,21 @@
 'use client';
+import { NotebookExcerptButton } from '@/components/poetry/study-notes/excerpt-button';
 
-import { useEffect, useId, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import Link from 'next/link';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Compass, Repeat2, X } from 'lucide-react';
 import { nanoid } from 'nanoid';
 import remarkCjkFriendly from 'remark-cjk-friendly';
 import { defaultRemarkPlugins, Streamdown } from 'streamdown';
+import { buildPoetryMapHref, findGeoLandmarksInText } from '@/lib/poetry/geo-gazetteer';
 import {
+  getYunjianPersona,
+  readYunjianPersona,
   resolveYunjianVideoState,
-  YUNJIAN_AVATAR,
-  YUNJIAN_IDLE_LOOP_START_SEC,
+  writeYunjianPersona,
   YUNJIAN_NAME,
   YUNJIAN_QUICK_PROMPTS,
-  YUNJIAN_VIDEOS,
+  type YunjianPersona,
   type YunjianVideoState,
 } from '@/lib/poetry/yunjian';
 import { useStageStore } from '@/lib/store';
@@ -87,10 +91,33 @@ export function YunjianCompanion({
   onTurn,
 }: YunjianCompanionProps) {
   const session = useStageStore((state) => state.chats.find((item) => item.type === 'companion'));
+  const stageName = useStageStore((state) => state.stage?.name ?? '');
+  const currentScene = useStageStore((state) =>
+    state.scenes.find((item) => item.id === state.currentSceneId),
+  );
+  const classroomBackPath = `/classroom/${encodeURIComponent(classroomId)}`;
+
+  // Detect any classical/modern geographic place mentioned in the current lesson or paused verse
+  const lessonGeoLandmarks = useMemo(() => {
+    const narration = currentScene?.actions
+      ?.flatMap((action) => (action.type === 'speech' ? [action.text] : []))
+      .join(' ');
+    const combined = [
+      stageContext?.focusLabel,
+      stageContext?.summary,
+      stageName,
+      currentScene?.title,
+      narration,
+    ]
+      .filter(Boolean)
+      .join(' ');
+    return findGeoLandmarksInText(combined, 2);
+  }, [stageName, currentScene, stageContext?.focusLabel, stageContext?.summary]);
   const [mounted, setMounted] = useState(false);
   const [isWide, setIsWide] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [userDocked, setUserDocked] = useState(false);
+  const [persona, setPersona] = useState<YunjianPersona>('female');
   const [panelOpen, setPanelOpen] = useState(false);
   const [question, setQuestion] = useState('');
   const [pending, setPending] = useState<string | null>(null);
@@ -108,6 +135,7 @@ export function YunjianCompanion({
   useEffect(() => {
     setMounted(true);
     setUserDocked(readDockedPreference());
+    setPersona(readYunjianPersona());
     const updateWidth = () => setIsWide(window.innerWidth >= WIDE_BREAKPOINT);
     updateWidth();
     window.addEventListener('resize', updateWidth);
@@ -140,33 +168,33 @@ export function YunjianCompanion({
   }, [panelOpen, pending, session?.messages.length]);
 
   const compact = userDocked || !isWide;
+  const personaProfile = getYunjianPersona(persona);
   const activeState = resolveYunjianVideoState({
     panelOpen,
     pending: !!pending,
     isLecturing,
   });
 
-  // Play only the visible 30fps video layer:
-  // - idle-serene.mp4 plays its graceful head-lift intro once (0 -> 2.60s), then flows
-  //   seamlessly into the true-forward serene breeze + gentle blink loop (2.60s -> end).
-  // - Returning from lecturing/annotating resumes right at the 2.60s forced I-frame.
+  // Play only the visible living-painting video layer for the active persona.
   useEffect(() => {
     if (!mounted) return;
     if (activeState !== 'idle') {
       idleIntroPlayedRef.current = true;
     }
 
+    const loopStart = personaProfile.idleLoopStartSec;
     for (const key of VIDEO_STATES) {
       const el = videoRefs.current[key];
       if (!el) continue;
       if (!compact && !reducedMotion && key === activeState) {
         if (
           key === 'idle' &&
+          loopStart > 0 &&
           idleIntroPlayedRef.current &&
-          el.currentTime < YUNJIAN_IDLE_LOOP_START_SEC
+          el.currentTime < loopStart
         ) {
           try {
-            el.currentTime = YUNJIAN_IDLE_LOOP_START_SEC;
+            el.currentTime = loopStart;
           } catch {
             // Seek ignored until metadata loads
           }
@@ -176,11 +204,17 @@ export function YunjianCompanion({
         el.pause();
       }
     }
-  }, [mounted, compact, reducedMotion, activeState]);
+  }, [mounted, compact, reducedMotion, activeState, persona, personaProfile.idleLoopStartSec]);
 
   if (!mounted) return null;
 
-  const activeVideo = YUNJIAN_VIDEOS[activeState];
+  const activeVideo = personaProfile.videos[activeState];
+  const togglePersona = () => {
+    const next: YunjianPersona = persona === 'female' ? 'male' : 'female';
+    idleIntroPlayedRef.current = false;
+    setPersona(next);
+    writeYunjianPersona(next);
+  };
   const subtitle = pending
     ? '正执笔斟酌句意…'
     : panelOpen
@@ -258,7 +292,7 @@ export function YunjianCompanion({
           metadata: {
             originalRole: 'teacher',
             senderName: YUNJIAN_NAME,
-            senderAvatar: YUNJIAN_AVATAR,
+            senderAvatar: personaProfile.avatar,
           },
         },
       ]);
@@ -288,12 +322,14 @@ export function YunjianCompanion({
           >
             <span className={styles.videoFrame} aria-hidden="true">
               {VIDEO_STATES.map((stateKey) => {
-                const media = YUNJIAN_VIDEOS[stateKey];
+                const media = personaProfile.videos[stateKey];
                 const isActive = stateKey === activeState;
                 const isIdle = stateKey === 'idle';
+                const loopStart = personaProfile.idleLoopStartSec;
+                const useNativeLoop = !isIdle || loopStart === 0;
                 return (
                   <video
-                    key={stateKey}
+                    key={`${persona}-${stateKey}`}
                     ref={(node) => {
                       videoRefs.current[stateKey] = node;
                     }}
@@ -302,25 +338,25 @@ export function YunjianCompanion({
                     className={styles.videoLayer}
                     data-active={isActive}
                     autoPlay={isActive && !reducedMotion}
-                    loop={!isIdle}
+                    loop={useNativeLoop}
                     muted
                     playsInline
                     preload="auto"
                     disablePictureInPicture
                     onTimeUpdate={
-                      isIdle
+                      isIdle && loopStart > 0
                         ? (e) => {
-                            if (e.currentTarget.currentTime >= YUNJIAN_IDLE_LOOP_START_SEC) {
+                            if (e.currentTarget.currentTime >= loopStart) {
                               idleIntroPlayedRef.current = true;
                             }
                           }
                         : undefined
                     }
                     onEnded={
-                      isIdle
+                      isIdle && loopStart > 0
                         ? (e) => {
                             idleIntroPlayedRef.current = true;
-                            e.currentTarget.currentTime = YUNJIAN_IDLE_LOOP_START_SEC;
+                            e.currentTarget.currentTime = loopStart;
                             void e.currentTarget.play().catch(() => undefined);
                           }
                         : undefined
@@ -332,6 +368,19 @@ export function YunjianCompanion({
           </button>
 
           <div className={styles.actionBar}>
+            {lessonGeoLandmarks[0] && (
+              <Link
+                href={buildPoetryMapHref({
+                  placeId: lessonGeoLandmarks[0].id,
+                  from: classroomBackPath,
+                })}
+                className={styles.geoQuickPill}
+                title={`在诗境舆图中查看「${lessonGeoLandmarks[0].name}」（今${lessonGeoLandmarks[0].modernName}）实景与地理`}
+              >
+                <Compass size={13} aria-hidden="true" />
+                <span>{lessonGeoLandmarks[0].name}</span>
+              </Link>
+            )}
             <button
               type="button"
               className={styles.askPill}
@@ -342,6 +391,15 @@ export function YunjianCompanion({
                 诗
               </span>
               {panelOpen ? '收起问笺' : '问先生'}
+            </button>
+            <button
+              type="button"
+              className={styles.collapseBtn}
+              aria-label={personaProfile.switchTitle}
+              title={personaProfile.switchTitle}
+              onClick={togglePersona}
+            >
+              <Repeat2 size={13} />
             </button>
             <button
               type="button"
@@ -376,7 +434,12 @@ export function YunjianCompanion({
             aria-controls={panelOpen ? dialogId : undefined}
             onClick={togglePanel}
           >
-            <img src={YUNJIAN_AVATAR} alt="" aria-hidden="true" className={styles.dockedAvatar} />
+            <img
+              src={personaProfile.avatar}
+              alt=""
+              aria-hidden="true"
+              className={styles.dockedAvatar}
+            />
             <span className={styles.dockedLabel}>{panelOpen ? '收起问笺' : '问先生'}</span>
           </button>
         </div>
@@ -398,7 +461,7 @@ export function YunjianCompanion({
           <header className={styles.panelHeader}>
             <div className={styles.panelIdentity}>
               <img
-                src={YUNJIAN_AVATAR}
+                src={personaProfile.avatar}
                 alt={YUNJIAN_NAME}
                 className={styles.headerAvatar}
                 draggable={false}
@@ -409,6 +472,16 @@ export function YunjianCompanion({
               </div>
             </div>
             <div className={styles.headerActions}>
+              <button
+                type="button"
+                className={styles.personaToggle}
+                aria-label={personaProfile.switchTitle}
+                title={personaProfile.switchTitle}
+                onClick={togglePersona}
+              >
+                <Repeat2 size={12} aria-hidden="true" />
+                <span>{persona === 'female' ? '换男版' : '换女版'}</span>
+              </button>
               {isWide && (
                 <button
                   type="button"
@@ -432,6 +505,27 @@ export function YunjianCompanion({
             </div>
           </header>
 
+          {lessonGeoLandmarks.length > 0 && (
+            <div className={styles.lessonGeoBanner}>
+              <Compass size={14} className={styles.lessonGeoIcon} aria-hidden="true" />
+              <span className={styles.lessonGeoLabel}>本课提及地理：</span>
+              <div className={styles.lessonGeoLinks}>
+                {lessonGeoLandmarks.map((landmark) => (
+                  <Link
+                    key={landmark.id}
+                    href={buildPoetryMapHref({
+                      placeId: landmark.id,
+                      from: classroomBackPath,
+                    })}
+                    className={styles.geoChip}
+                  >
+                    {landmark.name} · 看实景 →
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div ref={messagesRef} className={styles.messages} role="log" aria-label="问诗记录">
             {!session?.messages.length && !pending && (
               <div className={styles.emptyState}>
@@ -454,8 +548,11 @@ export function YunjianCompanion({
               </div>
             )}
 
-            {session?.messages.map((message) =>
-              message.role === 'assistant' ? (
+            {session?.messages.map((message) => {
+              const contentText = textOf(message);
+              const msgLandmarks =
+                message.role === 'assistant' ? findGeoLandmarksInText(contentText, 3) : [];
+              return message.role === 'assistant' ? (
                 <div key={message.id} className={styles.message} data-role="assistant">
                   <Streamdown
                     mode="static"
@@ -465,15 +562,38 @@ export function YunjianCompanion({
                     disallowedElements={TEXT_ONLY_EXCLUSIONS}
                     controls={false}
                   >
-                    {textOf(message)}
+                    {contentText}
                   </Streamdown>
+                  <NotebookExcerptButton
+                    stageId={classroomId}
+                    kind="answer"
+                    text={contentText}
+                    label="云间先生 · 问诗回答（AI）"
+                  />
+                  {msgLandmarks.length > 0 && (
+                    <div className={styles.msgGeoBar} aria-label="前往诗境舆图查看地理实景">
+                      {msgLandmarks.map((landmark) => (
+                        <Link
+                          key={landmark.id}
+                          href={buildPoetryMapHref({
+                            placeId: landmark.id,
+                            from: classroomBackPath,
+                          })}
+                          className={styles.geoChip}
+                        >
+                          <Compass size={12} aria-hidden="true" />
+                          舆图实景 · {landmark.name} →
+                        </Link>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <p key={message.id} className={styles.message} data-role={message.role}>
-                  {textOf(message)}
+                  {contentText}
                 </p>
-              ),
-            )}
+              );
+            })}
 
             {pending && (
               <>

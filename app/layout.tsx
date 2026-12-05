@@ -15,6 +15,8 @@ import { AgentRegistryInit } from '@/components/agent-registry-init';
 import { ModelSettingsInit } from '@/components/model-settings-init';
 import { StorageHealthNotice } from '@/components/storage-health-notice';
 import { AccessCodeGuard } from '@/components/access-code-guard';
+import { ShijingBgmProvider } from '@/components/poetry/shijing-bgm-provider';
+import { ShijingBgmGlobalDock } from '@/components/poetry/shijing-bgm-global-dock';
 import { PoetryPageTransition } from '@/components/poetry/scroll-transition';
 import { WorkbenchShellExtensionsProvider } from '@/lib/workbench/shell-extensions';
 import { loadLocaleResource } from '@/lib/i18n/load-resource';
@@ -38,14 +40,8 @@ import '@fontsource-variable/inter';
 // on every page: a slide renders its picked font outside the editor too.
 import './slide-fonts';
 
-/**
- * Applies the dark theme before the first paint. `ThemeProvider` resolves the
- * theme (the `theme` key in localStorage, else the system preference) only
- * once the page's scripts run, so a server-rendered page would otherwise be
- * painted light and flip to dark afterwards. Keep in step with
- * `lib/hooks/use-theme.tsx`.
- */
-const THEME_INIT_SCRIPT = `try{var t=localStorage.getItem('theme');if(t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}`;
+/** Reset previous dark/system preferences before the first paint. */
+const THEME_INIT_SCRIPT = `document.documentElement.classList.remove('dark');document.documentElement.style.colorScheme='light';try{localStorage.removeItem('theme')}catch(e){}`;
 
 // Keep the browser's default cutout avoidance: full-screen routes such as
 // classroom do not yet pad their controls for edge-to-edge rendering.
@@ -76,7 +72,7 @@ export default async function RootLayout({
   const { initialMobileLayout } = identifyRequestDevice(headerStore.get('user-agent'));
 
   return (
-    <html lang={locale} suppressHydrationWarning>
+    <html lang={locale} style={{ colorScheme: 'light' }} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
@@ -94,13 +90,12 @@ export default async function RootLayout({
                   account summary provides them here (see
                   `lib/workbench/shell-extensions.tsx`). */}
               <WorkbenchShellExtensionsProvider>
-                <AccessCodeGuard>
-                  {['true', '1'].includes(process.env.OPENMAIC_POETRY_HOME?.trim() ?? '') ? (
-                    <PoetryPageTransition>{children}</PoetryPageTransition>
-                  ) : (
-                    children
-                  )}
-                </AccessCodeGuard>
+                <ShijingBgmProvider>
+                  <PoetryPageTransition>
+                    <AccessCodeGuard>{children}</AccessCodeGuard>
+                  </PoetryPageTransition>
+                  <ShijingBgmGlobalDock />
+                </ShijingBgmProvider>
               </WorkbenchShellExtensionsProvider>
               <Toaster position="top-center" />
               {/* After the Toaster: this one raises a toast on mount when

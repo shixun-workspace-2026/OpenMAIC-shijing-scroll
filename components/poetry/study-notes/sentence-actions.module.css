@@ -1,0 +1,65 @@
+.menu {
+  z-index: 70;
+  background: var(--color-paper, #fffdf8);
+  color: var(--color-ink, #28352f);
+  border: 1px solid var(--color-rule, #dedad0);
+  border-radius: 8px;
+  box-shadow: 0 5px 20px rgb(40 53 47 / 14%);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.menu button {
+  display: block;
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 12px;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-radius: 4px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.menu button:hover,
+.menu button:focus-visible {
+  background: rgb(49 82 70 / 8%);
+  outline: 1px solid rgb(49 82 70 / 35%);
+}
+.menu small {
+  display: block;
+  padding: 3px 12px;
+  color: var(--color-muted, #69746e);
+  font-size: 11px;
+}
+.sentenceText {
+  display: block;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.sentenceText:hover {
+  background: rgb(49 82 70 / 5%);
+}
+.sentenceText:focus-visible {
+  outline: 1px solid var(--color-green, #315246);
+  outline-offset: 3px;
+}
+.verseMark {
+  color: #974e40;
+  font-size: 8px;
+  vertical-align: middle;
+  margin-right: 5px;
+}
+:global(.dark) .menu {
+  background: #182129;
+  color: #dce4df;
+  border-color: #435048;
+}
+:global(.dark) .verseMark {
+  color: #e3a89a;
+}
+@media (pointer: coarse) {
+  .menu button {
+    min-height: 44px;
+  }
+}

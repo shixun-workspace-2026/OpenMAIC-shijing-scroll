@@ -19,6 +19,7 @@ import {
 import { resolveAudioBlob } from '@/lib/media/resolve-audio-bytes';
 import { resolveStoredBytes } from '@/lib/media/resolve-stored-bytes';
 import { isConcreteMediaAddress } from '@/lib/media/resolve-media-ref';
+import { useShijingBgmDuck } from './shijing-bgm-provider';
 import styles from './poetry-film-modal.module.css';
 
 export interface PoetryFilmModalProps {
@@ -121,6 +122,8 @@ export function PoetryFilmModal({ open, onOpenChange, manifest }: PoetryFilmModa
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [playheadMs, setPlayheadMs] = useState(0);
+
+  useShijingBgmDuck('poetry-film-modal', open && isPlaying);
   const [burnSubtitles, setBurnSubtitles] = useState(true);
   const [includeAudio, setIncludeAudio] = useState(true);
 

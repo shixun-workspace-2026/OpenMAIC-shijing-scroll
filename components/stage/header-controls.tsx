@@ -10,18 +10,14 @@ import {
   Film,
   Loader2,
   Minimize2,
-  Monitor,
-  Moon,
   NotebookText,
   Package,
   Settings,
   Sparkles,
-  Sun,
 } from 'lucide-react';
 import Link from 'next/link';
 import { Switch } from '@/components/ui/switch';
 import { useI18n } from '@/lib/hooks/use-i18n';
-import { useTheme } from '@/lib/hooks/use-theme';
 import { useStageStore } from '@/lib/store';
 import { useMediaGenerationStore } from '@/lib/store/media-generation';
 import { useExportPPTX } from '@/lib/export/use-export-pptx';
@@ -35,6 +31,7 @@ import { useVideoRenderStore } from '@/lib/store/video-render';
 import { CircularProgress } from '@/components/ui/circular-progress';
 import { PoetryFilmModal } from '@/components/poetry/poetry-film-modal';
 import { ShijingAuthMenu } from '@/components/poetry/auth-menu';
+import { ShijingBgmControl } from '@/components/poetry/shijing-bgm-control';
 import { extractPoetryFilmFromScenes, hasClassroomVideoClips } from '@/lib/poetry/film';
 import { VideoExportDialog } from './video-export-dialog';
 import { SettingsDialog } from '../settings';
@@ -148,7 +145,6 @@ export function HeaderControls({
   variant = 'default',
 }: HeaderControlsProps) {
   const { t } = useI18n();
-  const { theme, setTheme } = useTheme();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [videoDialogOpen, setVideoDialogOpen] = useState(false);
   const [poetryFilmOpen, setPoetryFilmOpen] = useState(false);
@@ -404,8 +400,12 @@ export function HeaderControls({
             disabled={!canExport}
             onSelect={() => setPoetryFilmOpen(true)}
             className="border-t border-gray-200 dark:border-gray-700"
-            title={canExport ? '将全诗分镜视频、诗句字幕与配音合成为完整 MP4' : t('export.mediaPending')}
-            icon={<Clapperboard className="w-4 h-4 text-[#315246] dark:text-emerald-400 shrink-0" />}
+            title={
+              canExport ? '将全诗分镜视频、诗句字幕与配音合成为完整 MP4' : t('export.mediaPending')
+            }
+            icon={
+              <Clapperboard className="w-4 h-4 text-[#315246] dark:text-emerald-400 shrink-0" />
+            }
             label="诗境完整成片 (MP4)"
             description="串联全诗分镜、淡入淡出转场与古风字幕"
           />
@@ -473,56 +473,6 @@ export function HeaderControls({
               : 'bg-white/60 dark:bg-gray-800/60 border border-gray-100/50 dark:border-gray-700/50 px-2 py-1.5',
           )}
         >
-          {/* Theme — Portal-backed DropdownMenu so its menu never clips. Non-modal keeps
-            Radix from body scroll-locking a fixed-height classroom layout. */}
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <button
-                className="p-2 rounded-full text-gray-400 dark:text-gray-500 hover:bg-white dark:hover:bg-gray-700 hover:text-gray-800 dark:hover:text-gray-200 hover:shadow-sm transition-all group"
-                aria-label={t('settings.theme')}
-              >
-                {theme === 'light' && <Sun className="w-4 h-4" />}
-                {theme === 'dark' && <Moon className="w-4 h-4" />}
-                {theme === 'system' && <Monitor className="w-4 h-4" />}
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" sideOffset={8} className="min-w-[140px]">
-              <DropdownMenuItem
-                onSelect={() => setTheme('light')}
-                className={cn(
-                  'cursor-pointer gap-2',
-                  theme === 'light' &&
-                    'bg-purple-50 dark:bg-purple-900/20 text-purple-600 dark:text-purple-400',
-                )}
-              >
-                <Sun className="w-4 h-4" />
-                {t('settings.themeOptions.light')}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onSelect={() => setTheme('dark')}
-                className={cn(
-                  'cursor-pointer gap-2',
-                  theme === 'dark' &&
-                    'bg-purple-50 dark:bg-purple-900/20 text-purple-600 dark:text-purple-400',
-                )}
-              >
-                <Moon className="w-4 h-4" />
-                {t('settings.themeOptions.dark')}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onSelect={() => setTheme('system')}
-                className={cn(
-                  'cursor-pointer gap-2',
-                  theme === 'system' &&
-                    'bg-purple-50 dark:bg-purple-900/20 text-purple-600 dark:text-purple-400',
-                )}
-              >
-                <Monitor className="w-4 h-4" />
-                {t('settings.themeOptions.system')}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-
           {/* Settings */}
           <button
             onClick={() => setSettingsOpen(true)}
@@ -627,6 +577,7 @@ export function HeaderControls({
       )}
 
       {workbenchControls ? null : exportMenu}
+      <ShijingBgmControl compact={compact} />
       {showGlobalControls ? <ShijingAuthMenu compact={compact} /> : null}
 
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />

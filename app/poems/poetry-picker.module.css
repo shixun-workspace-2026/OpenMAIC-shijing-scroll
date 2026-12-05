@@ -232,23 +232,75 @@
 .results {
   min-width: 0;
 }
+.poemRowWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--color-rule);
+}
+.poemRowWrap:hover {
+  background: var(--color-surface);
+}
 .poemRow {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--space-md);
   padding: 1.15rem var(--space-sm);
   text-align: start;
   border: 0;
-  border-bottom: 1px solid var(--color-rule);
   background: var(--color-transparent);
   transition: background-color var(--dur-short) var(--ease-out);
 }
 .poemRow:hover {
-  background: var(--color-surface);
+  background: var(--color-transparent);
 }
 .poemRow[aria-pressed='true'] {
   background: var(--color-selected);
+}
+.rowAuthorLink {
+  flex-shrink: 0;
+  margin-right: var(--space-sm);
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--color-rule);
+  background: var(--color-surface);
+  color: var(--color-green);
+  font-size: 11.5px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    border-color var(--dur-short) var(--ease-out),
+    background-color var(--dur-short) var(--ease-out);
+}
+.rowAuthorLink:hover {
+  border-color: var(--color-green);
+  background: var(--color-selected);
+}
+.poetBioLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-green);
+  text-decoration: underline;
+  text-decoration-color: rgb(49 82 70 / 35%);
+  text-underline-offset: 4px;
+  transition: color var(--dur-short) var(--ease-out);
+}
+.poetBioLink:hover {
+  color: #223f34;
+  text-decoration-color: #223f34;
+}
+.poetBioTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--color-selected);
+  color: var(--color-green);
+  font-size: 11px;
+  text-decoration: none;
 }
 .rowNumber {
   align-self: flex-start;
@@ -398,22 +450,6 @@
 }
 .verses p {
   margin: 0 0 var(--space-xs);
-}
-.videoPreview {
-  margin: 0 auto var(--space-lg);
-  text-align: center;
-}
-.videoPreview video {
-  display: block;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  border-radius: var(--radius-small);
-  background: var(--color-ink);
-}
-.videoPreview figcaption {
-  margin-top: var(--space-xs);
-  color: var(--color-muted);
-  font-size: var(--text-xs);
 }
 .originalLink {
   display: flex;
@@ -590,11 +626,6 @@
   .preview {
     position: sticky;
     top: var(--space-lg);
-  }
-}
-@media (width < 54rem) {
-  .layout[data-curated] .preview {
-    grid-row: 1;
   }
 }
 @media (max-width: 25rem) {

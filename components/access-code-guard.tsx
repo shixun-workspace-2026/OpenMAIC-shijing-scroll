@@ -4,6 +4,7 @@ import { Fragment, createContext, useContext, useEffect, useState, ReactNode } f
 import { AccessCodeModal } from '@/components/access-code-modal';
 import { importLegacyModelSettings } from '@/components/model-settings-init';
 import { modelSettingsClient } from '@/lib/model-settings/client';
+import { usePathname } from 'next/navigation';
 import { reloadAgentRegistry } from '@/lib/orchestration/registry/store';
 
 /**
@@ -20,6 +21,12 @@ export function useAccessCodeGateOpen(): boolean {
 }
 
 export function AccessCodeGuard({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  if (pathname === '/plaza' || pathname?.startsWith('/plaza/')) return <>{children}</>;
+  return <PrivateAccessCodeGuard>{children}</PrivateAccessCodeGuard>;
+}
+
+function PrivateAccessCodeGuard({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<{
     enabled: boolean;
     authenticated: boolean;

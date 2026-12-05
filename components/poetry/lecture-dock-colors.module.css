@@ -1,0 +1,49 @@
+/* Colors for the poetry lecture dock only; its layout stays with Roundtable. */
+.dock {
+  --color-white: #fffcf5;
+  --color-gray-50: #f8f5ed;
+  --color-gray-100: #eee9df;
+  --color-gray-200: #ded8cb;
+  --color-gray-400: #899187;
+  --color-gray-500: #69746e;
+  --color-gray-700: #28352f;
+  --color-purple-50: #f1f4ec;
+  --color-purple-100: #e5ecdf;
+  --color-purple-200: #cddbc5;
+  --color-purple-300: #aec3a8;
+  --color-purple-400: #829e80;
+  --color-purple-500: #52765e;
+  --color-purple-600: #315246;
+  --color-purple-700: #223f34;
+  --color-purple-800: #203b2f;
+  --color-purple-900: #1c3329;
+  --color-violet-50: #f1f4ec;
+  --color-violet-100: #e5ecdf;
+  --color-violet-200: #cddbc5;
+  --color-violet-300: #aec3a8;
+  --color-violet-400: #829e80;
+  --color-violet-500: #52765e;
+  --color-violet-600: #315246;
+  --color-violet-700: #223f34;
+  --color-violet-800: #203b2f;
+  --color-violet-900: #1c3329;
+}
+
+.dock :global([data-testid='roundtable-region']) {
+  background: #f6f2e8;
+  border-color: #ded8cb;
+}
+
+.dock :global([data-testid='roundtable-non-presentation-card']) {
+  background: #fffcf5;
+  border-color: #e8e1d5;
+  box-shadow:
+    0 20px 60px -15px rgb(40 53 47 / 5%),
+    inset 0 1px 0 rgb(255 253 248 / 90%);
+}
+
+.dock :global([data-speaker-role='teacher']) {
+  background: #fffdf8;
+  border-color: #e5ded1;
+  color: #28352f;
+}

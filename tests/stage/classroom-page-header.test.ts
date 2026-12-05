@@ -108,12 +108,12 @@ describe('the classroom page header with the workbench', () => {
 });
 
 describe('the classroom page header without the workbench', () => {
-  it('is the classic header, unchanged', () => {
+  it('keeps the classic classroom header without the settings entry', () => {
     const html = render({ onToggleEditMode: vi.fn() });
     expect(html).not.toContain('classroom-full-header');
     expect(html).toContain('classroom-exit');
     expect(html).toContain('stage.currentScene');
-    expect(html).toContain('settings.title');
+    expect(html).not.toContain('settings.title');
     expect(html).not.toContain('language-switcher');
   });
 });

@@ -51,6 +51,8 @@ import {
   type YunjianStageContext,
 } from '@/components/roundtable/yunjian-companion';
 import { MotuanCompanion } from '@/components/poetry/motuan-companion';
+import { ClassroomStudyTools } from '@/components/poetry/study-notes/classroom-tools';
+import { useShijingBgmDuck } from '@/components/poetry/shijing-bgm-provider';
 import {
   PoetryRecitationStage,
   type PoetryRecitationContext,
@@ -112,6 +114,7 @@ import {
   getSlideElementTypeLabel,
 } from '@/components/canvas/slide-element-pick-overlay';
 import { shouldClearDraftElementReference } from '@/components/chat/element-reference-receipt';
+import dockColors from '@/components/poetry/lecture-dock-colors.module.css';
 
 /** The pause before the end state, the same as between two pages on autoplay. */
 const COURSE_END_GAP_MS = 1500;
@@ -360,6 +363,10 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     const [recitationPlaying, setRecitationPlaying] = useState(false);
     const [recitationPauseRequest, setRecitationPauseRequest] = useState(0);
     const [recitationTogglePlayRequest, setRecitationTogglePlayRequest] = useState(0);
+    const [recitationSeekRequest, setRecitationSeekRequest] = useState<{
+      readonly shotIndex: number;
+      readonly nonce: number;
+    } | null>(null);
     const [recitationContext, setRecitationContext] = useState<PoetryRecitationContext | null>(
       null,
     );
@@ -1290,6 +1297,15 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
 
     const isTopicActive = playbackView.isTopicActive;
 
+    // Auto-duck global BGM while classroom recitation, lecture playback, or teacher/student TTS is speaking
+    useShijingBgmDuck(
+      'classroom-playback',
+      recitationPlaying ||
+        engineMode === 'playing' ||
+        playbackView.phase === 'lecturePlaying' ||
+        Boolean(speakingAgentId),
+    );
+
     /**
      * Gated scene switch — if a topic is active, show AlertDialog before switching.
      * Returns true if the switch was immediate, false if gated (dialog shown).
@@ -2031,64 +2047,65 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
           <div className="overflow-hidden relative flex-1 min-h-0 isolate" suppressHydrationWarning>
             <div className={effectiveStageViewMode === 'recitation' ? 'hidden' : 'w-full h-full'}>
               <CanvasArea
-              currentScene={currentScene}
-              currentSceneIndex={currentSceneIndex}
-              scenesCount={totalScenesCount}
-              mode={mode}
-              engineState={canvasEngineState}
-              isLiveSession={
-                chatIsStreaming ||
-                chatIsSoftClosing ||
-                isTopicPending ||
-                engineMode === 'live' ||
-                !!chatSessionType
-              }
-              isSoftClosing={chatIsSoftClosing}
-              softCloseDeadline={softCloseDeadline}
-              whiteboardOpen={whiteboardOpen}
-              sidebarCollapsed={sidebarCollapsed}
-              chatCollapsed={chatAreaCollapsed}
-              onToggleSidebar={() => setSidebarCollapsed(!sidebarCollapsed)}
-              onToggleChat={() => setChatAreaCollapsed(!chatAreaCollapsed)}
-              onPrevSlide={handlePreviousScene}
-              onNextSlide={handleNextScene}
-              onPlayPause={handlePlayPause}
-              onWhiteboardClose={handleWhiteboardToggle}
-              isPresenting={isPresenting}
-              onTogglePresentation={togglePresentation}
-              showStopDiscussion={
-                engineMode === 'live' ||
-                ((chatIsStreaming || chatIsSoftClosing) &&
-                  (chatSessionType === 'qa' || chatSessionType === 'discussion'))
-              }
-              onStopDiscussion={handleStopDiscussion}
-              onContinueDiscussion={handleContinueDiscussion}
-              showElementReference={showElementReference}
-              canPickSlideElement={canPickElement}
-              elementPickActive={elementPickActive}
-              onToggleElementPick={handleToggleElementPick}
-              onPickElement={handlePickElement}
-              whiteboardElementReference={
-                showElementReference &&
-                draftElementReference?.reference.kind === 'whiteboard_element'
-                  ? draftElementReference.reference
-                  : undefined
-              }
-              onPickWhiteboardElement={handlePickWhiteboardElement}
-              onCancelElementPick={() => setElementPickActive(false)}
-              hideToolbar={mode === 'playback' || (isPresenting && !controlsVisible)}
-              isPendingScene={isPendingScene}
-              isGenerationFailed={
-                isPendingScene && failedOutlines.some((f) => f.id === generatingOutlines[0]?.id)
-              }
-              isGenerationInterrupted={isPendingScene && generationInterrupted}
-              generationFailureMessage={generationFailureMessage}
-              onRetryGeneration={
-                onRetryOutline && generatingOutlines[0]
-                  ? () => onRetryOutline(generatingOutlines[0].id)
-                  : undefined
-              }
-            />
+                poetryBackground={hasPoetryFilm && mode === 'playback' && !isPresenting}
+                currentScene={currentScene}
+                currentSceneIndex={currentSceneIndex}
+                scenesCount={totalScenesCount}
+                mode={mode}
+                engineState={canvasEngineState}
+                isLiveSession={
+                  chatIsStreaming ||
+                  chatIsSoftClosing ||
+                  isTopicPending ||
+                  engineMode === 'live' ||
+                  !!chatSessionType
+                }
+                isSoftClosing={chatIsSoftClosing}
+                softCloseDeadline={softCloseDeadline}
+                whiteboardOpen={whiteboardOpen}
+                sidebarCollapsed={sidebarCollapsed}
+                chatCollapsed={chatAreaCollapsed}
+                onToggleSidebar={() => setSidebarCollapsed(!sidebarCollapsed)}
+                onToggleChat={() => setChatAreaCollapsed(!chatAreaCollapsed)}
+                onPrevSlide={handlePreviousScene}
+                onNextSlide={handleNextScene}
+                onPlayPause={handlePlayPause}
+                onWhiteboardClose={handleWhiteboardToggle}
+                isPresenting={isPresenting}
+                onTogglePresentation={togglePresentation}
+                showStopDiscussion={
+                  engineMode === 'live' ||
+                  ((chatIsStreaming || chatIsSoftClosing) &&
+                    (chatSessionType === 'qa' || chatSessionType === 'discussion'))
+                }
+                onStopDiscussion={handleStopDiscussion}
+                onContinueDiscussion={handleContinueDiscussion}
+                showElementReference={showElementReference}
+                canPickSlideElement={canPickElement}
+                elementPickActive={elementPickActive}
+                onToggleElementPick={handleToggleElementPick}
+                onPickElement={handlePickElement}
+                whiteboardElementReference={
+                  showElementReference &&
+                  draftElementReference?.reference.kind === 'whiteboard_element'
+                    ? draftElementReference.reference
+                    : undefined
+                }
+                onPickWhiteboardElement={handlePickWhiteboardElement}
+                onCancelElementPick={() => setElementPickActive(false)}
+                hideToolbar={mode === 'playback' || (isPresenting && !controlsVisible)}
+                isPendingScene={isPendingScene}
+                isGenerationFailed={
+                  isPendingScene && failedOutlines.some((f) => f.id === generatingOutlines[0]?.id)
+                }
+                isGenerationInterrupted={isPendingScene && generationInterrupted}
+                generationFailureMessage={generationFailureMessage}
+                onRetryGeneration={
+                  onRetryOutline && generatingOutlines[0]
+                    ? () => onRetryOutline(generatingOutlines[0].id)
+                    : undefined
+                }
+              />
             </div>
             {poetryFilmManifest && mode === 'playback' && !isPresenting && (
               <PoetryRecitationStage
@@ -2099,6 +2116,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                 ttsProviderId={ttsCapability?.providerId}
                 pauseRequest={recitationPauseRequest}
                 togglePlayRequest={recitationTogglePlayRequest}
+                seekToShotRequest={recitationSeekRequest}
                 onPlayingChange={setRecitationPlaying}
                 onContextChange={setRecitationContext}
                 onSwitchToLecture={() => handleStageViewModeChange('lecture')}
@@ -2106,6 +2124,25 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
             )}
             {mode === 'playback' && stage && !isPresenting && (
               <>
+                <ClassroomStudyTools
+                  key={`poem-drawer-${stage.id}`}
+                  stageId={stage.id}
+                  stageTitle={stage.name || ''}
+                  scenes={scenes}
+                  currentScene={currentScene}
+                  poetryFilmManifest={poetryFilmManifest}
+                  mode={effectiveStageViewMode}
+                  activeRecitationVerse={recitationContext?.verseText ?? ''}
+                  onJumpToShot={(shotIndex) =>
+                    setRecitationSeekRequest((prev) => ({
+                      shotIndex,
+                      nonce: (prev?.nonce ?? 0) + 1,
+                    }))
+                  }
+                  onJumpToScene={(sceneId) => {
+                    void gatedSceneSwitch(sceneId);
+                  }}
+                />
                 <YunjianCompanion
                   key={stage.id}
                   classroomId={stage.id}
@@ -2175,6 +2212,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
             <div
               className={cn(
                 'transition-opacity duration-300',
+                hasPoetryFilm && !isPresenting && dockColors.dock,
                 !isPresenting && 'shrink-0',
                 isPresenting && 'absolute inset-x-0 bottom-0 z-20',
               )}

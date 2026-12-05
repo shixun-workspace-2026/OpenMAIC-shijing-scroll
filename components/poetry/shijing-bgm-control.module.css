@@ -1,0 +1,391 @@
+.wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.pillGroup {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid #d7d8d0;
+  background: rgb(251 249 243 / 88%);
+  color: #36453e;
+  box-shadow: 0 1px 2px rgb(40 53 47 / 4%);
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.pillGroup:hover {
+  border-color: #b7c2ba;
+  background: #fffdf8;
+}
+
+.pillGroupActive {
+  border-color: rgb(49 82 70 / 45%);
+  background: rgb(237 242 235 / 92%);
+  color: #244035;
+}
+
+.pillGroupDucked {
+  border-color: rgb(151 78 64 / 32%);
+  background: rgb(249 244 238 / 92%);
+  color: #6b5248;
+}
+
+.compact .pillGroup {
+  height: 30px;
+}
+
+.toggleBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 9px 0 11px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: 'Inter Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.compact .toggleBtn {
+  padding: 0 7px 0 9px;
+  font-size: 12px;
+  gap: 5px;
+}
+
+.label {
+  letter-spacing: 0.04em;
+}
+
+.settingsBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 100%;
+  padding-right: 4px;
+  border: 0;
+  border-left: 1px solid rgb(215 216 208 / 70%);
+  background: transparent;
+  color: #6d7871;
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+
+.settingsBtn:hover {
+  color: #244035;
+}
+
+/* Three delicate Song-ink equalizer bars */
+.wave {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  width: 12px;
+  height: 12px;
+}
+
+.wave span {
+  display: block;
+  width: 2px;
+  border-radius: 999px;
+  background: currentColor;
+  transform-origin: bottom center;
+}
+
+.wave span:nth-child(1) {
+  height: 6px;
+}
+
+.wave span:nth-child(2) {
+  height: 11px;
+}
+
+.wave span:nth-child(3) {
+  height: 8px;
+}
+
+.wavePlaying span:nth-child(1) {
+  animation: bgmWaveA 1.15s ease-in-out infinite;
+}
+
+.wavePlaying span:nth-child(2) {
+  animation: bgmWaveB 0.95s ease-in-out infinite;
+}
+
+.wavePlaying span:nth-child(3) {
+  animation: bgmWaveC 1.3s ease-in-out infinite;
+}
+
+@keyframes bgmWaveA {
+  0%,
+  100% {
+    transform: scaleY(0.45);
+  }
+  50% {
+    transform: scaleY(1.25);
+  }
+}
+
+@keyframes bgmWaveB {
+  0%,
+  100% {
+    transform: scaleY(0.95);
+  }
+  50% {
+    transform: scaleY(0.38);
+  }
+}
+
+@keyframes bgmWaveC {
+  0%,
+  100% {
+    transform: scaleY(0.55);
+  }
+  50% {
+    transform: scaleY(1.15);
+  }
+}
+
+/* One-time gentle onboarding whisper */
+.hintBubble {
+  position: absolute;
+  top: calc(100% + 9px);
+  right: 0;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid #d7d4c8;
+  background: #fffdf7;
+  color: #315246;
+  font-family: 'KaiTi', 'Source Han Serif SC', 'STSong', serif;
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  box-shadow: 0 8px 22px rgb(40 53 47 / 10%);
+  cursor: pointer;
+  animation: bgmFadeIn 260ms ease;
+}
+
+.hintBubble::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  right: 22px;
+  width: 8px;
+  height: 8px;
+  background: #fffdf7;
+  border-left: 1px solid #d7d4c8;
+  border-top: 1px solid #d7d4c8;
+  transform: rotate(45deg);
+}
+
+/* Compact Xuan-paper popover for volume & status */
+.popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 70;
+  width: 228px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  border: 1px solid #dedad0;
+  background: rgb(255 253 248 / 97%);
+  backdrop-filter: blur(10px);
+  color: #28352f;
+  box-shadow: 0 12px 30px rgb(40 53 47 / 12%);
+  animation: bgmFadeIn 150ms ease;
+}
+
+.popUp .popover {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
+
+.popUp .hintBubble {
+  top: auto;
+  bottom: calc(100% + 9px);
+}
+
+.popUp .hintBubble::before {
+  top: auto;
+  bottom: -5px;
+  border-left: 0;
+  border-top: 0;
+  border-right: 1px solid #d7d4c8;
+  border-bottom: 1px solid #d7d4c8;
+}
+
+.globalDock {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 60;
+}
+
+.globalDock .pillGroup {
+  box-shadow: 0 6px 20px rgb(40 53 47 / 12%);
+  backdrop-filter: blur(10px);
+}
+
+.popHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.popTitle {
+  font-family: 'Source Han Serif SC', 'Noto Serif SC', 'STSong', serif;
+  font-size: 13px;
+  font-weight: 600;
+  color: #26332d;
+}
+
+.popBadge {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #eef1ea;
+  color: #315246;
+  white-space: nowrap;
+}
+
+.popBadgeDucked {
+  background: #f5ebe5;
+  color: #974e40;
+}
+
+.popBadgeOff {
+  background: #f2f1ec;
+  color: #77817b;
+}
+
+.popNote {
+  margin: 0 0 11px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #6a756f;
+}
+
+.sliderRow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 10px;
+}
+
+.slider {
+  flex: 1;
+  height: 4px;
+  accent-color: #315246;
+  cursor: pointer;
+}
+
+.volumePct {
+  min-width: 30px;
+  text-align: right;
+  font-size: 11px;
+  color: #6a756f;
+  font-variant-numeric: tabular-nums;
+}
+
+.popAction {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid #d5d7ce;
+  background: #f6f4ee;
+  color: #2a3c35;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.popAction:hover {
+  border-color: #315246;
+  background: #edf2eb;
+}
+
+@keyframes bgmFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wavePlaying span {
+    animation: none;
+  }
+}
+
+/* Dark mode harmony (for classroom dark theme) */
+:global(.dark) .pillGroup {
+  border-color: rgb(255 255 255 / 14%);
+  background: rgb(24 31 38 / 82%);
+  color: #dce4df;
+}
+
+:global(.dark) .pillGroup:hover {
+  border-color: rgb(255 255 255 / 24%);
+  background: rgb(31 41 51 / 92%);
+}
+
+:global(.dark) .pillGroupActive {
+  border-color: rgb(116 179 152 / 46%);
+  background: rgb(32 56 48 / 86%);
+  color: #cbe7da;
+}
+
+:global(.dark) .settingsBtn {
+  border-left-color: rgb(255 255 255 / 12%);
+  color: #9ba8a1;
+}
+
+:global(.dark) .popover {
+  border-color: rgb(255 255 255 / 12%);
+  background: rgb(23 29 36 / 96%);
+  color: #e2e8e4;
+}
+
+:global(.dark) .popTitle {
+  color: #eef3f0;
+}
+
+:global(.dark) .popNote,
+:global(.dark) .volumePct {
+  color: #9ba8a1;
+}
+
+:global(.dark) .popAction {
+  border-color: rgb(255 255 255 / 14%);
+  background: rgb(34 44 52 / 90%);
+  color: #dce4df;
+}

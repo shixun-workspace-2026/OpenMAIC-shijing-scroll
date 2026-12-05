@@ -16,8 +16,11 @@ import { useInWorkbenchPanel } from '@/lib/workbench/panel-context';
 import type { PPTElement } from '@openmaic/dsl';
 import type { WhiteboardElementReference } from '@/lib/types/chat';
 import { SlideElementPickOverlay } from '@/components/canvas/slide-element-pick-overlay';
+import backgroundStyles from './lecture-background.module.css';
+import recitationStyles from '@/components/poetry/poetry-recitation-stage.module.css';
 
 interface CanvasAreaProps extends CanvasToolbarProps {
+  readonly poetryBackground?: boolean;
   readonly currentScene: Scene | null;
   readonly mode: StageMode;
   readonly hideToolbar?: boolean;
@@ -35,6 +38,7 @@ interface CanvasAreaProps extends CanvasToolbarProps {
 }
 
 export function CanvasArea({
+  poetryBackground = false,
   currentScene,
   currentSceneIndex,
   scenesCount,
@@ -104,7 +108,12 @@ export function CanvasArea({
   );
 
   return (
-    <div className="w-full h-full flex flex-col bg-gray-50 dark:bg-gray-900 group/canvas">
+    <div
+      className={cn(
+        'w-full h-full flex flex-col bg-gray-50 dark:bg-gray-900 group/canvas',
+        poetryBackground && backgroundStyles.background,
+      )}
+    >
       {/* Slide area — takes remaining space */}
       <div
         className={cn(
@@ -112,8 +121,25 @@ export function CanvasArea({
           currentScene?.type === 'interactive'
             ? 'bg-blue-50/30 dark:bg-blue-900/10'
             : 'bg-gray-50/30 dark:bg-gray-900/30',
+          poetryBackground && backgroundStyles.slideArea,
         )}
       >
+        {poetryBackground && (
+          <div className={backgroundStyles.decoration} aria-hidden="true">
+            <img
+              src="/poetry/stage/willow-tl.png"
+              alt=""
+              draggable={false}
+              className={recitationStyles.cornerWillow}
+            />
+            <img
+              src="/poetry/stage/plum-tr.png"
+              alt=""
+              draggable={false}
+              className={recitationStyles.cornerPlum}
+            />
+          </div>
+        )}
         <StageViewport
           workbench={inWorkbenchPanel}
           fillContainer={

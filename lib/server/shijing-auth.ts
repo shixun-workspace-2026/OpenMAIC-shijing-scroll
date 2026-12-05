@@ -5,19 +5,14 @@ import { cookiesAreSecure } from '@/lib/server/cookie-secure';
 import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
 import { OWNER_ROLES, type OwnerAuthMethod, type OwnerAuthRequest } from '@/lib/server/identity';
 import { SCHOLAR_USER_AVATAR } from '@/lib/poetry/yunjian';
+import type { AccountUser } from '@/lib/shijing-account-types';
 
 export const SHIJING_SESSION_COOKIE = 'shijing_session';
 export const SHIJING_USER_OWNER_PREFIX = 'user:';
 const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 days
 const SESSION_TOKEN_PATTERN = /^[a-f0-9]{64}$/i;
 
-export interface ShijingUser {
-  readonly id: string;
-  readonly username: string;
-  readonly displayName: string;
-  readonly avatar: string;
-  readonly createdAt: string;
-}
+export type ShijingUser = AccountUser;
 
 export const registerCredentialsSchema = z.object({
   username: z
@@ -26,15 +21,8 @@ export const registerCredentialsSchema = z.object({
     .min(2, '用户名至少需要 2 个字符')
     .max(32, '用户名最多 32 个字符')
     .regex(/^[a-zA-Z0-9_\-\u4e00-\u9fff]+$/, '用户名仅支持中英文、数字、下划线或连字符'),
-  password: z
-    .string()
-    .min(6, '密码至少需要 6 位')
-    .max(72, '密码最多 72 位'),
-  displayName: z
-    .string()
-    .trim()
-    .max(32, '昵称最多 32 个字符')
-    .optional(),
+  password: z.string().min(6, '密码至少需要 6 位').max(72, '密码最多 72 位'),
+  displayName: z.string().trim().max(32, '昵称最多 32 个字符').optional(),
 });
 
 export const loginCredentialsSchema = z.object({
@@ -42,7 +30,13 @@ export const loginCredentialsSchema = z.object({
   password: z.string().min(1, '请输入密码').max(72),
 });
 
-interface Queryable {
+export const profileUpdateSchema = z
+  .object({
+    displayName: z.string().trim().min(1, '请输入昵称').max(32, '昵称最多 32 个字符'),
+  })
+  .strict();
+
+export interface Queryable {
   query<TRow extends Record<string, unknown>>(
     text: string,
     params?: unknown[],
@@ -52,7 +46,7 @@ interface Queryable {
 const SCHEMA_READY_KEY = Symbol.for('openmaic.shijing-auth.schema-ready');
 const globalAuth = globalThis as typeof globalThis & { [SCHEMA_READY_KEY]?: Promise<void> };
 
-async function getDb(): Promise<Queryable> {
+export async function authDatabase(): Promise<Queryable> {
   const databaseUrl = process.env.DATABASE_URL?.trim();
   if (!databaseUrl) {
     throw new Error('DATABASE_URL is not configured');
@@ -61,12 +55,19 @@ async function getDb(): Promise<Queryable> {
   return pool as unknown as Queryable;
 }
 
+export async function authTransaction<T>(body: (tx: Queryable) => Promise<T>): Promise<T> {
+  const db = await authDatabase();
+  await ensureAuthSchema(db);
+  const provider = await getServerPersistenceProvider(process.env.DATABASE_URL!.trim());
+  return provider.withTransaction(body);
+}
+
 export async function ensureAuthSchema(db?: Queryable): Promise<void> {
   if (!db && globalAuth[SCHEMA_READY_KEY]) {
     return globalAuth[SCHEMA_READY_KEY];
   }
   const run = async () => {
-    const queryable = db ?? (await getDb());
+    const queryable = db ?? (await authDatabase());
     await queryable.query(`
       CREATE TABLE IF NOT EXISTS shijing_users (
         id            TEXT PRIMARY KEY,
@@ -76,6 +77,12 @@ export async function ensureAuthSchema(db?: Queryable): Promise<void> {
         avatar        TEXT NOT NULL DEFAULT '/poetry/characters/learner/scholar-avatar-left.png',
         created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
+    `);
+    await queryable.query(`
+      ALTER TABLE shijing_users
+        ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'user',
+        ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active',
+        ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ
     `);
     await queryable.query(`
       CREATE TABLE IF NOT EXISTS shijing_sessions (
@@ -162,16 +169,19 @@ export function ownerIdForUser(userId: string): string {
   return `${SHIJING_USER_OWNER_PREFIX}${userId}`;
 }
 
-interface UserRow extends Record<string, unknown> {
+export interface UserRow extends Record<string, unknown> {
   id: string;
   username: string;
   display_name: string;
   password_hash?: string;
   avatar: string;
   created_at: Date | string;
+  role: 'user' | 'admin';
+  status: 'active' | 'disabled';
+  last_login_at: Date | string | null;
 }
 
-function toShijingUser(row: UserRow): ShijingUser {
+export function toShijingUser(row: UserRow): ShijingUser {
   return {
     id: row.id,
     username: row.username,
@@ -179,10 +189,16 @@ function toShijingUser(row: UserRow): ShijingUser {
     avatar: row.avatar || SCHOLAR_USER_AVATAR,
     createdAt:
       row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
+    role: row.role,
+    status: row.status,
+    lastLoginAt: row.last_login_at ? new Date(row.last_login_at).toISOString() : null,
   };
 }
 
-async function mintSession(db: Queryable, userId: string): Promise<{ token: string; setCookie: string }> {
+async function mintSession(
+  db: Queryable,
+  userId: string,
+): Promise<{ token: string; setCookie: string }> {
   const token = randomBytes(32).toString('hex');
   const tokenHash = hashSessionToken(token);
   const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000);
@@ -195,7 +211,11 @@ async function mintSession(db: Queryable, userId: string): Promise<{ token: stri
 
 export class ShijingAuthError extends Error {
   constructor(
-    readonly code: 'USERNAME_TAKEN' | 'INVALID_CREDENTIALS' | 'AUTH_UNAVAILABLE',
+    readonly code:
+      | 'USERNAME_TAKEN'
+      | 'INVALID_CREDENTIALS'
+      | 'AUTH_UNAVAILABLE'
+      | 'ACCOUNT_DISABLED',
     readonly status: number,
     message: string,
   ) {
@@ -208,24 +228,23 @@ export async function registerShijingUser(input: {
   password: string;
   displayName?: string;
 }): Promise<{ user: ShijingUser; setCookie: string }> {
-  const db = await getDb();
-  await ensureAuthSchema(db);
-
   const normalized = normalizeUsername(input.username);
   const displayName = input.displayName?.trim() || input.username.trim();
   const userId = randomBytes(12).toString('hex');
   const passwordHash = hashPassword(input.password);
 
   try {
-    const inserted = await db.query<UserRow>(
-      `INSERT INTO shijing_users (id, username, display_name, password_hash, avatar)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING id, username, display_name, avatar, created_at`,
-      [userId, normalized, displayName, passwordHash, SCHOLAR_USER_AVATAR],
-    );
-    const user = toShijingUser(inserted.rows[0]!);
-    const { setCookie } = await mintSession(db, user.id);
-    return { user, setCookie };
+    return await authTransaction(async (db) => {
+      const inserted = await db.query<UserRow>(
+        `INSERT INTO shijing_users (id, username, display_name, password_hash, avatar, last_login_at)
+       VALUES ($1, $2, $3, $4, $5, now())
+       RETURNING *`,
+        [userId, normalized, displayName, passwordHash, SCHOLAR_USER_AVATAR],
+      );
+      const user = toShijingUser(inserted.rows[0]!);
+      const { setCookie } = await mintSession(db, user.id);
+      return { user, setCookie };
+    });
   } catch (err) {
     const pgCode = (err as { code?: string })?.code;
     if (pgCode === '23505') {
@@ -239,38 +258,47 @@ export async function loginShijingUser(input: {
   username: string;
   password: string;
 }): Promise<{ user: ShijingUser; setCookie: string }> {
-  const db = await getDb();
-  await ensureAuthSchema(db);
-
   const normalized = normalizeUsername(input.username);
-  const found = await db.query<UserRow>(
-    `SELECT id, username, display_name, password_hash, avatar, created_at
+  return authTransaction(async (db) => {
+    const found = await db.query<UserRow>(
+      `SELECT *
        FROM shijing_users
-      WHERE username = $1`,
-    [normalized],
-  );
-  const row = found.rows[0];
-  if (!row || !row.password_hash || !verifyPassword(input.password, row.password_hash)) {
-    throw new ShijingAuthError('INVALID_CREDENTIALS', 401, '用户名或密码不正确。');
-  }
-  const user = toShijingUser(row);
-  const { setCookie } = await mintSession(db, user.id);
-  return { user, setCookie };
+      WHERE username = $1 FOR UPDATE`,
+      [normalized],
+    );
+    const row = found.rows[0];
+    if (!row || !row.password_hash || !verifyPassword(input.password, row.password_hash)) {
+      throw new ShijingAuthError('INVALID_CREDENTIALS', 401, '用户名或密码不正确。');
+    }
+    if (row.status !== 'active') {
+      throw new ShijingAuthError('ACCOUNT_DISABLED', 403, '账号已停用，请联系管理员。');
+    }
+    const updated = await db.query<UserRow>(
+      'UPDATE shijing_users SET last_login_at = now() WHERE id = $1 RETURNING *',
+      [row.id],
+    );
+    const user = toShijingUser(updated.rows[0]!);
+    const { setCookie } = await mintSession(db, user.id);
+    return { user, setCookie };
+  });
 }
 
-export async function lookupUserBySessionToken(token: string | undefined): Promise<ShijingUser | null> {
+export async function lookupUserBySessionToken(
+  token: string | undefined,
+): Promise<ShijingUser | null> {
   if (!token || !SESSION_TOKEN_PATTERN.test(token)) return null;
   if (!process.env.DATABASE_URL?.trim()) return null;
-  const db = await getDb();
+  const db = await authDatabase();
   await ensureAuthSchema(db);
 
   const tokenHash = hashSessionToken(token);
   const result = await db.query<UserRow>(
-    `SELECT u.id, u.username, u.display_name, u.avatar, u.created_at
+    `SELECT u.*
        FROM shijing_sessions s
        JOIN shijing_users u ON u.id = s.user_id
       WHERE s.token_hash = $1
-        AND s.expires_at > NOW()`,
+        AND s.expires_at > NOW()
+        AND u.status = 'active'`,
     [tokenHash],
   );
   const row = result.rows[0];
@@ -282,13 +310,29 @@ export async function getSessionUserFromHeaders(headers: Headers): Promise<Shiji
   return lookupUserBySessionToken(token);
 }
 
+export async function updateShijingDisplayName(
+  userId: string,
+  displayName: string,
+): Promise<ShijingUser | null> {
+  const db = await authDatabase();
+  await ensureAuthSchema(db);
+  const result = await db.query<UserRow>(
+    `UPDATE shijing_users SET display_name = $2 WHERE id = $1
+     RETURNING *`,
+    [userId, displayName],
+  );
+  return result.rows[0] ? toShijingUser(result.rows[0]) : null;
+}
+
 export async function revokeSessionFromHeaders(headers: Headers): Promise<string> {
   const token = readCookieFromHeaders(headers, SHIJING_SESSION_COOKIE);
   if (token && SESSION_TOKEN_PATTERN.test(token) && process.env.DATABASE_URL?.trim()) {
     try {
-      const db = await getDb();
+      const db = await authDatabase();
       await ensureAuthSchema(db);
-      await db.query(`DELETE FROM shijing_sessions WHERE token_hash = $1`, [hashSessionToken(token)]);
+      await db.query(`DELETE FROM shijing_sessions WHERE token_hash = $1`, [
+        hashSessionToken(token),
+      ]);
     } catch {
       // Clearing the browser cookie still signs the client out cleanly.
     }
@@ -299,7 +343,7 @@ export async function revokeSessionFromHeaders(headers: Headers): Promise<string
 export async function countOwnerCourses(ownerId: string): Promise<number> {
   if (!ownerId || !process.env.DATABASE_URL?.trim()) return 0;
   try {
-    const db = await getDb();
+    const db = await authDatabase();
     const res = await db.query<{ count: string | number }>(
       `SELECT COUNT(*)::int AS count
          FROM stage_meta
@@ -333,7 +377,10 @@ export const shijingSessionAuthMethod: OwnerAuthMethod = {
       principal: {
         ownerId: ownerIdForUser(user.id),
         kind: 'user',
-        roles: new Set<string>([OWNER_ROLES.coursePublish]),
+        roles: new Set<string>([
+          OWNER_ROLES.coursePublish,
+          ...(user.role === 'admin' ? [OWNER_ROLES.admin] : []),
+        ]),
         assurance: 'verified',
         channel: 'web',
       },
@@ -351,7 +398,10 @@ export const shijingSessionAuthMethod: OwnerAuthMethod = {
         principal: {
           ownerId: ownerIdForUser(user.id),
           kind: 'user',
-          roles: new Set<string>([OWNER_ROLES.coursePublish]),
+          roles: new Set<string>([
+            OWNER_ROLES.coursePublish,
+            ...(user.role === 'admin' ? [OWNER_ROLES.admin] : []),
+          ]),
           assurance: 'verified',
           channel: 'web',
         },

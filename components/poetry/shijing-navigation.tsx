@@ -2,16 +2,22 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Menu, X } from 'lucide-react';
+import { BookOpen, Menu, X } from 'lucide-react';
 import { useState, type MouseEvent } from 'react';
+import { ShijingAuthMenu } from '@/components/poetry/auth-menu';
+import { ShijingBgmControl } from '@/components/poetry/shijing-bgm-control';
 import styles from './shijing-navigation.module.css';
 
 const entries = [
   ['/', '长卷'],
+  ['/classrooms', '诗词课堂'],
   ['/reading', '诗词导读'],
   ['/feihualing', '飞花令'],
-  ['/poets', '诗人对话'],
-  ['/classrooms', '诗歌课堂'],
+  ['/poets/chat', '诗人对话'],
+  ['/plaza', '作品广场'],
+  ['/poets', '诗人列传'],
+  ['/map', '诗境舆图'],
+  ['/mine', '我的书斋'],
 ] as const;
 
 export function ShijingNavigation({ onNavigate }: { onNavigate: (href: string) => void }) {
@@ -19,7 +25,12 @@ export function ShijingNavigation({ onNavigate }: { onNavigate: (href: string) =
   const [openPath, setOpenPath] = useState<string | null>(null);
   const open = path === openPath;
   const home = path === '/';
-  if (!home && !/^\/(reading|feihualing|poets|classrooms|poems)(\/|$)/.test(path)) return null;
+  const isScrollRoute =
+    home ||
+    /^\/(reading|feihualing|classrooms)(\/|$)/.test(path) ||
+    /^\/poets\/chat(\/|$)/.test(path);
+
+  if (!isScrollRoute) return null;
 
   function navigate(event: MouseEvent<HTMLAnchorElement>, href: string) {
     if (
@@ -31,10 +42,6 @@ export function ShijingNavigation({ onNavigate }: { onNavigate: (href: string) =
       event.altKey
     )
       return;
-    if (href === '/#recent' && home) {
-      setOpenPath(null);
-      return;
-    }
     event.preventDefault();
     setOpenPath(null);
     if (path === href) {
@@ -60,8 +67,10 @@ export function ShijingNavigation({ onNavigate }: { onNavigate: (href: string) =
           onClick={(event) => navigate(event, '/')}
           aria-label="诗境首页"
         >
+          <span className={styles.brandMark} aria-hidden="true">
+            <BookOpen size={17} />
+          </span>
           诗境
-          <span aria-hidden="true" />
         </Link>
         <button
           className={styles.menu}
@@ -73,28 +82,29 @@ export function ShijingNavigation({ onNavigate }: { onNavigate: (href: string) =
           {open ? <X size={18} /> : <Menu size={18} />} 目录
         </button>
         <nav id="shijing-navigation" aria-label="诗境导航" className={styles.nav} data-open={open}>
-          {entries.map(([href, label]) => {
-            const active = path === href || (href !== '/' && path.startsWith(href + '/'));
-            return (
-              <Link
-                key={href}
-                href={href}
-                prefetch={false}
-                aria-current={active ? 'page' : undefined}
-                onClick={(event) => navigate(event, href)}
-              >
-                {label}
-              </Link>
-            );
-          })}
-          <Link
-            href="/#recent"
-            prefetch={false}
-            className={styles.recent}
-            onClick={(event) => navigate(event, '/#recent')}
-          >
-            我的作品
-          </Link>
+          <div className={styles.links}>
+            {entries.map(([href, label]) => {
+              const active =
+                href === '/poets'
+                  ? path === '/poets' || (path.startsWith('/poets/') && !path.startsWith('/poets/chat'))
+                  : path === href || (href !== '/' && path.startsWith(href + '/'));
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  prefetch={false}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={(event) => navigate(event, href)}
+                >
+                  {label}
+                </Link>
+              );
+            })}
+          </div>
+          <div className={styles.tools}>
+            <ShijingBgmControl compact showInitialHint={home} />
+            <ShijingAuthMenu compact />
+          </div>
         </nav>
       </div>
     </header>

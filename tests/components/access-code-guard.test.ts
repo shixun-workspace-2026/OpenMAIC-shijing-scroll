@@ -4,6 +4,8 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const modal = vi.hoisted(() => ({ onSuccess: null as null | (() => void) }));
+const navigation = vi.hoisted(() => ({ pathname: '/' }));
+vi.mock('next/navigation', () => ({ usePathname: () => navigation.pathname }));
 vi.mock('@/components/access-code-modal', () => ({
   AccessCodeModal: ({ onSuccess }: { onSuccess: () => void }) => {
     modal.onSuccess = onSuccess;
@@ -22,6 +24,7 @@ import { AccessCodeGuard, useAccessCodeGateOpen } from '@/components/access-code
 
 let host: HTMLDivElement;
 beforeEach(() => {
+  navigation.pathname = '/';
   modal.onSuccess = null;
   legacyImport.resume.mockClear();
   host = document.createElement('div');
@@ -127,5 +130,16 @@ it('reads as open outside a guard', async () => {
   const root = createRoot(host);
   await act(async () => root.render(createElement(Reader)));
   expect(seen).toEqual([true]);
+  await act(async () => root.unmount());
+});
+
+it('opens public plaza reading without prompting for the private installation access code', async () => {
+  navigation.pathname = '/plaza/public-work';
+  stubStatus({ enabled: true, authenticated: false });
+  const { root, seen, render } = renderGateReader();
+  await act(async () => render());
+  expect(seen).toEqual([true]);
+  expect(modal.onSuccess).toBeNull();
+  expect(legacyImport.resume).not.toHaveBeenCalled();
   await act(async () => root.unmount());
 });

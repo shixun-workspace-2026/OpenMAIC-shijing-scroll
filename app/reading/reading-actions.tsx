@@ -1,12 +1,35 @@
 'use client';
+
 import { useRef, useState } from 'react';
+import { useShijingBgmDuck } from '@/components/poetry/shijing-bgm-provider';
 import styles from '@/components/poetry/shijing-pages.module.css';
+
 export function ReadExcerpt({ slug }: { slug: string }) {
   const audio = useRef<HTMLAudioElement>(null);
   const [status, setStatus] = useState('');
+  const [playing, setPlaying] = useState(false);
+
+  useShijingBgmDuck(playing);
+
+  const audioSrc =
+    slug === 'du-fu' ? '/poetry/scroll/ink/du-fu.wav' : `/poetry/scroll/voice/${slug}.wav`;
+
   return (
     <>
-      <audio ref={audio} src={`/poetry/scroll/voice/${slug}.wav`} preload="none" />
+      <audio
+        ref={audio}
+        src={audioSrc}
+        preload="none"
+        onEnded={() => {
+          setPlaying(false);
+          setStatus('');
+        }}
+        onPause={() => setPlaying(false)}
+        onError={() => {
+          setPlaying(false);
+          setStatus('无法播放，请再试一次。');
+        }}
+      />
       <button
         type="button"
         className={styles.chip}
@@ -15,8 +38,14 @@ export function ReadExcerpt({ slug }: { slug: string }) {
           audio.current.currentTime = 0;
           void audio.current
             .play()
-            .then(() => setStatus('正在朗诵'))
-            .catch(() => setStatus('无法播放，请再试一次。'));
+            .then(() => {
+              setPlaying(true);
+              setStatus('正在朗诵');
+            })
+            .catch(() => {
+              setPlaying(false);
+              setStatus('无法播放，请再试一次。');
+            });
         }}
       >
         听名句
@@ -28,6 +57,7 @@ export function ReadExcerpt({ slug }: { slug: string }) {
     </>
   );
 }
+
 export function FindTheDuck() {
   const [choice, setChoice] = useState<string>();
   return (

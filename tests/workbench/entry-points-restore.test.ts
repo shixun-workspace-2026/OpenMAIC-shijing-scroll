@@ -218,14 +218,12 @@ describe('entry point 3 — the settings entry in the rail’s account menu', ()
     expect(shell).toContain('onOpenSettings={() => setSettingsOpen(true)}');
   });
 
-  it('sits with the language and theme controls in the menu', () => {
-    const order = [
-      'workspace-account-settings',
-      'workspace-account-language',
-      'workspace-account-theme',
-    ].map((token) => account.indexOf(token));
+  it('sits with language controls and omits theme switching', () => {
+    const order = ['workspace-account-settings', 'workspace-account-language'].map((token) =>
+      account.indexOf(token),
+    );
     for (const index of order) expect(index).toBeGreaterThan(-1);
     expect(order[0]).toBeLessThan(order[1]);
-    expect(order[1]).toBeLessThan(order[2]);
+    expect(account).not.toContain('workspace-account-theme');
   });
 });

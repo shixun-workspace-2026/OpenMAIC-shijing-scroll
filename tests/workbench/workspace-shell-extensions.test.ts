@@ -236,21 +236,19 @@ describe('the host extension slots', () => {
     );
   });
 
-  it('carries everything the classic corner controls did', async () => {
+  it('keeps account tools and omits the retired theme controls', async () => {
     await renderRail();
     const menu = await openAccountMenu();
     for (const id of [
       'workspace-account-settings',
       'workspace-account-language',
-      'workspace-account-theme-light',
-      'workspace-account-theme-dark',
-      'workspace-account-theme-system',
       'workspace-account-about',
       'workspace-account-docs',
       'workspace-account-github',
     ]) {
       expect(menu.querySelector(`[data-testid="${id}"]`), id).not.toBeNull();
     }
+    expect(menu.querySelector('[data-testid="workspace-account-theme"]')).toBeNull();
   });
 
   const setInput = async (field: HTMLInputElement | HTMLTextAreaElement, value: string) => {

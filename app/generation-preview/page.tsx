@@ -9,12 +9,16 @@
  * ready, the classroom takes over.
  */
 import { useEffect, useMemo, useRef, useState, Suspense } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowRight,
   Bot,
   Check,
+  ChevronDown,
+  ChevronUp,
   CirclePause,
+  ExternalLink,
   FileText,
   LoaderCircle,
   RefreshCw,
@@ -37,12 +41,19 @@ import { useGenerationRun } from '@/lib/generation-run-client/use-generation-run
 import { ALL_STEPS } from './types';
 import { GenerationNotice, GenerationShell } from './generation-shell';
 import { findPoem } from '@/lib/poetry/catalog';
+import { poetBioHref } from '@/lib/poetry/author-types';
 import styles from './generation-preview.module.css';
 import { LivePlan } from './live-plan';
 import { LiveMedia } from './live-media';
 import { LiveScenes } from './live-scenes';
 import { MotuanCompanion } from '@/components/poetry/motuan-companion';
+import {
+  PoetryCompanionPanel,
+  usePoetryCompanion,
+} from '@/components/poetry/poetry-companion-panel';
 import type { MotuanGenerationStatus } from '@/lib/poetry/motuan';
+
+type ResultViewTab = 'plan' | 'scenes' | 'media' | 'all';
 
 const log = createLogger('GenerationPreview');
 
@@ -98,6 +109,54 @@ function GenerationPreviewContent() {
   const attachedRef = useRef(false);
   const reviewOutlineEnabled = useSettingsStore((s) => s.reviewOutlineEnabled);
   const setReviewOutlineEnabled = useSettingsStore((s) => s.setReviewOutlineEnabled);
+
+  const [expandVerses, setExpandVerses] = useState(false);
+  const [activeTab, setActiveTab] = useState<ResultViewTab>('plan');
+  const userPinnedTabRef = useRef(false);
+
+  const canonicalEarly = view?.input.poemId ? findPoem(view.input.poemId) : undefined;
+  const earlyTitle =
+    view?.outline?.courseTitle ??
+    view?.input.customPoem?.title ??
+    canonicalEarly?.title ??
+    view?.input.requirement ??
+    '';
+  const earlyAuthor = view?.input.customPoem?.author ?? canonicalEarly?.author ?? '';
+  const companion = usePoetryCompanion(earlyTitle, earlyAuthor);
+
+  const hasScenesEarly = Boolean(view?.stageId);
+  const mediaValuesEarly = view ? Object.values(view.media) : [];
+  const hasActiveMediaEarly = mediaValuesEarly.length > 0;
+  const mediaActiveOrDoneEarly = mediaValuesEarly.some(
+    (item) => item.status === 'failed' || item.status === 'done' || item.status === 'running',
+  );
+  const scenesDoneEarly = Boolean(
+    view &&
+      view.progress.scenesTotal > 0 &&
+      view.progress.scenesCompleted >= view.progress.scenesTotal,
+  );
+
+  useEffect(() => {
+    userPinnedTabRef.current = false;
+    setActiveTab('plan');
+    setExpandVerses(false);
+  }, [runId]);
+
+  useEffect(() => {
+    if (!view || userPinnedTabRef.current || phase === 'review') return;
+    if (view.state === 'completed' || (scenesDoneEarly && mediaActiveOrDoneEarly)) {
+      setActiveTab(hasActiveMediaEarly ? 'media' : hasScenesEarly ? 'scenes' : 'plan');
+    } else if (hasScenesEarly) {
+      setActiveTab('scenes');
+    } else {
+      setActiveTab('plan');
+    }
+  }, [view, phase, hasScenesEarly, hasActiveMediaEarly, mediaActiveOrDoneEarly, scenesDoneEarly]);
+
+  const selectTab = (tab: ResultViewTab) => {
+    userPinnedTabRef.current = true;
+    setActiveTab(tab);
+  };
 
   useEffect(() => {
     if (runId) outlineReviewIntentRef.current = readReviewIntent(runId);
@@ -381,6 +440,22 @@ function GenerationPreviewContent() {
     </div>
   ) : null;
 
+  const displayAuthor = companion.data?.author || author || '';
+  const displayDynasty = companion.data?.dynasty || (canonical ? '唐' : '');
+  const canLinkAuthor = Boolean(
+    displayAuthor && displayAuthor !== '未署名' && displayAuthor !== '佚名',
+  );
+  const longPoem = verses.length > 12;
+  const visibleVerses = longPoem && !expandVerses ? verses.slice(0, 12) : verses;
+
+  const stepToTab = (stepId: string): ResultViewTab => {
+    if (stepId === 'outline' || stepId === 'web-search' || stepId === 'agent-generation') {
+      return 'plan';
+    }
+    if (stepId === 'slide-content') return 'scenes';
+    return media.length > 0 ? 'media' : 'scenes';
+  };
+
   return (
     <GenerationShell onBack={goBackToHome}>
       <section className={styles.intro}>
@@ -392,13 +467,56 @@ function GenerationPreviewContent() {
         <aside className={styles.context}>
           <h2>{t('poetryGeneration.selectedWork')}</h2>
           <h3 className={styles.poemTitle}>{title}</h3>
-          {author && <p className={styles.author}>{author}</p>}
+          {(displayAuthor || displayDynasty) && (
+            <p className={styles.author}>
+              {canLinkAuthor ? (
+                <Link href={poetBioHref(displayAuthor)} className={styles.authorLink}>
+                  {displayDynasty ? `${displayDynasty} · ` : ''}
+                  {displayAuthor}
+                  <ExternalLink size={12} />
+                </Link>
+              ) : (
+                <span>
+                  {displayDynasty ? `${displayDynasty} · ` : ''}
+                  {displayAuthor}
+                </span>
+              )}
+            </p>
+          )}
           {verses.length > 0 && (
-            <div className={styles.verses}>
-              {verses.map((verse, index) => (
-                <p key={index}>{verse}</p>
-              ))}
-            </div>
+            <>
+              <div className={styles.verses}>
+                {visibleVerses.map((verse, index) => (
+                  <p key={index}>{verse}</p>
+                ))}
+              </div>
+              {longPoem && (
+                <button
+                  type="button"
+                  className={styles.verseToggle}
+                  onClick={() => setExpandVerses((v) => !v)}
+                >
+                  {expandVerses ? (
+                    <>
+                      收起全文 <ChevronUp size={13} />
+                    </>
+                  ) : (
+                    <>
+                      展开全文（共 {verses.length} 句） <ChevronDown size={13} />
+                    </>
+                  )}
+                </button>
+              )}
+            </>
+          )}
+          {poetryMode && (
+            <PoetryCompanionPanel
+              title={title}
+              author={displayAuthor}
+              fallbackNotes={canonical?.notes}
+              data={companion.data}
+              loading={companion.loading}
+            />
           )}
           <p className={styles.contextNote}>{t('poetryGeneration.backgroundHint')}</p>
         </aside>
@@ -411,6 +529,57 @@ function GenerationPreviewContent() {
               )}
             </span>
           </div>
+          {!reviewPanel && (
+            <div className={styles.viewTabBar} role="tablist" aria-label="制作成果视图">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'plan'}
+                className={`${styles.viewTabBtn} ${activeTab === 'plan' ? styles.viewTabBtnActive : ''}`}
+                onClick={() => selectTab('plan')}
+              >
+                方案规划
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'scenes'}
+                className={`${styles.viewTabBtn} ${activeTab === 'scenes' ? styles.viewTabBtnActive : ''}`}
+                onClick={() => selectTab('scenes')}
+              >
+                课件预览
+                {view.progress.scenesCompleted > 0 && (
+                  <span className={styles.viewTabCount}>
+                    {view.progress.scenesCompleted}
+                    {view.progress.scenesTotal > 0 ? `/${view.progress.scenesTotal}` : ''}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'media'}
+                className={`${styles.viewTabBtn} ${activeTab === 'media' ? styles.viewTabBtnActive : ''}`}
+                onClick={() => selectTab('media')}
+              >
+                图片与视频
+                {media.length > 0 && (
+                  <span className={styles.viewTabCount}>
+                    {media.filter((item) => item.status === 'done').length}/{media.length}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'all'}
+                className={`${styles.viewTabBtn} ${activeTab === 'all' ? styles.viewTabBtnActive : ''}`}
+                onClick={() => selectTab('all')}
+              >
+                全部展开
+              </button>
+            </div>
+          )}
           {view.stageId && !confirmConflict && (
             <div className={styles.classroomReady}>
               <p>
@@ -430,15 +599,35 @@ function GenerationPreviewContent() {
               </button>
             </div>
           )}
-          {reviewPanel ?? (
-            <LivePlan
-              plan={view.outline?.poetryPlan ?? view.poetryPreview}
-              verses={verses}
-              draft={!view.outline}
-            />
+          {reviewPanel ? (
+            reviewPanel
+          ) : (
+            <>
+              {(activeTab === 'plan' || activeTab === 'all') && (
+                <LivePlan
+                  plan={view.outline?.poetryPlan ?? view.poetryPreview}
+                  verses={verses}
+                  draft={!view.outline}
+                />
+              )}
+              {(activeTab === 'scenes' || activeTab === 'all') &&
+                (view.stageId ? (
+                  <LiveScenes key={view.runId} view={view} />
+                ) : (
+                  activeTab === 'scenes' && (
+                    <p className={styles.empty}>课件页面正在编排生成中，首屏完成后将自动展示…</p>
+                  )
+                ))}
+              {(activeTab === 'media' || activeTab === 'all') &&
+                (media.length > 0 ? (
+                  <LiveMedia key={`media:${view.runId}`} view={view} />
+                ) : (
+                  activeTab === 'media' && (
+                    <p className={styles.empty}>图片与视频素材将在课件规划完成后开始生成…</p>
+                  )
+                ))}
+            </>
           )}
-          <LiveScenes key={view.runId} view={view} />
-          <LiveMedia key={`media:${view.runId}`} view={view} />
         </section>
         <section className={styles.workspace} aria-label={t('poetryGeneration.progress')}>
           <div className={styles.sectionLabel}>
@@ -482,30 +671,40 @@ function GenerationPreviewContent() {
               const done = index < currentStepIndex || view.state === 'completed';
               const active = index === currentStepIndex && !done;
               const state = done ? 'done' : active ? 'active' : 'waiting';
+              const targetTab = stepToTab(step.id);
+              const viewing = !reviewPanel && activeTab === targetTab;
               return (
                 <li
                   key={step.id}
                   className={styles.step}
                   data-state={state}
+                  data-viewing={viewing ? 'true' : undefined}
                   aria-current={active ? 'step' : undefined}
                 >
-                  <span className={styles.stepNumber}>
-                    {done ? <Check /> : String(index + 1).padStart(2, '0')}
-                  </span>
-                  <span className={styles.stepLabel}>{stepTitle(step)}</span>
-                  <span className={styles.stepStatus}>
-                    {t(
-                      done
-                        ? 'poetryGeneration.done'
-                        : active
-                          ? paused
-                            ? 'poetryGeneration.paused'
-                            : waitingReview || isOutlineReady
-                              ? 'poetryGeneration.reviewNeeded'
-                              : 'poetryGeneration.running'
-                          : 'poetryGeneration.waiting',
-                    )}
-                  </span>
+                  <button
+                    type="button"
+                    className={styles.stepButton}
+                    onClick={() => selectTab(targetTab)}
+                    title={`查看「${stepTitle(step)}」`}
+                  >
+                    <span className={styles.stepNumber}>
+                      {done ? <Check /> : String(index + 1).padStart(2, '0')}
+                    </span>
+                    <span className={styles.stepLabel}>{stepTitle(step)}</span>
+                    <span className={styles.stepStatus}>
+                      {t(
+                        done
+                          ? 'poetryGeneration.done'
+                          : active
+                            ? paused
+                              ? 'poetryGeneration.paused'
+                              : waitingReview || isOutlineReady
+                                ? 'poetryGeneration.reviewNeeded'
+                                : 'poetryGeneration.running'
+                            : 'poetryGeneration.waiting',
+                      )}
+                    </span>
+                  </button>
                 </li>
               );
             })}

@@ -3,6 +3,7 @@ import { readings } from '@/lib/poetry/shijing-readings';
 import { ShijingLink } from '@/components/poetry/shijing-link';
 import { FindTheDuck, ReadExcerpt } from '../reading-actions';
 import styles from '@/components/poetry/shijing-pages.module.css';
+
 export default async function ReadingPage({ params }: { params: Promise<{ id: string }> }) {
   const id = (await params).id;
   const poem = readings.find((entry) => entry.id === id);
@@ -34,7 +35,7 @@ export default async function ReadingPage({ params }: { params: Promise<{ id: st
             <p>{poem.answer}</p>
           </details>
         </section>
-        <ShijingLink href={`/poets/${poem.poet}`} className={styles.button}>
+        <ShijingLink href={`/poets/chat/${poem.poet}`} className={styles.button}>
           与诗人对话
         </ShijingLink>
       </article>

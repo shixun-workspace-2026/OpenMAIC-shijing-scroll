@@ -11,7 +11,7 @@
  * courses page and the knowledge base use. With nothing typed it offers the
  * recent conversations and courses and the main actions (a new chat, My
  * courses, the knowledge base, settings); typed, the actions are found by
- * name too — those, the theme and language switches and the host's pages —
+ * name too — those, language switches and the host's pages —
  * matched on their label and on English and Chinese aliases.
  *
  * Conversations and courses are already in memory (the rail's and the
@@ -29,15 +29,11 @@ import {
   Languages,
   Library,
   MessageSquare,
-  Monitor,
-  Moon,
   Search,
   Settings,
   SquarePen,
-  SunMedium,
 } from 'lucide-react';
 import { useI18n } from '@/lib/hooks/use-i18n';
-import { useTheme } from '@/lib/hooks/use-theme';
 import { supportedLocales } from '@/lib/i18n';
 import {
   useWorkbenchShellExtensions,
@@ -128,7 +124,6 @@ export function WorkspaceSearchPalette({
   readonly libraryView: string;
 }) {
   const { t, setLocale } = useI18n();
-  const { setTheme } = useTheme();
   const extensions = useWorkbenchShellExtensions();
   // A phone has no keyboard: the chord is a claim it cannot keep, so the row
   // shows no hint below `md` (the element is hidden by CSS, which also keeps
@@ -209,12 +204,6 @@ export function WorkspaceSearchPalette({
 
   // ── Actions: what the workbench can do, found by name too ───────────
   const actions = useMemo((): readonly PaletteAction[] => {
-    const themeAliases: Record<'light' | 'dark' | 'system', readonly string[]> = {
-      light: ['light', '浅色', '亮色', '白天'],
-      dark: ['dark', '深色', '暗色', '夜间'],
-      system: ['system', 'auto', '跟随系统', '系统', '自动'],
-    };
-    const themeIcons = { light: SunMedium, dark: Moon, system: Monitor } as const;
     return [
       {
         id: 'new-chat',
@@ -249,17 +238,6 @@ export function WorkspaceSearchPalette({
         primary: true,
         run: onOpenSettings,
       },
-      ...(['light', 'dark', 'system'] as const).map(
-        (value): PaletteAction => ({
-          id: `theme-${value}`,
-          label: t('workspace.search.themeAction', {
-            name: t(`settings.themeOptions.${value}`),
-          }),
-          icon: themeIcons[value],
-          keywords: ['theme', 'appearance', '主题', '外观', ...themeAliases[value]],
-          run: () => setTheme(value),
-        }),
-      ),
       ...supportedLocales.map(
         (entry): PaletteAction => ({
           id: `language-${entry.code}`,
@@ -294,7 +272,6 @@ export function WorkspaceSearchPalette({
     onOpenSettings,
     onOpenView,
     setLocale,
-    setTheme,
     t,
   ]);
   const actionRows = trimmed

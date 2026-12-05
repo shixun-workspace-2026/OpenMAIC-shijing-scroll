@@ -287,7 +287,7 @@ describe('actions, found by name', () => {
     expect(handlers.onNewSession).toHaveBeenCalledTimes(1);
   });
 
-  it('cover the pages, settings, theme and language', async () => {
+  it('covers pages, settings and language while omitting theme switching', async () => {
     fetchPage.mockResolvedValue({ materials: [] });
     const handlers = await renderPalette();
     await type('knowledge');
@@ -298,14 +298,10 @@ describe('actions, found by name', () => {
     await act(async () => byTestId('workspace-search-action-settings')!.click());
     expect(handlers.onOpenSettings).toHaveBeenCalledTimes(1);
     await type('theme');
-    expect(idsIn('workspace-search-group-actions')).toEqual([
-      'workspace-search-action-theme-light',
-      'workspace-search-action-theme-dark',
-      'workspace-search-action-theme-system',
-    ]);
+    expect(idsIn('workspace-search-group-actions')).toEqual([]);
     await type('深色');
-    await act(async () => byTestId('workspace-search-action-theme-dark')!.click());
-    expect(setTheme).toHaveBeenCalledWith('dark');
+    expect(idsIn('workspace-search-group-actions')).toEqual([]);
+    expect(setTheme).not.toHaveBeenCalled();
     await type('English');
     await act(async () => byTestId('workspace-search-action-language-en-US')!.click());
     expect(setLocale).toHaveBeenCalledWith('en-US');

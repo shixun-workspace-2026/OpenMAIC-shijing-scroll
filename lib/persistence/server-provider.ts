@@ -1,4 +1,5 @@
 import { PgAssetStore, ensureAssetSchema } from '@openmaic/storage/asset/pg';
+import { ensureStudyNoteSchema } from './study-notes';
 import {
   PgDocumentStore,
   ensureDocumentSchema,
@@ -101,6 +102,7 @@ async function createServerPersistenceProvider(
       await ensureAssetSchema(locked);
       await ensurePBLProjectSchema(locked);
       await ensurePBLStudySchema(locked);
+      await ensureStudyNoteSchema(locked);
       await ensureLegacyClassroomImportSchema(locked);
       await ensureWorkspaceModelConfigSchema(locked);
       await ensureOwnerAgentSchema(locked);

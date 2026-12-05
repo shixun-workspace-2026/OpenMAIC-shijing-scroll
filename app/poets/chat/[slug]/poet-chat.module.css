@@ -6,11 +6,11 @@
   --paper: #fbf7ed;
   display: flex;
   flex-direction: column;
-  min-height: calc(100dvh - 64px);
-  min-height: calc(100svh - 64px);
+  min-height: 100dvh;
+  min-height: 100svh;
   background: #f2eadd;
   color: var(--ink);
-  font-family: var(--shijing-sans);
+  font-family: system-ui, 'Microsoft YaHei', sans-serif;
 }
 
 .header {
@@ -54,7 +54,7 @@
 
 .identity h1,
 .intro blockquote {
-  font-family: var(--shijing-serif);
+  font-family: 'Noto Serif SC', 'Songti SC', SimSun, serif;
 }
 
 .identity h1 {
@@ -73,7 +73,7 @@
   display: grid;
   grid-template-columns: minmax(205px, 248px) minmax(0, 1fr);
   width: min(1160px, 96vw);
-  height: calc(100dvh - 170px);
+  height: calc(100dvh - 106px);
   min-height: 430px;
   flex: 1;
   margin: 22px auto;
@@ -365,7 +365,7 @@
 
   .layout {
     width: 100%;
-    height: calc(100dvh - 121px);
+    height: calc(100dvh - 65px);
     margin: 0;
     grid-template-columns: minmax(0, 1fr);
     border: 0;

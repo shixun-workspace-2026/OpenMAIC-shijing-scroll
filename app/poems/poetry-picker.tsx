@@ -23,7 +23,7 @@ import {
   courseGenerationUsable,
   requireModelCapabilities,
 } from '@/lib/model-settings/capabilities';
-import { customPoemFromInput, findPoem, type CustomPoemInput } from '@/lib/poetry/catalog';
+import { customPoemFromInput, type CustomPoemInput } from '@/lib/poetry/catalog';
 import type {
   LibraryPoem,
   LibraryPoemSummary,
@@ -31,22 +31,29 @@ import type {
 } from '@/lib/poetry/library-types';
 import { MotuanCompanion } from '@/components/poetry/motuan-companion';
 import { ShijingAuthMenu } from '@/components/poetry/auth-menu';
+import { ShijingBgmControl } from '@/components/poetry/shijing-bgm-control';
+import { poetBioHref } from '@/lib/poetry/author-types';
 import styles from './poetry-picker.module.css';
 
-export function PoetryPicker({ initialPoemId }: { initialPoemId?: string }) {
+export function PoetryPicker({
+  initialQuery = '',
+  initialPoemId = '',
+}: {
+  readonly initialQuery?: string;
+  readonly initialPoemId?: string;
+} = {}) {
   const router = useRouter();
   const { t } = useI18n();
   const gateOpen = useAccessCodeGateOpen();
   const starting = useRef(false);
   const detailRequest = useRef<AbortController | null>(null);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [collection, setCollection] = useState('');
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<PoetrySearchResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [searchError, setSearchError] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [catalogSelection, setCatalogSelection] = useState(() => findPoem(initialPoemId));
   const [selected, setSelected] = useState<LibraryPoem | null>(null);
   const [detailLoading, setDetailLoading] = useState<string | null>(null);
   const [original, setOriginal] = useState(false);
@@ -90,8 +97,30 @@ export function PoetryPicker({ initialPoemId }: { initialPoemId?: string }) {
   }, [query, collection, page, retry]);
   useEffect(() => () => detailRequest.current?.abort(), []);
 
+  // Auto-load a specific poem when arriving via `/poems?poemId=...` (e.g. from a poet biography page)
+  useEffect(() => {
+    if (!initialPoemId) return;
+    const controller = new AbortController();
+    detailRequest.current = controller;
+    void fetch(`/api/poetry?id=${encodeURIComponent(initialPoemId)}`, {
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) return null;
+        return (await response.json()) as { poem?: LibraryPoem };
+      })
+      .then((data) => {
+        if (!controller.signal.aborted && data?.poem) {
+          setSelected(data.poem);
+        }
+      })
+      .catch(() => {
+        // Ignore aborted or failed deep-link prefetch
+      });
+    return () => controller.abort();
+  }, [initialPoemId]);
+
   const selectedText = selected?.paragraphs.join('\n') ?? '';
-  const curated = manual ? undefined : catalogSelection;
   const needsExcerpt =
     selectedText.length > 2000 ||
     selectedText.split(/(?<=[，。！？；!?;])|\r?\n/u).filter((s) => s.trim()).length > 32 ||
@@ -115,15 +144,12 @@ export function PoetryPicker({ initialPoemId }: { initialPoemId?: string }) {
     /* Confirmation waits for a valid text or excerpt. */
   }
 
-  const lessonSource = curated ? { poemId: curated.id } : source ? { customPoem: source } : null;
-
   async function choose(poem: LibraryPoemSummary) {
     detailRequest.current?.abort();
     const controller = new AbortController();
     detailRequest.current = controller;
     setDetailLoading(poem.id);
     setSelected(null);
-    setCatalogSelection(undefined);
     setError(null);
     setOriginal(false);
     setExcerpt('');
@@ -146,7 +172,7 @@ export function PoetryPicker({ initialPoemId }: { initialPoemId?: string }) {
   }
 
   async function confirmPoem() {
-    if (!lessonSource || starting.current) return;
+    if (!source || starting.current) return;
     starting.current = true;
     setPending(true);
     setError(null);
@@ -155,7 +181,7 @@ export function PoetryPicker({ initialPoemId }: { initialPoemId?: string }) {
       if (!capabilities || !courseGenerationUsable(capabilities))
         throw new Error(t('poetry.unavailable'));
       const run = await startClassicRun({
-        ...lessonSource,
+        customPoem: source,
         materialIds: [],
         interactive: false,
         taskEngine: false,
@@ -190,10 +216,17 @@ export function PoetryPicker({ initialPoemId }: { initialPoemId?: string }) {
           </span>
         </Link>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
+          <Link href="/poets" className={styles.back}>
+            诗人列传
+          </Link>
+          <Link href="/mine" className={styles.back}>
+            我的书斋
+          </Link>
           <Link href="/" className={styles.back}>
             <ArrowLeft />
             {t('poetry.backHome')}
           </Link>
+          <ShijingBgmControl compact />
           <ShijingAuthMenu compact />
         </div>
       </header>
@@ -202,7 +235,7 @@ export function PoetryPicker({ initialPoemId }: { initialPoemId?: string }) {
         <h1 id="picker-title">{t('poetry.title')}</h1>
         <p>{t('poetry.hint')}</p>
       </section>
-      <div className={styles.layout} data-curated={curated ? true : undefined}>
+      <div className={styles.layout}>
         <section className={styles.library} aria-label={t('poetry.source')}>
           <div className={styles.toolbar}>
             <label className={styles.collectionFilter}>
@@ -325,43 +358,56 @@ export function PoetryPicker({ initialPoemId }: { initialPoemId?: string }) {
                 </div>
               ) : result?.poems.length ? (
                 <div className={styles.results}>
-                  {result.poems.map((poem, index) => (
-                    <button
-                      key={poem.id}
-                      type="button"
-                      className={styles.poemRow}
-                      aria-pressed={selected?.id === poem.id}
-                      disabled={pending}
-                      onClick={() => {
-                        setManual(false);
-                        void choose(poem);
-                      }}
-                    >
-                      <span className={styles.rowNumber}>
-                        {String((page - 1) * 12 + index + 1).padStart(2, '0')}
-                      </span>
-                      <span className={styles.rowBody}>
-                        <span className={styles.rowTitle}>
-                          <strong>{poem.title}</strong>
-                          <span>
-                            {poem.dynasty ? `${poem.dynasty} · ` : ''}
-                            {poem.author}
+                  {result.poems.map((poem, index) => {
+                    const authorHref = poetBioHref(poem.author, poem.dynasty);
+                    return (
+                      <div key={poem.id} className={styles.poemRowWrap}>
+                        <button
+                          type="button"
+                          className={styles.poemRow}
+                          aria-pressed={selected?.id === poem.id}
+                          disabled={pending}
+                          onClick={() => {
+                            setManual(false);
+                            void choose(poem);
+                          }}
+                        >
+                          <span className={styles.rowNumber}>
+                            {String((page - 1) * 12 + index + 1).padStart(2, '0')}
                           </span>
-                        </span>
-                        <span className={styles.snippet}>{poem.preview}</span>
-                        <span className={styles.collectionBadge}>{poem.collection}</span>
-                      </span>
-                      <span className={styles.rowArrow}>
-                        {detailLoading === poem.id ? (
-                          <LoaderCircle className={styles.spinner} />
-                        ) : selected?.id === poem.id ? (
-                          <Check />
-                        ) : (
-                          <ArrowRight />
+                          <span className={styles.rowBody}>
+                            <span className={styles.rowTitle}>
+                              <strong>{poem.title}</strong>
+                              <span>
+                                {poem.dynasty ? `${poem.dynasty} · ` : ''}
+                                {poem.author}
+                              </span>
+                            </span>
+                            <span className={styles.snippet}>{poem.preview}</span>
+                            <span className={styles.collectionBadge}>{poem.collection}</span>
+                          </span>
+                          <span className={styles.rowArrow}>
+                            {detailLoading === poem.id ? (
+                              <LoaderCircle className={styles.spinner} />
+                            ) : selected?.id === poem.id ? (
+                              <Check />
+                            ) : (
+                              <ArrowRight />
+                            )}
+                          </span>
+                        </button>
+                        {authorHref && (
+                          <Link
+                            href={authorHref}
+                            className={styles.rowAuthorLink}
+                            title={`查看 ${poem.author} 的诗人传记`}
+                          >
+                            {poem.author} · 传
+                          </Link>
                         )}
-                      </span>
-                    </button>
-                  ))}
+                      </div>
+                    );
+                  })}
                 </div>
               ) : (
                 <div className={styles.notice}>
@@ -422,37 +468,6 @@ export function PoetryPicker({ initialPoemId }: { initialPoemId?: string }) {
                 <LoaderCircle className={styles.spinner} />
                 <p>{t('poetry.loadingText')}</p>
               </div>
-            ) : curated ? (
-              <>
-                <span className={styles.paperMark} aria-hidden="true">
-                  诗
-                </span>
-                <h3>
-                  {curated.title}
-                  {curated.excerpt ? '（节选）' : ''}
-                </h3>
-                <p className={styles.poet}>唐 · {curated.author}</p>
-                {curated.id === 'fengqiao-yebo' && (
-                  <figure className={styles.videoPreview}>
-                    <video
-                      controls
-                      muted
-                      playsInline
-                      preload="none"
-                      poster="/poetry/fengqiao-night.webp"
-                      aria-label="《枫桥夜泊》动态意境"
-                    >
-                      <source src="/poetry/fengqiao-preview.mp4" type="video/mp4" />
-                    </video>
-                    <figcaption>动态意境 · 无声片段</figcaption>
-                  </figure>
-                )}
-                <div className={styles.verses}>
-                  {curated.verses.map((verse, index) => (
-                    <p key={index}>{verse}</p>
-                  ))}
-                </div>
-              </>
             ) : (manual ? source : selected) ? (
               <>
                 <span className={styles.paperMark} aria-hidden="true">
@@ -462,15 +477,43 @@ export function PoetryPicker({ initialPoemId }: { initialPoemId?: string }) {
                   {manual ? custom.title : original ? selected!.original.title : selected!.title}
                 </h3>
                 <p className={styles.poet}>
-                  {manual
-                    ? custom.author || t('poetry.unknownAuthor')
-                    : [
-                        selected!.collection,
-                        selected!.dynasty,
-                        original ? selected!.original.author : selected!.author,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
+                  {manual ? (
+                    (() => {
+                      const manualAuthor = custom.author?.trim() ?? '';
+                      const href = poetBioHref(manualAuthor);
+                      return href ? (
+                        <Link href={href} className={styles.poetBioLink} title={`查看 ${manualAuthor} 传记`}>
+                          {manualAuthor}
+                          <span className={styles.poetBioTag}>小传 →</span>
+                        </Link>
+                      ) : (
+                        manualAuthor || t('poetry.unknownAuthor')
+                      );
+                    })()
+                  ) : (
+                    <>
+                      {[selected!.collection, selected!.dynasty].filter(Boolean).join(' · ')}
+                      {(selected!.collection || selected!.dynasty) && selected!.author ? ' · ' : ''}
+                      {(() => {
+                        const displayAuthor = original
+                          ? selected!.original.author
+                          : selected!.author;
+                        const href = poetBioHref(selected!.author, selected!.dynasty);
+                        return href ? (
+                          <Link
+                            href={href}
+                            className={styles.poetBioLink}
+                            title={`查看 ${selected!.author} 的诗人传记`}
+                          >
+                            {displayAuthor}
+                            <span className={styles.poetBioTag}>查看传记 →</span>
+                          </Link>
+                        ) : (
+                          displayAuthor
+                        );
+                      })()}
+                    </>
+                  )}
                 </p>
                 <div className={styles.verses}>
                   {(manual
@@ -518,7 +561,7 @@ export function PoetryPicker({ initialPoemId }: { initialPoemId?: string }) {
             <button
               type="button"
               className={styles.primary}
-              disabled={!gateOpen || !lessonSource || pending || !!detailLoading}
+              disabled={!gateOpen || !source || pending || !!detailLoading}
               aria-busy={pending}
               onClick={() => void confirmPoem()}
             >

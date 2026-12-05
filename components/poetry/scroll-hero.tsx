@@ -25,6 +25,7 @@ import {
 } from '@/lib/poetry/scroll-poets';
 import generatedMotionAnchors from '@/lib/poetry/gestures-v6.json';
 import layeredScrollManifest from '@/lib/poetry/layered-scroll-scenes.json';
+import { useShijingBgmDuck } from '@/components/poetry/shijing-bgm-provider';
 import styles from './scroll-hero.module.css';
 
 const SCROLL_KEY = 'shijing:scroll:ink:source-x';
@@ -543,6 +544,7 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
   const reduced = useReducedMotion();
   const separatedAssets = useSeparatedScrollAssets();
   const { audioRef, audioEnabled, voiceStatus, playVoice, clearVoice } = usePoetRecitation();
+  useShijingBgmDuck(voiceStatus === 'playing');
   const nameplates = useRef<Record<string, HTMLButtonElement | null>>({});
   const hoverTimeout = useRef(0);
   const saveTimeout = useRef(0);
@@ -662,7 +664,7 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
     clearVoice();
     if (!onNavigate) return;
     event.preventDefault();
-    onNavigate(`/poets/${poet.slug}`, poet.verse);
+    onNavigate(`/poets/chat/${poet.slug}`, poet.verse);
   };
 
   const clearHover = () => {
@@ -826,7 +828,7 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
               <Volume2 aria-hidden="true" size={16} /> 听朗诵
             </button>
             <Link
-              href={`/poets/${activePoet.slug}`}
+              href={`/poets/chat/${activePoet.slug}`}
               onClick={(event) => routeToPoet(event, activePoet)}
             >
               与{activePoet.name}对话 <ArrowUpRight aria-hidden="true" size={15} />

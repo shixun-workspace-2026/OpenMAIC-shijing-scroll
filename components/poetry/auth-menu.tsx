@@ -3,7 +3,17 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { BookOpen, FolderCheck, LogOut, Sparkles, UserRound, X } from 'lucide-react';
+import {
+  BookOpen,
+  FolderCheck,
+  KeyRound,
+  LogOut,
+  ShieldCheck,
+  Sparkles,
+  UserRound,
+  X,
+} from 'lucide-react';
+import { AccountSecurity } from './account-security';
 import { toast } from 'sonner';
 import { SCHOLAR_USER_AVATAR } from '@/lib/poetry/yunjian';
 import { useShijingAuth } from '@/lib/store/shijing-auth';
@@ -11,9 +21,10 @@ import styles from './auth-menu.module.css';
 
 export interface ShijingAuthMenuProps {
   readonly compact?: boolean;
+  readonly triggerLabel?: string;
 }
 
-export function ShijingAuthMenu({ compact = false }: ShijingAuthMenuProps) {
+export function ShijingAuthMenu({ compact = false, triggerLabel }: ShijingAuthMenuProps) {
   const {
     loaded,
     mode,
@@ -29,6 +40,7 @@ export function ShijingAuthMenu({ compact = false }: ShijingAuthMenuProps) {
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const [securityOpen, setSecurityOpen] = useState(false);
   const [tab, setTab] = useState<'login' | 'register'>('login');
   const [step, setStep] = useState<'form' | 'claim'>('form');
 
@@ -127,9 +139,13 @@ export function ShijingAuthMenu({ compact = false }: ShijingAuthMenuProps) {
 
   const handleLogout = async () => {
     setMenuOpen(false);
-    await logout();
-    toast.success('已切换回游客访问模式');
-    redirectHomeIfPrivateRoute();
+    try {
+      await logout();
+      toast.success('已切换回游客访问模式');
+      redirectHomeIfPrivateRoute();
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : '退出失败，请重试。');
+    }
   };
 
   const isSignedIn = mode === 'user' && !!user;
@@ -137,7 +153,7 @@ export function ShijingAuthMenu({ compact = false }: ShijingAuthMenuProps) {
 
   return (
     <div ref={wrapRef} className={styles.wrap} lang="zh-CN">
-      {isSignedIn ? (
+      {isSignedIn && !triggerLabel ? (
         <button
           type="button"
           className={styles.pill}
@@ -161,8 +177,8 @@ export function ShijingAuthMenu({ compact = false }: ShijingAuthMenuProps) {
           onClick={() => openModal('login')}
         >
           <img src={SCHOLAR_USER_AVATAR} alt="" className={styles.avatar} />
-          <span className={styles.guestTag}>游客</span>
-          <span>登录</span>
+          {!triggerLabel && <span className={styles.guestTag}>游客</span>}
+          <span>{triggerLabel || '登录'}</span>
         </button>
       )}
 
@@ -181,7 +197,8 @@ export function ShijingAuthMenu({ compact = false }: ShijingAuthMenuProps) {
           {pendingClaim && pendingClaim.courseCount > 0 && (
             <div className={styles.claimCard}>
               <span>
-                检测到当前浏览器有 <strong>{pendingClaim.courseCount}</strong> 节游客创作，可一键并入你的账号。
+                检测到当前浏览器有 <strong>{pendingClaim.courseCount}</strong>{' '}
+                节游客创作，可一键并入你的账号。
               </span>
               <button
                 type="button"
@@ -196,7 +213,37 @@ export function ShijingAuthMenu({ compact = false }: ShijingAuthMenuProps) {
           )}
 
           <div className={styles.menuList}>
-            <Link href="/" className={styles.menuItem} onClick={() => setMenuOpen(false)}>
+            <Link href="/plaza" className={styles.menuItem} onClick={() => setMenuOpen(false)}>
+              <BookOpen size={14} />
+              作品广场
+            </Link>
+            {user.role === 'admin' && (
+              <Link
+                href="/admin/users"
+                className={styles.menuItem}
+                onClick={() => setMenuOpen(false)}
+              >
+                <ShieldCheck size={14} />
+                用户管理
+              </Link>
+            )}
+            {user.role === 'admin' && (
+              <Link
+                href="/admin/publications"
+                className={styles.menuItem}
+                onClick={() => setMenuOpen(false)}
+              >
+                <ShieldCheck size={14} />
+                公开作品管理
+              </Link>
+            )}
+            {user.role === 'admin' && (
+              <Link href="/admin/geography" className={styles.menuItem} onClick={() => setMenuOpen(false)}>
+                <ShieldCheck size={14} />
+                舆图配图管理
+              </Link>
+            )}
+            <Link href="/mine" className={styles.menuItem} onClick={() => setMenuOpen(false)}>
               <BookOpen size={14} />
               我的书斋（个人作品）
             </Link>
@@ -204,13 +251,20 @@ export function ShijingAuthMenu({ compact = false }: ShijingAuthMenuProps) {
               <Sparkles size={14} />
               挑选古诗新创作
             </Link>
+            <button type="button" className={styles.menuItem} onClick={() => openModal('login')}>
+              <UserRound size={14} />
+              切换其他账号
+            </button>
             <button
               type="button"
               className={styles.menuItem}
-              onClick={() => openModal('login')}
+              onClick={() => {
+                setMenuOpen(false);
+                setSecurityOpen(true);
+              }}
             >
-              <UserRound size={14} />
-              切换其他账号
+              <KeyRound size={14} />
+              修改密码
             </button>
             <button
               type="button"
@@ -223,6 +277,21 @@ export function ShijingAuthMenu({ compact = false }: ShijingAuthMenuProps) {
           </div>
         </div>
       )}
+
+      {securityOpen &&
+        isSignedIn &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <AccountSecurity
+            key={user.id}
+            onClose={() => setSecurityOpen(false)}
+            onSuccess={() => {
+              setSecurityOpen(false);
+              openModal('login');
+            }}
+          />,
+          document.body,
+        )}
 
       {modalOpen &&
         typeof document !== 'undefined' &&
@@ -271,8 +340,7 @@ export function ShijingAuthMenu({ compact = false }: ShijingAuthMenuProps) {
                         欢迎你，{user?.displayName || username}
                       </h3>
                       <p className={styles.claimHeroDesc}>
-                        检测到当前浏览器在游客模式下已有{' '}
-                        <strong>{pendingClaim.courseCount}</strong>{' '}
+                        检测到当前浏览器在游客模式下已有 <strong>{pendingClaim.courseCount}</strong>{' '}
                         节古诗创作，是否一键归入你的个人账号？并入后其他账号将无法看到，仅归你专属管理。
                       </p>
                     </div>

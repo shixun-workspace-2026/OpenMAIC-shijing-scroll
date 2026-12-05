@@ -13,8 +13,6 @@ import {
   MessageSquareText,
   RefreshCw,
   ChevronDown,
-  Moon,
-  Sun,
   PanelLeft,
   PanelRight,
   LoaderCircle,
@@ -26,7 +24,6 @@ import { useLearningStream } from './use-learning-stream';
 import { DecisionResponseForm } from './decision-response';
 import { useLearningObservation } from './use-learning-observation';
 import { useLearnerMessage } from './use-learner-message';
-import { useTheme } from '@/lib/hooks/use-theme';
 import { acknowledgeDecisionDraft, hasEditorDraft, useStudyDraft } from './use-project-drafts';
 import { WorkbenchSplit } from './workbench-split';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -78,7 +75,6 @@ function PBLV3WorkspaceContent({
   toolbarControl,
 }: WorkspaceProps) {
   const activityGeneration = usePblActivityGeneration(sceneId);
-  const { resolvedTheme, setTheme } = useTheme();
   const { t, locale } = useI18n(),
     stageId = useStageStore((state) => state.stage?.id);
   const { view, workbench, latestView, updateView, receive, openView } = useLearningObservation();
@@ -601,17 +597,7 @@ function PBLV3WorkspaceContent({
         >
           <PanelRight size={14} />
         </button>
-        <div className="ms-auto flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            className="rounded border p-1.5 hover:bg-muted"
-            aria-label={t('pblV3.ide.theme')}
-            onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
-          >
-            {resolvedTheme === 'dark' ? <Moon size={14} /> : <Sun size={14} />}
-          </button>
-          {toolbarControl}
-        </div>
+        <div className="ms-auto flex shrink-0 items-center gap-2">{toolbarControl}</div>
       </header>
       {view?.reportAvailable && (
         <ProjectReport

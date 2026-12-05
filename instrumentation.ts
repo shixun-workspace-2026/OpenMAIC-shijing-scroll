@@ -372,6 +372,7 @@ async function validateBootConfiguration(): Promise<void> {
     configureOwnerAuthentication({
       methods: [shijingSessionAuthMethod],
       anonymousFallback: true,
+      privateLibrary: true,
     });
   }
 

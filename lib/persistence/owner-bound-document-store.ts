@@ -20,6 +20,7 @@ import { DocumentWriteRefusedError } from '@openmaic/storage';
 
 import type { EndedGenerationRun } from '@/lib/server/generation/run/store';
 import type { OwnerPrincipal } from '@/lib/server/identity/types';
+import { privateLibraryReadsEnabled } from '@/lib/server/identity/registry';
 import { getPersistenceHooks } from '@/lib/server/persistence-hooks/registry';
 import type {
   CreateDecision,
@@ -38,6 +39,7 @@ import {
   tombstoneStageMeta,
 } from './stage-meta';
 import { STAGE_META_OWNERSHIP } from './stage-meta-ownership';
+import { cleanupDeletedPublicationsIn } from './poetry-publications';
 
 export interface PoolClientLike {
   query(text: string, params?: unknown[]): Promise<{ rows: unknown[] }>;
@@ -482,6 +484,8 @@ class OwnerBoundDocumentStore<TScene extends SceneLike, TStage extends Stage>
       const { reportEndedGenerationRuns } = await import('@/lib/server/generation/run/store');
       reportEndedGenerationRuns(ended);
     }
+    // Publication roots have their own transaction, after document references commit.
+    await this.runTransaction((tx) => cleanupDeletedPublicationsIn(tx, [stageId]));
   }
 
   async loadDocument(stageId: string): Promise<MaicDocument<TScene, TStage> | null> {
@@ -567,7 +571,16 @@ class OwnerBoundDocumentStore<TScene extends SceneLike, TStage extends Stage>
     id: string,
     mode: 'ungroup' | 'remove',
   ): Promise<{ removedStageIds: string[] } | null> {
-    return this.tagged({ mode: 'library' }, () => this.inner.deleteFolder(id, mode));
+    return this.tagged({ mode: 'library' }, () => this.inner.deleteFolder(id, mode)).then(
+      async (result) => {
+        if (result?.removedStageIds.length) {
+          await this.runTransaction((tx) =>
+            cleanupDeletedPublicationsIn(tx, result.removedStageIds),
+          );
+        }
+        return result;
+      },
+    );
   }
 
   setStageFolder(stageId: string, folderId: string | null): Promise<boolean> {
@@ -637,7 +650,10 @@ export function createOwnerBoundDocumentStore<
             throw new StageIdTakenError(operation.stageId);
           }
           if (row) {
-            if (operation.mode !== 'read' && row.owner_id !== options.ownerId) {
+            if (
+              (operation.mode !== 'read' || privateLibraryReadsEnabled()) &&
+              row.owner_id !== options.ownerId
+            ) {
               throw new StageAccessError(operation.stageId, options.ownerId, 'foreign');
             }
             if (row.deleted_at !== null && operation.mode !== 'delete') {

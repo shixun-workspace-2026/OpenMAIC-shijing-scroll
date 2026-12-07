@@ -87,9 +87,15 @@ function mediaState(checkpoint: GenerationRunMediaCheckpoint): GenerationRunMedi
       return { mediaType, status: 'pending' };
     case 'generating':
     case 'submitted':
-    // Stored bytes are done once the course names them.
-    case 'stored':
       return { mediaType, status: 'generating' };
+    case 'stored':
+      return {
+        mediaType,
+        status: 'generating',
+        generated: true,
+        assetId: checkpoint.assetId,
+        ...(checkpoint.posterAssetId ? { posterAssetId: checkpoint.posterAssetId } : {}),
+      };
     case 'skipped':
       return { mediaType, status: 'disabled' };
     case 'done':
@@ -478,6 +484,7 @@ async function generateItem(
         };
         await commitGenerationRunIn(tx, ctx.lease, {
           step: { id: stepId, output: storedCheckpoint },
+          events: [mediaEvent(elementId, storedCheckpoint)],
         });
       },
     });

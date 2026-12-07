@@ -1,10 +1,11 @@
-import { applyTurn } from '@/lib/poetry/feihualing';
+import { applyTurnAsync } from '@/lib/poetry/feihualing';
 import {
   answerLimit,
   parseCommand,
   roundLimit,
   type TurnRequest,
 } from '@/lib/poetry/feihualing-shared';
+import { dbFeihualingResolver } from '@/lib/server/feihualing-db';
 
 export const runtime = 'nodejs';
 
@@ -42,5 +43,5 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
-  return Response.json(applyTurn(payload));
+  return Response.json(await applyTurnAsync(payload, dbFeihualingResolver));
 }

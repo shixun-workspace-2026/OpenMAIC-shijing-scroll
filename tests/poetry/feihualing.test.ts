@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   availableVerses,
   applyTurn,
+  applyTurnAsync,
   commands,
   judgeVerse,
   openingFor,
 } from '@/lib/poetry/feihualing';
+import { matchVerseInParagraphs } from '@/lib/server/feihualing-db';
 import { POST } from '@/app/api/feihualing/route';
 
 describe('飞花令', () => {
@@ -171,5 +173,53 @@ describe('飞花令', () => {
     const custom = await post({ action: 'start', command: ' 星 ', round: 0, used: [] });
     expect(custom.status).toBe(200);
     expect(await custom.json()).toMatchObject({ status: 'start', command: '星', totalRounds: 5 });
+  });
+
+  it('recognizes curated Wei-Jin and Ming-Qing classics as well as full-library DB fallbacks', async () => {
+    expect(judgeVerse('花', '苔花如米小，也学牡丹开。', []).verse).toEqual([
+      '苔花如米小，也学牡丹开',
+      '袁枚',
+      '苔',
+    ]);
+    expect(judgeVerse('秋', '人生若只如初见，何事秋风悲画扇。', []).verse?.[1]).toBe('纳兰性德');
+
+    // Exact clause verification for DB paragraphs (rejects fragments, accepts full consecutive clauses)
+    const sample = ['空谷有幽兰，清风拂石桥。', '明月照孤舟，江湖万里遥。'];
+    expect(
+      matchVerseInParagraphs(sample, '明月照孤舟', { title: '测试诗', author: '佚名' })?.verse,
+    ).toEqual(['明月照孤舟', '佚名', '测试诗']);
+    expect(
+      matchVerseInParagraphs(sample, '明月照孤', { title: '测试诗', author: '佚名' }),
+    ).toBeNull();
+
+    // Two-tier async resolver accepts a DB-resolved verse and still enforces duplicate prevention
+    const dbResolver = {
+      lookupVerse: async (normalized: string) =>
+        normalized === '明月照孤舟'
+          ? {
+              verse: ['明月照孤舟', '佚名', '全库补录测试'] as [string, string, string],
+              keys: ['明月照孤舟'],
+            }
+          : null,
+    };
+    const accepted = await applyTurnAsync(
+      { action: 'answer', command: '月', input: '明月照孤舟。', round: 0, used: [] },
+      dbResolver,
+    );
+    expect(accepted).toMatchObject({
+      status: 'answer',
+      result: { verse: ['明月照孤舟', '佚名', '全库补录测试'] },
+    });
+    const duplicate = await applyTurnAsync(
+      {
+        action: 'answer',
+        command: '月',
+        input: '明月照孤舟',
+        round: 1,
+        used: ['明月照孤舟'],
+      },
+      dbResolver,
+    );
+    expect(duplicate).toMatchObject({ status: 'error' });
   });
 });

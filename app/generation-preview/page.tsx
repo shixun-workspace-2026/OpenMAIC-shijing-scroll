@@ -45,6 +45,7 @@ import { poetBioHref } from '@/lib/poetry/author-types';
 import styles from './generation-preview.module.css';
 import { LivePlan } from './live-plan';
 import { LiveMedia } from './live-media';
+import { isMediaGenerated } from '@/lib/generation-run-client/media-storyboard';
 import { LiveScenes } from './live-scenes';
 import { MotuanCompanion } from '@/components/poetry/motuan-companion';
 import {
@@ -563,7 +564,7 @@ function GenerationPreviewContent() {
                 图片与视频
                 {media.length > 0 && (
                   <span className={styles.viewTabCount}>
-                    {media.filter((item) => item.status === 'done').length}/{media.length}
+                    {media.filter(isMediaGenerated).length}/{media.length}
                   </span>
                 )}
               </button>
@@ -770,7 +771,7 @@ function GenerationPreviewContent() {
                 {imageMedia.length > 0 && (
                   <span>
                     {t('poetryGeneration.images', {
-                      done: imageMedia.filter((item) => item.status === 'done').length,
+                      done: imageMedia.filter(isMediaGenerated).length,
                       total: imageMedia.length,
                     })}
                   </span>
@@ -778,7 +779,7 @@ function GenerationPreviewContent() {
                 {videoMedia.length > 0 && (
                   <span>
                     {t('poetryGeneration.videos', {
-                      done: videoMedia.filter((item) => item.status === 'done').length,
+                      done: videoMedia.filter(isMediaGenerated).length,
                       total: videoMedia.length,
                     })}
                   </span>

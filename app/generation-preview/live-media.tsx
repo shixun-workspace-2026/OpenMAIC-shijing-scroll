@@ -1,42 +1,35 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Clapperboard } from 'lucide-react';
-import { useI18n } from '@/lib/hooks/use-i18n';
-import { useAssetUrl } from '@/lib/media/use-asset-url';
-import type { RunMediaView, RunView } from '@/lib/generation-run-client/types';
+import { Clapperboard, ImageIcon, Film, CheckCircle2, Loader2 } from 'lucide-react';
+import { useAssetUrl, useAssetUrlLease } from '@/lib/media/use-asset-url';
+import type { RunView } from '@/lib/generation-run-client/types';
 import { retryRunMedia } from '@/lib/generation-run-client/commands';
+import {
+  mediaStoryboard,
+  mediaSlotStatus,
+  isMediaGenerated,
+  type StoryboardMediaSlot,
+} from '@/lib/generation-run-client/media-storyboard';
 import { extractPoetryFilmFromRun } from '@/lib/poetry/film';
 import { PoetryFilmModal } from '@/components/poetry/poetry-film-modal';
 import styles from './generation-preview.module.css';
 
-function MediaItem({
-  id,
-  item,
-  index,
-  view,
-}: {
-  id: string;
-  item: RunMediaView;
-  index: number;
-  view: RunView;
-}) {
-  const { t } = useI18n();
-  const url = useAssetUrl(item.assetId);
-  const poster = useAssetUrl(item.posterAssetId);
-  const [retrying, setRetrying] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const title = t(
-    item.mediaType === 'image'
-      ? 'poetryGeneration.live.imageTitle'
-      : 'poetryGeneration.live.videoTitle',
-    { index },
-  );
+function MediaItem({ slot, view }: { slot: StoryboardMediaSlot; view: RunView }) {
+  const item = view.media[slot.id],
+    generated = isMediaGenerated(item);
+  const lease = useAssetUrlLease(generated ? item?.assetId : undefined);
+  const poster = useAssetUrl(item?.posterAssetId);
+  const url = lease.status === 'resolved' ? lease.url : null;
+  const [retrying, setRetrying] = useState(false),
+    [error, setError] = useState<string | null>(null);
+  const status = mediaSlotStatus(slot, view.media);
+  const active = item?.status === 'generating' && !generated;
   const retry = async () => {
     setRetrying(true);
     setError(null);
     try {
-      await retryRunMedia(view, id);
+      await retryRunMedia(view, slot.id);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -44,13 +37,37 @@ function MediaItem({
     }
   };
   return (
-    <article className={styles.resultCard} data-media-status={item.status}>
-      <h4>{title}</h4>
+    <article
+      className={styles.mediaCard}
+      data-media-id={slot.id}
+      data-media-status={item?.status ?? 'pending'}
+    >
+      <header className={styles.mediaCardHeading}>
+        <h5>
+          {slot.mediaType === 'image' ? (
+            <ImageIcon size={14} aria-hidden="true" />
+          ) : (
+            <Film size={14} aria-hidden="true" />
+          )}
+          {slot.title}
+        </h5>
+        <span
+          className={styles.mediaStatus}
+          data-ready={generated}
+          data-failed={item?.status === 'failed'}
+        >
+          {generated ? (
+            <CheckCircle2 size={13} aria-hidden="true" />
+          ) : active ? (
+            <Loader2 size={13} className={styles.mediaSpinner} aria-hidden="true" />
+          ) : null}
+          {status}
+        </span>
+      </header>
       {url ? (
-        item.mediaType === 'image' ? (
-          <a href={url} target="_blank" rel="noreferrer" aria-label={title}>
-            {/* Generated owner assets use URL leases, including blob URLs. */}
-            <img className={styles.mediaPreview} src={url} alt={title} loading="lazy" />
+        slot.mediaType === 'image' ? (
+          <a href={url} target="_blank" rel="noreferrer" aria-label={`查看${slot.title}`}>
+            <img className={styles.mediaPreview} src={url} alt={slot.title} loading="lazy" />
           </a>
         ) : (
           <video
@@ -59,20 +76,41 @@ function MediaItem({
             poster={poster ?? undefined}
             controls
             preload="metadata"
+            aria-label={slot.title}
           />
         )
       ) : (
-        <p>{t(`poetryGeneration.live.mediaStates.${item.status}`)}</p>
+        <div className={styles.mediaPlaceholder}>
+          {slot.mediaType === 'image' ? (
+            <ImageIcon size={26} aria-hidden="true" />
+          ) : (
+            <Film size={26} aria-hidden="true" />
+          )}
+          <span>
+            {generated
+              ? lease.status === 'missing'
+                ? '素材暂不可用，请稍后重新打开'
+                : '正在载入预览…'
+              : status}
+          </span>
+        </div>
       )}
-      {(item.message || error) && <p role="alert">{error ?? item.message}</p>}
-      {(item.status === 'failed' || item.status === 'disabled') && item.retryable !== false && (
+      {generated && item?.status === 'generating' && (
+        <p className={styles.mediaNote}>素材已生成，正在整理课堂引用</p>
+      )}
+      {(item?.message || error) && (
+        <p className={styles.mediaError} role="alert">
+          {error ?? item?.message}
+        </p>
+      )}
+      {(item?.status === 'failed' || item?.status === 'disabled') && item.retryable !== false && (
         <button
           type="button"
           className={styles.secondary}
           onClick={() => void retry()}
           disabled={retrying}
         >
-          {t(retrying ? 'poetryGeneration.running' : 'poetryGeneration.live.retryMedia')}
+          {retrying ? '正在提交重试…' : `重试${slot.mediaType === 'image' ? '图片' : '视频'}`}
         </button>
       )}
     </article>
@@ -80,57 +118,133 @@ function MediaItem({
 }
 
 export function LiveMedia({ view }: { view: RunView }) {
-  const { t } = useI18n();
-  const [filmOpen, setFilmOpen] = useState(false);
-  const entries = Object.entries(view.media);
+  const [filmOpen, setFilmOpen] = useState(false),
+    [referencesOpen, setReferencesOpen] = useState(false);
+  const board = useMemo(() => mediaStoryboard(view), [view]);
   const filmManifest = useMemo(() => extractPoetryFilmFromRun(view), [view]);
-  if (!entries.length) return null;
-  const readyVideos = filmManifest.shots.length;
-  const totalVideos = entries.filter(([, item]) => item.mediaType === 'video').length;
+  const { shots, references, other, totals } = board;
+  if (!shots.length && !references.length && !other.length) return null;
+  const filmReady = filmManifest.shots.length;
+  const totalVideos = shots.length
+    ? totals.videos
+    : [...references, ...other].filter((s) => s.mediaType === 'video').length;
+  const hasStatic = shots.some((s) => s.method === 'still');
+  const partial = filmReady < totalVideos || hasStatic;
   return (
-    <section className={styles.resultSection} aria-label={t('poetryGeneration.live.media')}>
-      <h3>{t('poetryGeneration.live.media')}</h3>
-      <p className={styles.contextNote}>{t('poetryGeneration.live.mediaHint')}</p>
-      {readyVideos > 0 && (
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-            marginBottom: 14,
-            padding: '12px 16px',
-            borderRadius: 12,
-            border: '1px solid #dedfd7',
-            background: '#fffdf8',
-          }}
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <strong style={{ fontSize: 14, color: '#28352f' }}>
-              {filmManifest.title} · 诗境完整成片（已就绪 {readyVideos}/{Math.max(readyVideos, totalVideos)} 镜）
-            </strong>
-            <span style={{ fontSize: 12, color: '#69746e' }}>
-              自动按分镜顺序拼接淡入淡出转场与古风诗句字幕，支持在线连播与下载完整 MP4
+    <section className={styles.resultSection} aria-label="分镜制作进度">
+      <div className={styles.mediaSectionHeading}>
+        <div>
+          <h3>{shots.length ? '分镜制作进度' : '生成素材'}</h3>
+          <p className={styles.contextNote}>
+            {shots.length
+              ? '按策划分镜排列，每个镜头先有画面，再生成运动。'
+              : '按制作清单排列，已生成素材可直接预览。'}
+          </p>
+        </div>
+        {shots.length > 0 && (
+          <div className={styles.mediaCounts} aria-label="素材完成数量">
+            <span>
+              分镜图 {totals.imagesReady}/{totals.images}
+            </span>
+            <span>
+              视频 {totals.videosReady}/{totals.videos}
             </span>
           </div>
-          <button
-            type="button"
-            className={styles.primary}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-            onClick={() => setFilmOpen(true)}
-          >
+        )}
+      </div>
+      {shots.map((shot) => (
+        <section
+          key={shot.id}
+          data-shot-id={shot.id}
+          className={styles.storyboardShot}
+          aria-label={`分镜 ${shot.index}`}
+        >
+          <header className={styles.shotHeading}>
+            <span className={styles.shotNumber}>{String(shot.index).padStart(2, '0')}</span>
+            <div>
+              <h4>
+                分镜 {shot.index}
+                {shot.verses.length ? ` · ${shot.verses.join('')}` : ''}
+              </h4>
+              <p>{shot.description}</p>
+            </div>
+            <span className={styles.shotMethod}>
+              {shot.method === 'still'
+                ? '静态画面'
+                : shot.method === 'pan-zoom'
+                  ? '推拉运镜'
+                  : 'AI 动态镜头'}
+            </span>
+          </header>
+          <div className={styles.shotColumns}>
+            <div className={styles.shotImages}>
+              {shot.images.map((image) => (
+                <MediaItem key={image.id} slot={image} view={view} />
+              ))}
+            </div>
+            {shot.video ? (
+              <MediaItem key={shot.video.id} slot={shot.video} view={view} />
+            ) : (
+              <div className={styles.stillExplanation}>
+                <ImageIcon size={24} aria-hidden="true" />
+                <strong>静态画面</strong>
+                <p>直接使用本镜分镜图，无需生成视频。</p>
+              </div>
+            )}
+          </div>
+        </section>
+      ))}
+      {references.length > 0 && (
+        <details
+          className={styles.mediaReferences}
+          onToggle={(e) => setReferencesOpen(e.currentTarget.open)}
+        >
+          <summary>
+            角色与参考素材（{references.length} 张）
+            <span>{references.filter((s) => isMediaGenerated(s.state)).length} 张已生成</span>
+          </summary>
+          <p className={styles.contextNote}>用于统一人物外形和画风；共享素材只生成一次。</p>
+          {referencesOpen && (
+            <div className={styles.assetGrid}>
+              {references.map((slot) => (
+                <MediaItem key={slot.id} slot={slot} view={view} />
+              ))}
+            </div>
+          )}
+        </details>
+      )}
+      {other.length > 0 && (
+        <section className={styles.otherMedia} aria-label={shots.length ? '其他素材' : '素材清单'}>
+          {shots.length > 0 && <h4>其他素材</h4>}
+          <div className={styles.assetGrid}>
+            {other.map((slot) => (
+              <MediaItem key={slot.id} slot={slot} view={view} />
+            ))}
+          </div>
+        </section>
+      )}
+      {filmReady > 0 && (
+        <div className={styles.filmAction}>
+          <div>
+            <strong>
+              {filmManifest.title} · {partial ? '已完成视频片段' : '视频成片'}
+            </strong>
+            <p>
+              已就绪 {filmReady}/{Math.max(filmReady, totalVideos)} 段视频
+              {hasStatic
+                ? '，静态画面可在上方单独预览。'
+                : partial
+                  ? '，后续镜头仍在制作中。'
+                  : '，可连播预览或下载 MP4。'}
+            </p>
+          </div>
+          <button type="button" className={styles.primary} onClick={() => setFilmOpen(true)}>
             <Clapperboard size={15} aria-hidden="true" />
-            预览 / 下载完整成片
+            {partial ? '预览 / 下载已完成视频' : '预览 / 下载成片'}
           </button>
         </div>
       )}
-      <div className={styles.assetGrid}>
-        {entries.map(([id, item], index) => (
-          <MediaItem key={id} id={id} item={item} index={index + 1} view={view} />
-        ))}
-      </div>
-      {readyVideos > 0 && (
+      {filmReady > 0 && (
         <PoetryFilmModal open={filmOpen} onOpenChange={setFilmOpen} manifest={filmManifest} />
       )}
     </section>

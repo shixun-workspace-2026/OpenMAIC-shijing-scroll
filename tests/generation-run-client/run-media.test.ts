@@ -30,6 +30,26 @@ beforeEach(() => useMediaGenerationStore.setState({ tasks: {} }));
 afterEach(() => useMediaGenerationStore.setState({ tasks: {} }));
 
 describe('a run’s media in the classroom', () => {
+  it('keeps generated preview bytes separate from completed classroom placement', () => {
+    applyRunMedia(
+      stageId,
+      {
+        gen_img_preview: {
+          mediaType: 'image',
+          status: 'generating',
+          generated: true,
+          assetId: 'ast_preview',
+          seq: 1,
+        },
+      },
+      ON,
+    );
+    expect(useMediaGenerationStore.getState().tasks.gen_img_preview).toMatchObject({
+      status: 'generating',
+    });
+    expect(useMediaGenerationStore.getState().tasks.gen_img_preview.objectUrl).toBeUndefined();
+    expect(allocatedMediaReference(stageId, 'gen_img_preview')).toBeUndefined();
+  });
   it('renders each run state the way the classroom renders its own tasks', () => {
     const at = (state: Parameters<typeof mediaTaskOfRun>[2], slots = OFF) =>
       resolveMediaRef('gen_img_1', mediaTaskOfRun(stageId, 'gen_img_1', state, undefined, slots));

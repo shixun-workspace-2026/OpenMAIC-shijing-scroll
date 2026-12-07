@@ -117,8 +117,8 @@ describe('the media lane', () => {
     ).toEqual({
       a: { mediaType: 'image', status: 'pending' },
       b: { mediaType: 'video', status: 'generating' },
-      // Stored bytes are done once the course names them.
-      c: { mediaType: 'image', status: 'generating' },
+      // Preview can show stored bytes while classroom placement still waits.
+      c: { mediaType: 'image', status: 'generating', assetId: 'ast_c', generated: true },
       g: { mediaType: 'image', status: 'generating' },
       s: { mediaType: 'video', status: 'disabled' },
       d: { mediaType: 'video', status: 'done', assetId: 'ast_d', posterAssetId: 'ast_p' },
@@ -367,6 +367,24 @@ describe('recording a submitted video task', () => {
       expect.anything(),
     );
     expect(context.services.generateVideo).not.toHaveBeenCalled();
+    expect(mocks.commitGenerationRunIn).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({
+        events: [
+          {
+            type: 'media',
+            data: {
+              elementId: 'gen_vid_1',
+              mediaType: 'video',
+              status: 'generating',
+              generated: true,
+              assetId: 'ast_v',
+            },
+          },
+        ],
+      }),
+    );
   });
 
   it('does not submit a video when its first frame failed', async () => {

@@ -226,6 +226,8 @@ export interface GenerationRunMediaEventData {
   status: 'pending' | 'generating' | 'done' | 'disabled' | 'failed';
   assetId?: string;
   posterAssetId?: string;
+  /** Stored bytes can be previewed while status still waits for classroom placement. */
+  generated?: boolean;
   message?: string;
   errorCode?: string;
   /** Whether Retry may be offered for a failure. */

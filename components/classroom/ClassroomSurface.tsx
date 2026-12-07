@@ -316,6 +316,11 @@ function ClassroomSurfaceContent({
                 'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden'
               : 'h-screen flex flex-col overflow-hidden'
           }
+          style={
+            variant === 'page'
+              ? { height: 'calc(100dvh - var(--shijing-nav-height, 64px) - 1px)' }
+              : undefined
+          }
         >
           {view === 'loading' && variant === 'pane' ? (
             <PaneLoadingSurface label={t('common.loadingClassroom')} />

@@ -43,13 +43,20 @@
   }
 }
 
-.verseBand {
+.captionRow {
+  position: relative;
+  z-index: 8;
+  display: grid;
   grid-row: 1;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.verseBand {
   display: grid;
   place-content: center;
   min-width: 0;
   margin: 0;
-  padding: 0.55rem clamp(1.15rem, 4vw, 3.5rem);
+  padding: 0.55rem clamp(4.7rem, 7vw, 8rem);
   background: radial-gradient(ellipse at center, #fff4dc9c, transparent 72%);
   color: #513d28;
   font-size: clamp(0.95rem, 1.5vw, 1.25rem);
@@ -58,6 +65,104 @@
   letter-spacing: 0.1em;
   text-align: center;
   text-wrap: balance;
+}
+
+.musicMenu {
+  position: absolute;
+  top: 50%;
+  right: clamp(0.55rem, 2.5vw, 2.25rem);
+  color: #493d30;
+  font-family: var(--body, sans-serif);
+  font-size: 0.8125rem;
+  transform: translateY(-50%);
+}
+
+.musicMenu summary {
+  display: flex;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: 0.35rem;
+  padding-inline: 0.55rem;
+  border: 1px solid #856c4d80;
+  border-radius: 0.375rem;
+  background: #f8edd6;
+  list-style: none;
+  cursor: pointer;
+}
+
+.musicMenu summary::-webkit-details-marker {
+  display: none;
+}
+
+.musicMenu summary[data-playing='true'] {
+  border-color: #53654d;
+  background: #e1e6d4;
+  color: #304530;
+}
+
+.musicMenu :is(summary, button, select, input, a):focus-visible {
+  outline: 2px solid #695838;
+  outline-offset: 3px;
+}
+
+.musicPanel {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  display: grid;
+  width: min(16rem, calc(100vw - 1.25rem));
+  gap: 0.65rem;
+  padding: 0.85rem;
+  border: 1px solid #96764d8c;
+  border-radius: 0.55rem;
+  background: #fff7e4;
+  box-shadow: 0 0.55rem 1.5rem #34281d40;
+}
+
+.musicPanel label {
+  display: grid;
+  grid-template-columns: 2.2rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.musicPanel select,
+.musicPanel button {
+  min-height: 2.1rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid #968364;
+  border-radius: 0.3rem;
+  background: #fdf4e1;
+  text-align: start;
+}
+
+.musicPanel button {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.musicPanel input {
+  width: 100%;
+  accent-color: #53654d;
+}
+
+.audioCredit {
+  margin: 0.35rem 0 0;
+  color: #655643;
+  font-family: var(--body, sans-serif);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.audioCredit a {
+  display: inline;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.audioCredit svg {
+  display: inline;
+  vertical-align: middle;
 }
 
 .poemBand {
@@ -292,6 +397,7 @@
   transform: translateY(-50%);
   cursor: auto;
   user-select: text;
+  translate: 0 var(--bubble-offset-y, 0px);
 }
 
 .bubble[data-pinned='false'] {
@@ -428,6 +534,16 @@
   margin-top: 0.55rem;
   color: #842f26;
   font-size: 0.75rem;
+}
+.localVoice {
+  margin-block-start: 0.6rem;
+  color: #624c39;
+  font-size: 0.8rem;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.localVoice:hover {
+  color: #30291e;
 }
 
 .visuallyHidden,

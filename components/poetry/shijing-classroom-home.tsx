@@ -39,7 +39,11 @@ export function ShijingClassroomHome({ standalone = false }: { standalone?: bool
 
   return (
     <div className={styles.bodySurface} data-standalone={standalone}>
-      <section id="discover" className={styles.hero} aria-labelledby="featured-poem">
+      <section
+        id={standalone ? 'discover' : 'classroom-preview'}
+        className={styles.hero}
+        aria-labelledby="featured-poem"
+      >
         <div className={styles.intro}>
           <p className={styles.series}>古诗词声画与智能导学</p>
           {standalone ? (

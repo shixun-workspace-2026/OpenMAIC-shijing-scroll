@@ -42,16 +42,6 @@ export function Plaza() {
   };
   return (
     <main className={`${styles.page} shijingTokens`} lang="zh-CN">
-      <header className={styles.header}>
-        <Link href="/" className={styles.brand}>
-          <span>诗</span>诗境
-        </Link>
-        <nav>
-          <Link href="/">首页</Link>
-          <Link href="/poems">诗词选篇</Link>
-          <Link href="/mine">我的书斋</Link>
-        </nav>
-      </header>
       <section className={styles.hero}>
         <div>
           <p className={styles.eyebrow}>一诗一境 · 与你共赏</p>

@@ -1,23 +1,22 @@
 .page {
-  --ink: #342a21;
-  --muted: #716155;
-  --accent: #79422f;
-  --line: #d9c8b6;
-  --paper: #fbf7ed;
+  --ink: var(--shijing-ink);
+  --muted: var(--shijing-muted);
+  --accent: var(--shijing-seal);
+  --line: var(--shijing-rule);
+  --paper: var(--shijing-panel);
   display: flex;
   flex-direction: column;
-  min-height: 100dvh;
-  min-height: 100svh;
-  background: #f2eadd;
+  min-height: calc(100svh - var(--shijing-nav-height) - 1px);
+  background: var(--shijing-wash);
   color: var(--ink);
-  font-family: system-ui, 'Microsoft YaHei', sans-serif;
+  font-family: var(--shijing-sans);
 }
 
 .header {
   position: relative;
   z-index: 5;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
+  justify-content: center;
   align-items: center;
   padding: 14px clamp(16px, 4vw, 58px);
   gap: 12px;
@@ -25,11 +24,6 @@
   background: var(--paper);
 }
 
-.header > :last-child {
-  justify-self: end;
-}
-
-.back,
 .mobileToolbar button,
 .closeDrawer,
 .newThread {
@@ -41,7 +35,6 @@
   color: var(--accent);
 }
 
-.back:hover,
 .mobileToolbar button:hover,
 .closeDrawer:hover {
   color: var(--ink);
@@ -54,7 +47,7 @@
 
 .identity h1,
 .intro blockquote {
-  font-family: 'Noto Serif SC', 'Songti SC', SimSun, serif;
+  font-family: var(--shijing-serif);
 }
 
 .identity h1 {
@@ -73,7 +66,7 @@
   display: grid;
   grid-template-columns: minmax(205px, 248px) minmax(0, 1fr);
   width: min(1160px, 96vw);
-  height: calc(100dvh - 106px);
+  height: calc(100dvh - var(--shijing-nav-height) - 106px);
   min-height: 430px;
   flex: 1;
   margin: 22px auto;

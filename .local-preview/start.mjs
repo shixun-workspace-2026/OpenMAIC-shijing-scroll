@@ -62,19 +62,22 @@ try {
   await run(process.execPath, ['scripts/build-standalone-player.mjs']);
   const client = db.getPgClient('postgres');
   await client.connect();
-  const { rows } = await client.query("SELECT to_regclass('public.poetry_library') AS present");
+  const { rows: [tables] } = await client.query(
+    "SELECT to_regclass('public.poetry_library') AS library, to_regclass('public.poetry_authors') AS authors",
+  );
   await client.end();
   let hasPoems = false;
-  if (rows[0].present) {
+  if (tables.library) {
     const reader = db.getPgClient('postgres');
     await reader.connect();
     try { hasPoems = (await reader.query('SELECT EXISTS (SELECT 1 FROM poetry_library) AS present')).rows[0].present; }
     finally { await reader.end(); }
   }
-  if (!hasPoems) {
-    void run(process.execPath, ['scripts/import-poetry-library.mjs','./poetry-library'])
-      .catch(error => console.error('Import:', error.message));
-  }
+  const prepareLibrary = async () => {
+    if (!hasPoems) await run(process.execPath, ['scripts/import-poetry-library.mjs', './poetry-library']);
+    if (!tables.authors) await run(process.execPath, ['scripts/import-poetry-authors.mjs', './poetry-library']);
+  };
+  void prepareLibrary().catch((error) => console.error('Poetry library import:', error.message));
   server = spawn(process.execPath, [join(path,'node_modules','next','dist','bin','next'), 'dev', '--hostname','127.0.0.1','--port',String(port)], { cwd:path, env, stdio:'inherit', windowsHide:true });
   console.log('Shijing Scroll starting at http://127.0.0.1:' + port + ' (first compile may take ~20-40s)...');
   await new Promise((resolve,reject) => { server.on('error',reject); server.on('exit', (code) => code ? reject(new Error('Next dev exited ' + code)) : resolve()); });

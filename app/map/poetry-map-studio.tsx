@@ -18,8 +18,6 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ChinaScrollMap, type MapMountainItem } from '@/components/poetry/china-scroll-map';
-import { ShijingAuthMenu } from '@/components/poetry/auth-menu';
-import { ShijingBgmControl } from '@/components/poetry/shijing-bgm-control';
 import { poetBioHref } from '@/lib/poetry/author-types';
 import {
   FEATURED_GEO_POEMS,
@@ -432,16 +430,6 @@ export function PoetryMapStudio() {
           </button>
         </form>
 
-        <div className={styles.headerRight}>
-          <Link href="/poets" className={styles.navLink}>
-            诗人列传
-          </Link>
-          <Link href="/poems" className={styles.navLink}>
-            选诗创作
-          </Link>
-          <ShijingBgmControl compact />
-          <ShijingAuthMenu compact />
-        </div>
       </header>
 
       {error && (

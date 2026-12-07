@@ -128,7 +128,7 @@ function GenerationPreviewContent() {
   const mediaValuesEarly = view ? Object.values(view.media) : [];
   const hasActiveMediaEarly = mediaValuesEarly.length > 0;
   const mediaActiveOrDoneEarly = mediaValuesEarly.some(
-    (item) => item.status === 'failed' || item.status === 'done' || item.status === 'running',
+    (item) => item.status === 'failed' || item.status === 'done' || item.status === 'generating',
   );
   const scenesDoneEarly = Boolean(
     view &&
@@ -442,9 +442,7 @@ function GenerationPreviewContent() {
 
   const displayAuthor = companion.data?.author || author || '';
   const displayDynasty = companion.data?.dynasty || (canonical ? '唐' : '');
-  const canLinkAuthor = Boolean(
-    displayAuthor && displayAuthor !== '未署名' && displayAuthor !== '佚名',
-  );
+  const authorHref = displayAuthor === '未署名' ? null : poetBioHref(displayAuthor);
   const longPoem = verses.length > 12;
   const visibleVerses = longPoem && !expandVerses ? verses.slice(0, 12) : verses;
 
@@ -469,8 +467,8 @@ function GenerationPreviewContent() {
           <h3 className={styles.poemTitle}>{title}</h3>
           {(displayAuthor || displayDynasty) && (
             <p className={styles.author}>
-              {canLinkAuthor ? (
-                <Link href={poetBioHref(displayAuthor)} className={styles.authorLink}>
+              {authorHref ? (
+                <Link href={authorHref} className={styles.authorLink}>
                   {displayDynasty ? `${displayDynasty} · ` : ''}
                   {displayAuthor}
                   <ExternalLink size={12} />

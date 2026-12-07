@@ -491,7 +491,7 @@ export function ChinaScrollMap({
                     if (onSelectProvince && prov.name) onSelectProvince(prov.name);
                   }}
                 >
-                  <title>{prov.name}（点击查看当地诗词）</title>
+                  <title>{`${prov.name}（点击查看当地诗词）`}</title>
                 </path>
               );
             })}
@@ -542,7 +542,7 @@ export function ChinaScrollMap({
                     <text x="0" y="11.5" textAnchor="middle" className={styles.mountainLabel}>
                       {mt.name}
                     </text>
-                    <title>{mt.name}（点击飞往并赏读相关诗词）</title>
+                    <title>{`${mt.name}（点击飞往并赏读相关诗词）`}</title>
                   </g>
                 );
               })}
@@ -622,9 +622,7 @@ export function ChinaScrollMap({
                         {isStarHovered ? entry.name : shortStarName(entry.name)}
                       </text>
                     )}
-                    <title>
-                      {entry.name}（今{entry.modernName}）· 点击查看当地诗词
-                    </title>
+                    <title>{`${entry.name}（今${entry.modernName}）· 点击查看当地诗词`}</title>
                   </g>
                 );
               })}

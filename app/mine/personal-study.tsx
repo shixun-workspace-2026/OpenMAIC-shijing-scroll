@@ -22,7 +22,6 @@ import {
   PublicationControls,
   PublicationControlsProvider,
 } from '@/components/poetry/publication-controls';
-import { ShijingBgmControl } from '@/components/poetry/shijing-bgm-control';
 import { subscribeRunsChanged } from '@/lib/generation-run-client/runs-changed';
 import type { RunSnapshot } from '@/lib/generation-run-client/types';
 import { SCHOLAR_USER_AVATAR } from '@/lib/poetry/yunjian';
@@ -269,20 +268,6 @@ export function PersonalStudy() {
   return (
     <PublicationControlsProvider key={ownerKey} active={signedIn && gateOpen}>
       <main className={`${styles.page} shijingTokens`} lang="zh-CN">
-        <header className={styles.header}>
-          <Link href="/" className={styles.brand}>
-            <span className={styles.seal}>诗</span>诗境
-          </Link>
-          <nav aria-label="书斋导航">
-            <Link href="/">首页</Link>
-            <Link href="/poems">诗词选篇</Link>
-            <Link href="/poets">诗人列传</Link>
-            <Link href="/plaza">作品广场</Link>
-            <ShijingBgmControl compact showInitialHint />
-            <ShijingAuthMenu compact />
-          </nav>
-        </header>
-
         <section className={styles.intro}>
           <div>
             <p className={styles.eyebrow}>一诗一境 · 随心珍藏</p>

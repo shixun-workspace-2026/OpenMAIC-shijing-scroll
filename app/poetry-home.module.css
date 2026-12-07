@@ -1,41 +1,39 @@
 .page {
-  --paper: #f7f3e9;
-  --paper-light: #fcfaf4;
-  --ink: #252e29;
-  --muted-ink: #555c54;
-  --red: #8b4236;
-  --green: #354c40;
-  --green-hover: #23382e;
-  --line: #d8cdbd;
-  --display: 'STSong', 'Songti SC', 'SimSun', 'Noto Serif CJK SC', serif;
-  --body: 'Inter Variable', 'Microsoft YaHei UI', 'PingFang SC', sans-serif;
+  --paper-light: var(--shijing-panel);
+  --ink: var(--shijing-ink);
+  --muted-ink: var(--shijing-muted);
+  --red: var(--shijing-seal);
+  --green: var(--shijing-moss);
+  --green-hover: var(--shijing-moss-hover);
+  --line: var(--shijing-rule);
+  --display: var(--shijing-serif);
+  --body: var(--shijing-sans);
   width: 100%;
   min-height: 100dvh;
   overflow-x: clip;
-  background: radial-gradient(ellipse at 20% 12%, var(--paper-light), var(--paper) 60%);
+  background: var(--shijing-wash);
   color: var(--ink);
   font-family: var(--body);
 }
 
 .bodySurface {
-  --paper: #f7f3e9;
-  --paper-light: #fcfaf4;
-  --ink: #252e29;
-  --muted-ink: #555c54;
-  --red: #8b4236;
-  --green: #354c40;
-  --green-hover: #23382e;
-  --line: #d8cdbd;
-  --display: 'STSong', 'Songti SC', 'SimSun', 'Noto Serif CJK SC', serif;
-  --body: 'Inter Variable', 'Microsoft YaHei UI', 'PingFang SC', sans-serif;
+  --paper-light: var(--shijing-panel);
+  --ink: var(--shijing-ink);
+  --muted-ink: var(--shijing-muted);
+  --red: var(--shijing-seal);
+  --green: var(--shijing-moss);
+  --green-hover: var(--shijing-moss-hover);
+  --line: var(--shijing-rule);
+  --display: var(--shijing-serif);
+  --body: var(--shijing-sans);
   padding: 0 clamp(1rem, 5vw, 5rem) 4rem;
-  background: radial-gradient(ellipse at 20% 12%, var(--paper-light), var(--paper) 60%);
+  background: var(--shijing-wash);
   color: var(--ink);
   font-family: var(--body);
 }
 
 .bodySurface[data-standalone='true'] {
-  min-height: calc(100dvh - 64px);
+  min-height: calc(100dvh - var(--shijing-nav-height));
 }
 
 .hero,

@@ -4,7 +4,6 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { ArrowLeft, BookOpen, LoaderCircle } from 'lucide-react';
 import { useI18n } from '@/lib/hooks/use-i18n';
-import { ShijingBgmControl } from '@/components/poetry/shijing-bgm-control';
 import styles from './generation-preview.module.css';
 
 export function GenerationShell({
@@ -19,28 +18,14 @@ export function GenerationShell({
   const { t } = useI18n();
   return (
     <main className={`${styles.page} shijingTokens`} lang="zh-CN">
-      <header className={styles.header}>
-        <Link href="/" className={styles.brand}>
-          <span className={styles.seal} aria-hidden="true">
-            诗
-          </span>
-          诗境
-        </Link>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-          <ShijingBgmControl compact />
-          {onBack ? (
+      {onBack && (
+        <div className={styles.header}>
             <button type="button" className={styles.back} disabled={disabled} onClick={onBack}>
-              <ArrowLeft />
+              <ArrowLeft aria-hidden="true" />
               {t('generation.backToHome')}
             </button>
-          ) : (
-            <Link href="/" className={styles.back}>
-              <ArrowLeft />
-              {t('generation.backToHome')}
-            </Link>
-          )}
         </div>
-      </header>
+      )}
       {children}
     </main>
   );

@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   ArrowRight,
   BookOpen,
   Check,
@@ -30,8 +29,6 @@ import type {
   PoetrySearchResult,
 } from '@/lib/poetry/library-types';
 import { MotuanCompanion } from '@/components/poetry/motuan-companion';
-import { ShijingAuthMenu } from '@/components/poetry/auth-menu';
-import { ShijingBgmControl } from '@/components/poetry/shijing-bgm-control';
 import { poetBioHref } from '@/lib/poetry/author-types';
 import styles from './poetry-picker.module.css';
 
@@ -208,28 +205,6 @@ export function PoetryPicker({
 
   return (
     <main className={`${styles.page} shijingTokens`} lang="zh-CN">
-      <header className={styles.header}>
-        <Link href="/" className={styles.brand}>
-          <span className={styles.seal}>诗</span>
-          <span>
-            诗境<small>{t('poetry.brandCaption')}</small>
-          </span>
-        </Link>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
-          <Link href="/poets" className={styles.back}>
-            诗人列传
-          </Link>
-          <Link href="/mine" className={styles.back}>
-            我的书斋
-          </Link>
-          <Link href="/" className={styles.back}>
-            <ArrowLeft />
-            {t('poetry.backHome')}
-          </Link>
-          <ShijingBgmControl compact />
-          <ShijingAuthMenu compact />
-        </div>
-      </header>
       <section className={styles.intro} aria-labelledby="picker-title">
         <p className={styles.eyebrow}>{t('poetry.step')}</p>
         <h1 id="picker-title">{t('poetry.title')}</h1>

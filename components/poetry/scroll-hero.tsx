@@ -25,7 +25,9 @@ import {
 } from '@/lib/poetry/scroll-poets';
 import generatedMotionAnchors from '@/lib/poetry/gestures-v6.json';
 import layeredScrollManifest from '@/lib/poetry/layered-scroll-scenes.json';
-import { useShijingBgmDuck } from '@/components/poetry/shijing-bgm-provider';
+import { localRecitationSource, recitationReferences } from '@/lib/poetry/scroll-audio';
+import { ScrollMusic } from './scroll-music';
+import { useShijingBgm, useShijingBgmDuck } from './shijing-bgm-provider';
 import styles from './scroll-hero.module.css';
 
 const SCROLL_KEY = 'shijing:scroll:ink:source-x';
@@ -431,7 +433,6 @@ function PoetMotion({
 function usePoetRecitation() {
   const audioRef = useRef<HTMLAudioElement>(null);
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
-  const audioEnabled = useRef(false);
   const request = useRef(0);
   const [voiceStatus, setVoiceStatus] = useState<'idle' | 'playing' | 'error'>('idle');
 
@@ -454,7 +455,6 @@ function usePoetRecitation() {
   const playVoice = useCallback(
     (poet: ScrollPoet) => {
       stopVoice();
-      audioEnabled.current = true;
       const playback = request.current;
       const player = audioRef.current;
       setVoiceStatus('playing');
@@ -505,13 +505,10 @@ function usePoetRecitation() {
       }
 
       player.onended = () => {
-        if (request.current === playback) setVoiceStatus('idle');
+        if (!triedSynthesis && request.current === playback) setVoiceStatus('idle');
       };
       player.onerror = retryWithSpeech;
-      player.src =
-        poet.slug === 'du-fu'
-          ? '/poetry/scroll/ink/du-fu.wav'
-          : `/poetry/scroll/voice/${poet.slug}.wav`;
+      player.src = localRecitationSource(poet.slug);
       void player.play().catch(retryWithSpeech);
     },
     [stopVoice],
@@ -522,7 +519,7 @@ function usePoetRecitation() {
     setVoiceStatus('idle');
   }, [stopVoice]);
 
-  return { audioRef, audioEnabled, voiceStatus, playVoice, clearVoice };
+  return { audioRef, voiceStatus, playVoice, clearVoice };
 }
 
 interface ScrollView {
@@ -538,15 +535,16 @@ export interface ScrollHeroProps {
 
 export function ScrollHero({ onNavigate }: ScrollHeroProps) {
   const scroller = useRef<HTMLDivElement>(null);
+  const verseBubble = useRef<HTMLElement>(null);
   const [view, setView] = useState<ScrollView>({ left: 0, width: 0, height: 0, end: 0 });
   const [selected, setSelected] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const reduced = useReducedMotion();
   const separatedAssets = useSeparatedScrollAssets();
-  const { audioRef, audioEnabled, voiceStatus, playVoice, clearVoice } = usePoetRecitation();
-  useShijingBgmDuck(voiceStatus === 'playing');
+  const { audioRef, voiceStatus, playVoice, clearVoice } = usePoetRecitation();
+  const { setEnabled: setGlobalMusicEnabled } = useShijingBgm();
+  useShijingBgmDuck('scroll-recitation', voiceStatus === 'playing');
   const nameplates = useRef<Record<string, HTMLButtonElement | null>>({});
-  const hoverTimeout = useRef(0);
   const saveTimeout = useRef(0);
   const hold = useRef({ delay: 0, frame: 0, repeated: false });
   const drag = useRef<{ pointer: number; start: number; left: number; moved: boolean } | null>(
@@ -594,7 +592,6 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
     observer.observe(viewport);
     const visibility = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) {
-        window.clearTimeout(hoverTimeout.current);
         clearVoice();
       }
     });
@@ -605,7 +602,6 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
       visibility.disconnect();
       window.removeEventListener('pagehide', savePosition);
       window.clearTimeout(saveTimeout.current);
-      window.clearTimeout(hoverTimeout.current);
     };
   }, [clearVoice, readScrollView, savePosition]);
 
@@ -668,7 +664,6 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
   };
 
   const clearHover = () => {
-    window.clearTimeout(hoverTimeout.current);
     setPreview(null);
   };
 
@@ -681,11 +676,7 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
 
   const previewPoet = (event: PointerEvent<HTMLButtonElement>, poet: ScrollPoet) => {
     if (selected || event.pointerType !== 'mouse' || drag.current) return;
-    clearHover();
     setPreview(poet.slug);
-    if (audioEnabled.current) {
-      hoverTimeout.current = window.setTimeout(() => playVoice(poet), 650);
-    }
   };
 
   const selectPoet = (poet: ScrollPoet) => {
@@ -779,7 +770,9 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
     );
   }
   const anchorY = activePoet ? activePoet.y * scale : 0;
-  const placeBelow = bubbleSide === 'above' && anchorY < (selected ? 210 : 105);
+  const activeReference = activePoet && recitationReferences[activePoet.slug];
+  const pinnedBubbleHeight = activeReference ? 250 : 210;
+  const placeBelow = bubbleSide === 'above' && anchorY < (selected ? pinnedBubbleHeight : 105);
   const bubbleY =
     bubbleSide === 'above'
       ? placeBelow
@@ -787,8 +780,26 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
         : anchorY - 30
       : Math.max(84, Math.min(view.height - 86, anchorY));
 
+  useLayoutEffect(() => {
+    const bubble = verseBubble.current;
+    if (!bubble || !bubbleVisible) return;
+
+    const contain = () => {
+      const height = bubble.offsetHeight;
+      const anchorOffset = bubbleSide === 'above' ? (placeBelow ? 0 : height) : height / 2;
+      const top = bubbleY - anchorOffset;
+      const containedTop = Math.max(12, Math.min(view.height - height - 12, top));
+      bubble.style.setProperty('--bubble-offset-y', `${containedTop - top}px`);
+    };
+    contain();
+    const observer = new ResizeObserver(contain);
+    observer.observe(bubble);
+    return () => observer.disconnect();
+  }, [bubbleVisible, bubbleSide, bubbleY, placeBelow, selected, view.height]);
+
   const poemBubble = bubbleVisible && activePoet && (
     <aside
+      ref={verseBubble}
       id="scroll-poet-verse"
       className={styles.bubble}
       aria-label={`${activePoet.name}的诗文`}
@@ -824,9 +835,25 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
             <X aria-hidden="true" size={16} />
           </button>
           <div className={styles.actions}>
-            <button type="button" onClick={() => playVoice(activePoet)}>
-              <Volume2 aria-hidden="true" size={16} /> 听朗诵
-            </button>
+            {activeReference ? (
+              <a
+                href={activeReference.url}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => {
+                  clearVoice();
+                  setGlobalMusicEnabled(false);
+                }}
+              >
+                <Volume2 aria-hidden="true" size={16} /> 听{activeReference.reader}
+                {activeReference.format ?? '朗诵'}
+                <ArrowUpRight aria-hidden="true" size={13} />
+              </a>
+            ) : (
+              <button type="button" onClick={() => playVoice(activePoet)}>
+                <Volume2 aria-hidden="true" size={16} /> 听本地短句
+              </button>
+            )}
             <Link
               href={`/poets/chat/${activePoet.slug}`}
               onClick={(event) => routeToPoet(event, activePoet)}
@@ -834,9 +861,18 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
               与{activePoet.name}对话 <ArrowUpRight aria-hidden="true" size={15} />
             </Link>
           </div>
+          {activeReference && (
+            <button
+              className={styles.localVoice}
+              type="button"
+              onClick={() => playVoice(activePoet)}
+            >
+              听本地短句
+            </button>
+          )}
           {voiceStatus === 'error' && (
             <p role="status" className={styles.voiceStatus}>
-              暂时无法播放，可再点「听朗诵」重试。
+              暂时无法播放本地短句，请重试。
             </p>
           )}
           {voiceStatus === 'playing' && (
@@ -855,9 +891,13 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
       <a className={styles.skip} href="#discover">
         跳到诗词入口
       </a>
-      <p className={styles.verseBand} data-scroll-caption data-poet={versePoet.slug}>
-        {versePoet.dynasty} · {versePoet.name}《{versePoet.work}》
-      </p>
+      <audio ref={audioRef} preload="none" data-poetry-audio="recitation" hidden />
+      <div className={styles.captionRow}>
+        <p className={styles.verseBand} data-scroll-caption data-poet={versePoet.slug}>
+          {versePoet.dynasty} · {versePoet.name}《{versePoet.work}》
+        </p>
+        <ScrollMusic reciting={voiceStatus === 'playing'} />
+      </div>
       <div
         className={styles.viewport}
         ref={scroller}
@@ -985,7 +1025,6 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
           </button>
         );
       })}
-      <audio ref={audioRef} preload="none" hidden />
     </section>
   );
 }

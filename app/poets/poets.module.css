@@ -1,19 +1,19 @@
 .page {
-  --pt-paper: #f6f4ef;
-  --pt-surface: #fffdf8;
-  --pt-ink: #28352f;
-  --pt-muted: #69746e;
-  --pt-rule: #dedfd7;
-  --pt-accent: #974e40;
-  --pt-green: #315246;
-  --pt-green-hover: #223f34;
+  --pt-paper: var(--shijing-paper);
+  --pt-surface: var(--shijing-panel);
+  --pt-ink: var(--shijing-ink);
+  --pt-muted: var(--shijing-muted);
+  --pt-rule: var(--shijing-rule);
+  --pt-accent: var(--shijing-seal);
+  --pt-green: var(--shijing-moss);
+  --pt-green-hover: var(--shijing-moss-hover);
   --pt-selected: #edf1ea;
-  --pt-font-display: 'Source Han Serif SC', 'Noto Serif SC', 'STSong', 'Songti SC', 'SimSun', serif;
-  --pt-font-sub: 'KaiTi', 'Source Han Serif SC', 'STSong', serif;
-  --pt-font-body: 'Inter Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --pt-font-display: var(--shijing-serif);
+  --pt-font-sub: var(--shijing-calligraphy);
+  --pt-font-body: var(--shijing-sans);
 
   min-height: 100vh;
-  background: radial-gradient(ellipse at 50% 0%, #faf8f2 0%, #f5f1e7 55%, #f1ece0 100%);
+  background: var(--shijing-wash);
   color: var(--pt-ink);
   font-family: var(--pt-font-body);
   padding: 0 24px 64px;
@@ -107,8 +107,8 @@
 .title {
   margin: 0;
   font-family: var(--pt-font-display);
-  font-size: clamp(28px, 3.6vw, 38px);
-  font-weight: 600;
+  font-size: var(--shijing-title-size);
+  font-weight: 700;
   letter-spacing: 0.06em;
   color: var(--pt-ink);
 }

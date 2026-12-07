@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { BookOpen, Menu, X } from 'lucide-react';
-import { useState, type MouseEvent } from 'react';
+import { useRef, type MouseEvent } from 'react';
 import { ShijingAuthMenu } from '@/components/poetry/auth-menu';
 import { ShijingBgmControl } from '@/components/poetry/shijing-bgm-control';
 import styles from './shijing-navigation.module.css';
@@ -22,15 +22,13 @@ const entries = [
 
 export function ShijingNavigation({ onNavigate }: { onNavigate: (href: string) => void }) {
   const path = usePathname();
-  const [openPath, setOpenPath] = useState<string | null>(null);
-  const open = path === openPath;
+  const directory = useRef<HTMLDetailsElement>(null);
   const home = path === '/';
-  const isScrollRoute =
-    home ||
-    /^\/(reading|feihualing|classrooms)(\/|$)/.test(path) ||
-    /^\/poets\/chat(\/|$)/.test(path);
+  const activeSection = /^\/(poems|classroom|generation-preview)(\/|$)/.test(path)
+    ? '/classrooms'
+    : entries.find(([href]) => path === href || (href !== '/' && path.startsWith(href + '/')))?.[0];
 
-  if (!isScrollRoute) return null;
+  if (!activeSection) return null;
 
   function navigate(event: MouseEvent<HTMLAnchorElement>, href: string) {
     if (
@@ -43,7 +41,7 @@ export function ShijingNavigation({ onNavigate }: { onNavigate: (href: string) =
     )
       return;
     event.preventDefault();
-    setOpenPath(null);
+    if (directory.current) directory.current.open = false;
     if (path === href) {
       if (home) window.scrollTo({ top: 0, behavior: 'instant' });
       return;
@@ -57,6 +55,22 @@ export function ShijingNavigation({ onNavigate }: { onNavigate: (href: string) =
     }
     onNavigate(href);
   }
+
+  const navigation = (className: string) => (
+    <nav aria-label="诗境导航" className={`${styles.links} ${className}`}>
+      {entries.map(([href, label]) => (
+        <Link
+          key={href}
+          href={href}
+          prefetch={false}
+          aria-current={href === activeSection ? 'page' : undefined}
+          onClick={(event) => navigate(event, href)}
+        >
+          {label}
+        </Link>
+      ))}
+    </nav>
+  );
 
   return (
     <header className={styles.header} data-home={home}>
@@ -72,40 +86,19 @@ export function ShijingNavigation({ onNavigate }: { onNavigate: (href: string) =
           </span>
           诗境
         </Link>
-        <button
-          className={styles.menu}
-          type="button"
-          aria-expanded={open}
-          aria-controls="shijing-navigation"
-          onClick={() => setOpenPath(open ? null : path)}
-        >
-          {open ? <X size={18} /> : <Menu size={18} />} 目录
-        </button>
-        <nav id="shijing-navigation" aria-label="诗境导航" className={styles.nav} data-open={open}>
-          <div className={styles.links}>
-            {entries.map(([href, label]) => {
-              const active =
-                href === '/poets'
-                  ? path === '/poets' || (path.startsWith('/poets/') && !path.startsWith('/poets/chat'))
-                  : path === href || (href !== '/' && path.startsWith(href + '/'));
-              return (
-                <Link
-                  key={href}
-                  href={href}
-                  prefetch={false}
-                  aria-current={active ? 'page' : undefined}
-                  onClick={(event) => navigate(event, href)}
-                >
-                  {label}
-                </Link>
-              );
-            })}
-          </div>
-          <div className={styles.tools}>
-            <ShijingBgmControl compact showInitialHint={home} />
-            <ShijingAuthMenu compact />
-          </div>
-        </nav>
+        {navigation(styles.desktopNav)}
+        <details ref={directory} className={styles.directory} key={path} suppressHydrationWarning>
+          <summary className={styles.menu}>
+            <Menu size={18} className={styles.menuIcon} aria-hidden="true" />
+            <X size={18} className={styles.closeIcon} aria-hidden="true" />
+            目录
+          </summary>
+          {navigation(styles.mobileNav)}
+        </details>
+        <div className={styles.tools}>
+          <ShijingBgmControl compact showInitialHint={home} />
+          <ShijingAuthMenu compact />
+        </div>
       </div>
     </header>
   );

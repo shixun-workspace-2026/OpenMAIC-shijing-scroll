@@ -1,327 +1,254 @@
-.contents {
-  --scroll-paper: #f6f2e9;
-  --scroll-ink: #23392f;
-  --scroll-subtle: #515e50;
-  --scroll-rule: #d5d5c7;
-  --scroll-heading: 'Songti SC', 'STSong', 'Noto Serif SC', SimSun, serif;
-  background: var(--scroll-paper);
-  color: var(--scroll-ink);
-}
-
-.discover,
-.shelf {
-  padding-inline: max(clamp(1rem, 6vw, 4.5rem), calc((100vw - 1160px) / 2));
-  padding-block: clamp(3.5rem, 9vh, 6rem);
-}
-
 .discover {
-  background: linear-gradient(180deg, #ebece0 0, var(--scroll-paper) 26%);
-}
-
-.shelf {
-  background: #eeeee3;
-  border-top: 1px solid var(--scroll-rule);
+  padding-inline: max(
+    var(--shijing-content-gutter),
+    calc((100% - var(--shijing-content-width)) / 2)
+  );
+  padding-block: clamp(3.5rem, 9vh, 6rem);
+  scroll-margin-top: var(--shijing-nav-height);
+  border-top: 1px solid var(--shijing-rule);
+  background: linear-gradient(180deg, #eee3cd, var(--shijing-paper) 16rem);
+  color: var(--shijing-ink);
+  font-family: var(--shijing-sans);
 }
 
 .heading {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  column-gap: 2rem;
-  row-gap: 0.5rem;
+  align-items: center;
+  gap: clamp(0.8rem, 2vw, 1.6rem);
   margin-block-end: clamp(1.5rem, 5vh, 2.75rem);
 }
 
 .heading h2 {
   margin: 0;
-  font: 500 clamp(2rem, 4vw, 3.5rem) / 1.15 var(--scroll-heading);
+  font: 700 clamp(2rem, 3.5vw, 3.15rem) / 1.2 var(--shijing-serif);
   letter-spacing: 0.06em;
 }
 
-.heading p,
-.empty {
-  margin: 0;
-  color: var(--scroll-subtle);
-  font-size: 0.9rem;
-  line-height: 1.8;
+.heading::after {
+  height: 1px;
+  flex: 1;
+  content: '';
+  background: var(--shijing-rule);
 }
 
-.functions {
+.features {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  column-gap: clamp(0.75rem, 2.4vw, 2rem);
-  row-gap: 1.8rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(1rem, 2.5vw, 2rem);
 }
 
-.functionLink {
-  position: relative;
-  display: block;
-  border-bottom: 1px solid var(--scroll-rule);
+.featureCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: center;
+  border: 1px solid var(--shijing-rule);
+  background: var(--shijing-panel);
   color: inherit;
   text-decoration: none;
 }
 
-.functionImage,
-.poemImage {
+.featureArt,
+.shortcutArt {
   position: relative;
   display: block;
   overflow: hidden;
-  background: #d7ddd2;
+  background: #e6d8bc;
   isolation: isolate;
 }
 
-.functionImage {
-  aspect-ratio: 4 / 3;
+.featureArt {
+  grid-column: 1 / -1;
+  aspect-ratio: 2.3;
 }
 
-.functionImage img,
-.poemImage img {
+.featureArt img,
+.shortcutArt img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 350ms ease;
+  transition: transform 300ms ease;
 }
 
-.functionLink:hover .functionImage img,
-.poemCard:hover .poemImage img {
+.featureCard:is(:hover, :focus-visible) .featureArt img,
+.shortcut:is(:hover, :focus-visible) .shortcutArt img {
   transform: scale(1.035);
 }
 
-.playMark {
+.readingPreview,
+.gamePreview,
+.chatPreview,
+.filmPreview {
   position: absolute;
-  inset: auto auto 0.9rem 0.9rem;
-  width: 2.5rem;
-  height: 2.5rem;
-  padding: 0.66rem;
-  border: 1px solid #fff8e6;
-  border-radius: 50%;
-  background: #254139c9;
-  color: #fff8e6;
-  fill: currentColor;
+  inset-block-end: clamp(0.7rem, 2vw, 1.3rem);
+  max-inline-size: calc(100% - 1.4rem);
+  box-shadow: 0 2px 10px #28231d24;
+  background: #fff8e8f0;
+  color: var(--shijing-ink);
 }
 
-.functionText {
+.readingPreview,
+.chatPreview {
   display: grid;
-  gap: 0.45rem;
-  padding: 1.15rem 2rem 1.25rem 0;
+  gap: 0.14rem;
+  padding: 0.55rem 0.85rem;
 }
 
-.functionText strong {
-  font: 600 clamp(1.28rem, 2vw, 1.72rem) / 1.4 var(--scroll-heading);
+.readingPreview,
+.gamePreview {
+  inset-inline-end: clamp(0.7rem, 2vw, 1.3rem);
 }
 
-.functionText > span {
-  font-size: 0.82rem;
-  line-height: 1.75;
-  color: var(--scroll-subtle);
+.chatPreview,
+.filmPreview {
+  inset-inline-start: clamp(0.7rem, 2vw, 1.3rem);
 }
 
-.functionArrow {
-  position: absolute;
-  inset: auto 0.4rem 1.25rem auto;
-  width: 1rem;
-  color: #476c58;
+.readingPreview {
+  border-inline-start: 2px solid var(--shijing-seal);
 }
 
-.functionLink:focus-visible,
-.poemCard:focus-visible,
-.textLink:focus-visible,
-.recentList a:focus-visible {
-  outline: 2px solid #27634e;
-  outline-offset: -2px;
+.readingPreview strong,
+.chatPreview strong,
+.gameVerses {
+  font: 700 clamp(0.8rem, 1.25vw, 1rem) / 1.6 var(--shijing-serif);
 }
 
-.textLink {
-  display: inline-flex;
+.readingPreview > span,
+.chatPreview > span {
+  color: var(--shijing-muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.gamePreview {
+  display: flex;
   align-items: center;
-  gap: 0.55rem;
-  color: var(--scroll-ink);
-  font-size: 0.87rem;
+  gap: 0.7rem;
+  padding: 0.55rem 0.8rem;
 }
 
-.textLink:hover,
-.recentList a:hover {
-  color: #3b735c;
+.gameCharacter {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--shijing-seal);
+  color: var(--shijing-seal);
+  font: 700 1.25rem / 1 var(--shijing-serif);
 }
 
-.slide {
-  flex-basis: min(48%, 34rem);
+.gameVerses {
+  display: grid;
 }
 
-.poemCard {
+.gameVerses mark {
+  background: transparent;
+  color: var(--shijing-seal);
+}
+
+.filmPreview {
+  padding: 0.5rem 0.8rem;
+  border: 1px solid #f8ecd17a;
+  background: #1d2738db;
+  color: #fff4dc;
+  font: 700 clamp(0.8rem, 1.2vw, 1rem) / 1.6 var(--shijing-serif);
+}
+
+.featureText {
+  display: grid;
+  gap: 0.4rem;
+  padding: clamp(0.95rem, 2vw, 1.45rem);
+}
+
+.featureText strong {
+  font: 700 clamp(1.4rem, 2.3vw, 2rem) / 1.3 var(--shijing-serif);
+}
+
+.featureText > span {
+  color: var(--shijing-muted);
+  font-size: 0.91rem;
+  line-height: 1.7;
+}
+
+.featureArrow {
+  display: grid;
+  place-items: center;
+  width: 2.3rem;
+  height: 2.3rem;
+  margin-inline-end: clamp(0.8rem, 2vw, 1.45rem);
+  border: 1px solid var(--shijing-rule);
+  border-radius: 50%;
+  color: var(--shijing-moss);
+}
+
+.featureCard:is(:hover, :focus-visible) .featureArrow {
+  color: var(--shijing-panel);
+  background: var(--shijing-moss);
+  border-color: var(--shijing-moss);
+}
+
+.featureCard:focus-visible,
+.shortcut:focus-visible {
+  outline: 2px solid var(--shijing-moss);
+  outline-offset: 2px;
+}
+
+.shortcuts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(0.75rem, 2vw, 1.5rem);
+  margin-block-start: clamp(1.65rem, 4vw, 3rem);
+}
+
+.shortcut {
   display: block;
-  min-height: 100%;
-  background: #fcf9f2;
+  border: 1px solid var(--shijing-rule);
+  background: var(--shijing-panel);
   color: inherit;
   text-decoration: none;
 }
 
-.poemImage {
-  aspect-ratio: 16 / 9;
+.shortcutArt {
+  aspect-ratio: 2.4;
 }
 
-.poemText {
-  position: relative;
-  min-height: 8.25rem;
-  padding: 1.15rem 2.5rem 1.4rem 1.3rem;
-}
-
-.byline {
-  color: var(--scroll-subtle);
-  font-size: 0.75rem;
-}
-
-.poemText h3 {
-  margin: 0.3rem 0;
-  font: 500 clamp(1.25rem, 2.4vw, 1.75rem) / 1.35 var(--scroll-heading);
-}
-
-.poemText p {
-  margin: 0;
-  font: 400 1rem / 1.65 var(--scroll-heading);
-  color: var(--scroll-subtle);
-}
-
-.poemArrow {
-  position: absolute;
-  right: 1rem;
-  bottom: 1.4rem;
-}
-
-.carouselControls {
+.shortcutLabel {
   display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  margin-top: 1rem;
-}
-
-.carouselControls > button {
-  position: static;
-  width: 2.6rem;
-  height: 2.6rem;
-  translate: none;
-  transform: none;
-  border-color: #9eafa1;
-  background: transparent;
-  color: var(--scroll-ink);
-}
-
-.carouselControls > button:not(:disabled):hover {
-  background: #dce7d8;
-}
-
-.recent {
-  margin: clamp(2.5rem, 6vh, 4.5rem) 0 0;
-  padding-top: 1.6rem;
-  border-top: 1px solid var(--scroll-rule);
-  scroll-margin-top: 1.5rem;
-}
-
-.recentHeading {
-  display: flex;
-  align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 0.65rem;
-}
-
-.recentHeading h2 {
-  min-width: 0;
-  margin: 0;
-  font: 500 1.6rem / 1.45 var(--scroll-heading);
-  overflow-wrap: anywhere;
-}
-
-.recentList {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 2rem;
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-.recentList a {
-  display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.85rem 0.15rem;
-  border-bottom: 1px solid var(--scroll-rule);
-  color: var(--scroll-ink);
+  gap: 0.4rem;
+  padding: 0.68rem clamp(0.5rem, 1.5vw, 1rem);
+  font: 700 clamp(0.91rem, 1.4vw, 1.2rem) / 1.5 var(--shijing-serif);
 }
 
-.recentList span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.recentList svg {
+.shortcutLabel svg {
   flex-shrink: 0;
+  color: var(--shijing-moss);
 }
 
-@media (max-width: 50rem) {
-  .functions {
-    grid-template-columns: 1fr;
-  }
+.shortcut:is(:hover, :focus-visible) .shortcutLabel {
+  color: var(--shijing-seal);
+}
 
-  .functionLink {
-    display: grid;
-    grid-template-columns: minmax(6.5rem, 38%) minmax(0, 1fr);
-    align-items: center;
-    gap: clamp(0.65rem, 3vw, 1.5rem);
-    padding-block-end: 0.8rem;
-  }
-
-  .functionText {
-    padding-block: 0;
-  }
-
-  .functionArrow {
-    inset: 50% 0.3rem auto auto;
-    translate: 0 -50%;
-  }
-
-  .playMark {
-    width: 1.8rem;
-    height: 1.8rem;
-    padding: 0.45rem;
-    inset: auto auto 0.45rem 0.45rem;
-  }
-
-  .slide {
-    flex-basis: 86%;
-  }
-
-  .recentList {
+@media (max-width: 44rem) {
+  .features {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .featureArt {
+    aspect-ratio: 1.95;
+  }
+
+  .shortcuts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .functionImage img,
-  .poemImage img {
+  .featureArt img,
+  .shortcutArt img {
     transition: none;
   }
-}
-
-.contents {
-  --scroll-heading: var(--shijing-serif);
-  font-family: var(--shijing-sans);
-}
-.heading h2 {
-  font-weight: 800;
-}
-.functionText strong,
-.poemText h3 {
-  font-weight: 700;
-}
-@media (min-width: 880px) {
-  .functions {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-.recent {
-  scroll-margin-top: 84px;
 }

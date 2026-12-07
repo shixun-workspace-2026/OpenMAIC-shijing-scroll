@@ -1,11 +1,9 @@
 'use client';
 
-import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, History, Plus, Send, X } from 'lucide-react';
+import { History, Plus, Send, X } from 'lucide-react';
 import remarkCjkFriendly from 'remark-cjk-friendly';
 import { defaultRemarkPlugins, Streamdown } from 'streamdown';
-import { ShijingAuthMenu } from '@/components/poetry/auth-menu';
 import {
   POET_QUESTION_LIMIT,
   type PoetThread,
@@ -42,15 +40,10 @@ export function PoetChat({ poet }: { poet: Poet }) {
   return (
     <main className={styles.page} lang="zh-CN">
       <header className={styles.header}>
-        <Link href="/" className={styles.back}>
-          <ArrowLeft size={17} aria-hidden="true" />
-          返回长卷
-        </Link>
         <div className={styles.identity}>
           <h1>{poet.name}</h1>
           <span>{poet.dynasty} · AI 对谈</span>
         </div>
-        <ShijingAuthMenu />
       </header>
       <PoetChatSurface key={`${poet.slug}:${authVersion}`} poet={poet} />
     </main>

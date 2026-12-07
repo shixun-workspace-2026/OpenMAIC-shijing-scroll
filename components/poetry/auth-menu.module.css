@@ -8,8 +8,8 @@
   --au-green: #315246;
   --au-green-hover: #223f34;
   --au-selected: #edf1ea;
-  --au-font-display: 'Source Han Serif SC', 'Noto Serif SC', 'STSong', 'Songti SC', serif;
-  --au-font-body: 'Inter Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --au-font-display: var(--shijing-serif);
+  --au-font-body: var(--shijing-sans);
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -239,8 +239,8 @@
   --au-green: #315246;
   --au-green-hover: #223f34;
   --au-selected: #edf1ea;
-  --au-font-display: 'Source Han Serif SC', 'Noto Serif SC', 'STSong', 'Songti SC', serif;
-  --au-font-body: 'Inter Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --au-font-display: var(--shijing-serif);
+  --au-font-body: var(--shijing-sans);
   width: min(410px, 100%);
   border: 1px solid var(--au-rule);
   border-radius: 18px;

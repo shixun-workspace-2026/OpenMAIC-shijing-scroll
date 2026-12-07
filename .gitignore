@@ -70,11 +70,14 @@ next-env.d.ts
 .worktrees
 
 # generated data
-/data
+/data/*
+!/data/feihualing-corpus.json
+!/data/feihualing-characters.json
 /logs
 
 # docs
-/docs
+/docs/*
+!/docs/feihualing-corpus.md
 # Eval results
 eval/whiteboard-shapes/results/
 eval/whiteboard-layout/results/

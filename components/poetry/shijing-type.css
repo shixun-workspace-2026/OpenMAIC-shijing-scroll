@@ -4,6 +4,26 @@
 :root {
   --shijing-serif: 'Shijing Serif', 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
   --shijing-sans: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --shijing-calligraphy: 'KaiTi', 'Kaiti SC', var(--shijing-serif);
+  --shijing-paper: #f7f3e9;
+  --shijing-panel: #fcfaf4;
+  --shijing-ink: #252e29;
+  --shijing-muted: #555c54;
+  --shijing-rule: #d8cdbd;
+  --shijing-seal: #8b4236;
+  --shijing-moss: #354c40;
+  --shijing-moss-hover: #23382e;
+  --shijing-wash: radial-gradient(ellipse at 20% 12%, var(--shijing-panel), var(--shijing-paper) 60%);
+  --shijing-content-width: 1160px;
+  --shijing-content-gutter: clamp(1rem, 5vw, 4.5rem);
+  --shijing-title-size: clamp(2rem, 4.6vw, 3.5rem);
+  --shijing-nav-height: 64px;
+}
+
+@media (max-width: 750px) {
+  :root {
+    --shijing-nav-height: 56px;
+  }
 }
 
 @font-face { font-family: 'Shijing Serif';font-style:normal;font-display:swap;font-weight:700;src:url('/poetry/typography/noto-serif-sc-22-700-normal.woff2') format('woff2');unicode-range:U+9e30-9e33,U+9e35-9e3b,U+9e3e,U+9e40-9e44,U+9e46-9e4e,U+9e51,U+9e53,U+9e55-9e58,U+9e5a-9e5c,U+9e5e-9e63,U+9e66-9e6e,U+9e71,U+9e73,U+9e75,U+9e78-9e79,U+9e7c-9e7e,U+9e82,U+9e86-9e88,U+9e8b-9e8c,U+9e90-9e91,U+9e93,U+9e95,U+9e97,U+9e9d,U+9ea4-9ea5,U+9ea9-9eaa,U+9eb4-9eb5,U+9eb8-9eba,U+9ebc-9ebf,U+9ec3,U+9ec9,U+9ecd,U+9ed0,U+9ed2-9ed3,U+9ed5-9ed6,U+9ed9,U+9edc-9edd,U+9edf-9ee0,U+9ee2,U+9ee5,U+9ee7-9eea,U+9eef,U+9ef1,U+9ef3-9ef4,U+9ef6,U+9ef9,U+9efb-9efc,U+9efe,U+9f0b,U+9f0d,U+9f10,U+9f14,U+9f17,U+9f19,U+9f22,U+9f29,U+9f2c,U+9f2f,U+9f31,U+9f37,U+9f39,U+9f3d-9f3e,U+9f41,U+9f4a-9f4b,U+9f51-9f52,U+9f61-9f63,U+9f66-9f67,U+9f80-9f81;}

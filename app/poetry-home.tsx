@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useLayoutEffect } from 'react';
+import { ScrollDiscover } from '@/components/poetry/scroll-discover';
 import { ScrollHero } from '@/components/poetry/scroll-hero';
 import { usePoetryTurnPage } from '@/components/poetry/scroll-transition';
 import { ShijingClassroomHome } from '@/components/poetry/shijing-classroom-home';
@@ -43,6 +44,7 @@ export function PoetryHome() {
   return (
     <main className={styles.page} lang="zh-CN">
       <ScrollHero onNavigate={navigate} />
+      <ScrollDiscover onNavigate={navigate} />
       <ShijingClassroomHome />
     </main>
   );

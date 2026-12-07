@@ -11,6 +11,19 @@
 .overlay[data-stage='opening'] {
   pointer-events: none;
 }
+.pending {
+  position: fixed;
+  z-index: 90;
+  inset: calc(var(--shijing-nav-height, 64px) + 0.75rem) 1rem auto auto;
+  padding: 0.45rem 0.85rem;
+  border: 1px solid #b8a88d;
+  border-radius: 4px;
+  color: #43382a;
+  background: #faf2df;
+  box-shadow: 0 3px 14px #3e2d2424;
+  font: 700 0.875rem/1.5 var(--shijing-serif);
+  pointer-events: none;
+}
 .wall {
   position: absolute;
   inset: 0;

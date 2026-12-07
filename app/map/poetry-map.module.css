@@ -1,16 +1,16 @@
 .page {
-  min-height: 100vh;
+  min-height: calc(100dvh - var(--shijing-nav-height) - 1px);
   display: flex;
   flex-direction: column;
   background: #f6f2e8;
   color: #2b2620;
-  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-family: var(--shijing-sans);
 }
 
 .header {
   position: sticky;
-  top: 0;
-  z-index: 30;
+  top: calc(var(--shijing-nav-height) + 1px);
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -62,7 +62,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-family: 'Songti SC', 'Noto Serif SC', 'STSong', serif;
+  font-family: var(--shijing-serif);
   font-size: 17px;
   font-weight: 700;
   box-shadow: inset 0 0 0 1px rgba(255, 245, 232, 0.3);
@@ -70,7 +70,7 @@
 
 .brand h1 {
   margin: 0;
-  font-family: 'Songti SC', 'Noto Serif SC', 'STSong', serif;
+  font-family: var(--shijing-serif);
   font-size: 17px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -145,26 +145,6 @@
   cursor: wait;
 }
 
-.headerRight {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-shrink: 0;
-}
-
-.navLink {
-  font-size: 13px;
-  color: #4f463b;
-  text-decoration: none;
-  padding: 6px 10px;
-  border-radius: 8px;
-}
-
-.navLink:hover {
-  background: rgba(43, 91, 76, 0.08);
-  color: #1f4c3d;
-}
-
 .errorBanner {
   margin: 12px 24px 0;
   padding: 10px 16px;
@@ -189,11 +169,11 @@
 
 .mapStage {
   position: sticky;
-  top: 78px;
+  top: calc(var(--shijing-nav-height) + 78px);
   display: flex;
   flex-direction: column;
   gap: 12px;
-  height: calc(100vh - 104px);
+  height: calc(100dvh - var(--shijing-nav-height) - 104px);
   min-height: 560px;
 }
 
@@ -347,7 +327,7 @@
 
 .sceneryVerse {
   margin: 0;
-  font-family: 'Songti SC', 'Noto Serif SC', 'STSong', serif;
+  font-family: var(--shijing-serif);
   font-size: 16px;
   font-weight: 600;
   color: #fdfaf2;
@@ -429,7 +409,7 @@
 }
 
 .sceneryPlaceTitle {
-  font-family: 'Songti SC', 'Noto Serif SC', 'STSong', serif;
+  font-family: var(--shijing-serif);
   font-size: 28px;
   font-weight: 700;
   color: #27221c;
@@ -559,7 +539,7 @@
 
 .poemHeader h2 {
   margin: 0;
-  font-family: 'Songti SC', 'Noto Serif SC', 'STSong', serif;
+  font-family: var(--shijing-serif);
   font-size: 19px;
   font-weight: 700;
 }
@@ -608,7 +588,7 @@
   padding: 10px 14px;
   border-radius: 12px;
   background: #f5efe2;
-  font-family: 'Songti SC', 'Noto Serif SC', 'STSong', serif;
+  font-family: var(--shijing-serif);
   font-size: 15.5px;
   line-height: 1.8;
   color: #2b251e;
@@ -649,7 +629,7 @@
 }
 
 .ancientName {
-  font-family: 'Songti SC', 'Noto Serif SC', 'STSong', serif;
+  font-family: var(--shijing-serif);
   font-size: 18px;
   font-weight: 700;
   color: #a83b2d;
@@ -895,6 +875,7 @@
 
 @media (max-width: 1080px) {
   .header {
+    position: static;
     flex-wrap: wrap;
     padding: 12px 16px;
   }
@@ -906,7 +887,7 @@
   }
 
   .workspace {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     padding: 14px 16px 24px;
   }
 

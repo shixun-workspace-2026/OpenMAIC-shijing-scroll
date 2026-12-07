@@ -3,10 +3,11 @@
 .page {
   min-height: 100dvh;
   overflow-x: clip;
-  padding: 0 max(var(--space-lg), calc((100% - 1160px) / 2)) var(--space-2xl);
-  background: var(--color-paper);
+  padding: 0 max(var(--shijing-content-gutter), calc((100% - var(--shijing-content-width)) / 2))
+    var(--space-2xl);
+  background: var(--shijing-wash);
   color: var(--color-ink);
-  font: 400 var(--text-body) / 1.6 var(--font-body);
+  font: 500 1rem/1.75 var(--font-body);
 }
 .page *,
 .page *::before,
@@ -47,6 +48,17 @@
   justify-content: space-between;
   border-bottom: 1px solid var(--color-rule);
   gap: var(--space-md);
+}
+.headerTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.45rem 0.75rem;
+  min-width: 0;
+}
+.headerTools > * {
+  flex-shrink: 0;
 }
 .brand {
   display: inline-flex;
@@ -95,8 +107,8 @@
 }
 .intro h1 {
   margin: 0 0 var(--space-sm);
-  font: 500 var(--text-title) / 1.35 var(--font-display);
-  letter-spacing: 0.04em;
+  font: 700 var(--text-title)/1.2 var(--font-display);
+  letter-spacing: 0.065em;
   overflow-wrap: anywhere;
 }
 .intro > p:last-child {
@@ -626,6 +638,16 @@
   .preview {
     position: sticky;
     top: var(--space-lg);
+  }
+}
+@media (max-width: 42rem) {
+  .header {
+    padding-block: 0.75rem;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+  .headerTools {
+    justify-content: flex-start;
   }
 }
 @media (max-width: 25rem) {

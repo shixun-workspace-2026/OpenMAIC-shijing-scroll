@@ -7,8 +7,10 @@ export default function ReadingHome() {
   return (
     <main className={styles.page} lang="zh-CN">
       <div className={styles.wrap}>
-        <h1 className={styles.title}>诗词导读</h1>
-        <p className={styles.intro}>读原文，听名句，再从画里找诗中的景物。</p>
+        <header className={styles.heading}>
+          <h1 className={styles.title}>诗词导读</h1>
+          <p className={styles.intro}>读原文，听名句，再从画里找诗中的景物。</p>
+        </header>
         <div className={styles.grid}>
           {readings.map((item) => (
             <ShijingLink
@@ -17,7 +19,7 @@ export default function ReadingHome() {
               verse={item.lines.at(-1)?.[0]}
               className={styles.card}
             >
-              <img src={`/poetry/scroll/poets/${item.poet}.webp`} alt="" />
+              <img src={`/poetry/scroll/poets/${item.poet}.webp`} alt="" loading="lazy" />
               <h2>{item.title}</h2>
               <p>{item.author}</p>
             </ShijingLink>

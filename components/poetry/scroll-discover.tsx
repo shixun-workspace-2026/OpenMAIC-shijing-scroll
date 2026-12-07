@@ -2,79 +2,94 @@
 
 import type { MouseEvent } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { ShijingAuthMenu } from '@/components/poetry/auth-menu';
-import {
-  Carousel,
-  CarouselContent,
-  CarouselItem,
-  CarouselNext,
-  CarouselPrevious,
-} from '@/components/ui/carousel';
-import { poems } from '@/lib/poetry/catalog';
-import type { StageListItem } from '@/lib/utils/stage-storage';
 import styles from './scroll-discover.module.css';
 
-interface ScrollDiscoverProps {
-  readonly onNavigate: (href: string, verse?: string) => void;
-  readonly authMode: 'guest' | 'user';
-  readonly recent: readonly StageListItem[];
-  readonly authUserName?: string;
-}
-
-const functions = [
+const features = [
   {
     title: '诗词导读',
-    description: '读原文、听名句，逐句读懂诗里的景物。',
+    description: '读原文与注释，听名句。',
     href: '/reading',
-    image: '/poetry/scroll/panel-01.webp',
-    position: '42% 45%',
+    image: '/poetry/scroll/ink/panel-04.webp',
+    position: '50% 9%',
+    preview: (
+      <span className={styles.readingPreview}>
+        <strong>落霞与孤鹜齐飞</strong>
+        <span>孤鹜 · 一只野鸭</span>
+      </span>
+    ),
   },
   {
     title: '飞花令',
-    description: '选一个令字，和诗境轮流接五轮。',
+    description: '自选令字，和诗境轮流接诗。',
     href: '/feihualing',
-    image: '/poetry/scroll/panel-03.webp',
-    position: '91% 49%',
+    image: '/poetry/scroll/ink/panel-05.webp',
+    position: '50% 64%',
+    preview: (
+      <span className={styles.gamePreview}>
+        <span className={styles.gameCharacter}>月</span>
+        <span className={styles.gameVerses}>
+          <span>
+            床前明<mark>月</mark>光
+          </span>
+          <span>
+            海上生明<mark>月</mark>
+          </span>
+        </span>
+      </span>
+    ),
   },
   {
     title: '诗人对话',
-    description: '选一位诗人聊聊，回看你们的对话。',
+    description: '与十位诗人聊诗句和生平。',
     href: '/poets/chat',
-    image: '/poetry/scroll/panel-04.webp',
-    position: '21% 45%',
+    image: '/poetry/scroll/ink/panel-01.webp',
+    position: '50% 73%',
+    preview: (
+      <span className={styles.chatPreview}>
+        <span>问李白</span>
+        <strong>先生，瀑布为何像银河？</strong>
+      </span>
+    ),
   },
   {
-    title: '诗歌课堂',
-    description: '观看意境样片，或从诗库选篇生成课堂。',
+    title: '诗词课堂',
+    description: '看意境样片，用一首诗生成课堂。',
     href: '/classrooms',
     image: '/poetry/fengqiao-night.webp',
-    position: '48% 58%',
+    position: '50% 30%',
+    preview: <span className={styles.filmPreview}>枫桥夜泊 · 意境样片</span>,
   },
 ] as const;
-const shelfArt = {
-  'fengqiao-yebo': {
-    image: '/poetry/fengqiao-night.webp',
-    position: '52% 49%',
-  },
-  'jingye-si': {
-    image: '/poetry/scroll/poets/li-bai.webp',
-    position: '50% 37%',
-  },
-  'changhen-ge': {
-    image: '/poetry/scroll/panel-04.webp',
-    position: '45% 19%',
-  },
-};
 
-export function ScrollDiscover({
-  onNavigate,
-  authMode,
-  recent,
-  authUserName,
-}: ScrollDiscoverProps) {
-  const workTitle = authMode === 'user' ? '我的作品' : '游客课堂';
+const shortcuts = [
+  {
+    title: '作品广场',
+    href: '/plaza',
+    image: '/poetry/scroll/ink/panel-03.webp',
+    position: '50% 62%',
+  },
+  {
+    title: '诗人列传',
+    href: '/poets',
+    image: '/poetry/scroll/ink/panel-02.webp',
+    position: '50% 68%',
+  },
+  {
+    title: '诗境舆图',
+    href: '/map',
+    image: '/poetry/scroll/ink/panel-07.webp',
+    position: '50% 43%',
+  },
+  {
+    title: '我的书斋',
+    href: '/mine',
+    image: '/poetry/scroll/ink/panel-06.webp',
+    position: '50% 70%',
+  },
+] as const;
 
-  function openPage(event: MouseEvent<HTMLAnchorElement>, href: string, verse?: string) {
+export function ScrollDiscover({ onNavigate }: { readonly onNavigate: (href: string) => void }) {
+  function openPage(event: MouseEvent<HTMLAnchorElement>, href: string) {
     if (
       event.defaultPrevented ||
       event.button !== 0 ||
@@ -85,135 +100,65 @@ export function ScrollDiscover({
     )
       return;
     event.preventDefault();
-    onNavigate(href, verse);
+    onNavigate(href);
   }
 
   return (
-    <div className={styles.contents}>
-      <section id="discover" className={styles.discover} aria-labelledby="discover-title">
-        <div className={styles.heading}>
-          <h2 id="discover-title">循卷读诗</h2>
-          <p>挑一篇入画，听讲解，也可以随时停下来问一句。</p>
-        </div>
-        <div className={styles.functions}>
-          {functions.map((entry) => {
-            return (
-              <a
-                className={styles.functionLink}
-                key={entry.href}
-                href={entry.href}
-                onClick={(event) => openPage(event, entry.href)}
-              >
-                <span className={styles.functionImage}>
-                  <img
-                    src={entry.image}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    style={{ objectPosition: entry.position }}
-                  />
-                </span>
-                <span className={styles.functionText}>
-                  <strong>{entry.title}</strong>
-                  <span>{entry.description}</span>
-                </span>
-                <ArrowRight className={styles.functionArrow} aria-hidden="true" />
-              </a>
-            );
-          })}
-        </div>
-      </section>
-
-      <section id="poems" className={styles.shelf} aria-labelledby="poem-shelf-title">
-        <div className={styles.heading}>
-          <h2 id="poem-shelf-title">诗词选篇</h2>
+    <section id="discover" className={styles.discover} aria-labelledby="discover-title">
+      <div className={styles.heading}>
+        <h2 id="discover-title">诗境导览</h2>
+      </div>
+      <div className={styles.features}>
+        {features.map((entry) => (
           <a
-            className={styles.textLink}
-            href="/poems"
-            onClick={(event) => openPage(event, '/poems')}
+            className={styles.featureCard}
+            key={entry.href}
+            href={entry.href}
+            onClick={(event) => openPage(event, entry.href)}
           >
-            进入书库 <ArrowRight size={18} aria-hidden="true" />
+            <span className={styles.featureArt} aria-hidden="true">
+              <img
+                src={entry.image}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                style={{ objectPosition: entry.position }}
+              />
+              {entry.preview}
+            </span>
+            <span className={styles.featureText}>
+              <strong>{entry.title}</strong>
+              <span>{entry.description}</span>
+            </span>
+            <span className={styles.featureArrow} aria-hidden="true">
+              <ArrowRight size={19} />
+            </span>
           </a>
-        </div>
-        <Carousel
-          opts={{
-            align: 'start',
-            slidesToScroll: 1,
-            breakpoints: { '(prefers-reduced-motion: reduce)': { duration: 0 } },
-          }}
-          aria-label="精选诗词"
-        >
-          <CarouselContent>
-            {poems.map((poem) => {
-              const href = `/poems?poem=${poem.id}`;
-              const verse = poem.verses.slice(0, 2).join('');
-              const art = shelfArt[poem.id];
-              return (
-                <CarouselItem className={styles.slide} key={poem.id}>
-                  <a
-                    className={styles.poemCard}
-                    href={href}
-                    onClick={(event) => openPage(event, href, verse)}
-                  >
-                    <div className={styles.poemImage}>
-                      <img
-                        src={art.image}
-                        alt=""
-                        loading="lazy"
-                        decoding="async"
-                        style={{ objectPosition: art.position }}
-                      />
-                    </div>
-                    <div className={styles.poemText}>
-                      <span className={styles.byline}>唐 · {poem.author}</span>
-                      <h3>
-                        {poem.title}
-                        {'excerpt' in poem ? '（节选）' : ''}
-                      </h3>
-                      <p>{verse}</p>
-                      <ArrowRight className={styles.poemArrow} size={19} aria-hidden="true" />
-                    </div>
-                  </a>
-                </CarouselItem>
-              );
-            })}
-          </CarouselContent>
-          <div className={styles.carouselControls}>
-            <CarouselPrevious aria-label="上一组诗词" />
-            <CarouselNext aria-label="下一组诗词" />
-          </div>
-        </Carousel>
-
-        <section id="recent" className={styles.recent} aria-labelledby="recent-title">
-          <div className={styles.recentHeading}>
-            <h2 id="recent-title">
-              {authMode === 'user' && authUserName ? `${authUserName} 的作品` : workTitle}
-            </h2>
-            <ShijingAuthMenu compact />
-          </div>
-          {recent.length ? (
-            <ul className={styles.recentList}>
-              {recent.map((stage) => {
-                const href = `/classroom/${encodeURIComponent(stage.id)}`;
-                return (
-                  <li key={stage.id}>
-                    <a href={href} onClick={(event) => openPage(event, href)}>
-                      <span>{stage.name}</span>
-                      <ArrowRight size={16} aria-hidden="true" />
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className={styles.empty}>
-              {authMode === 'user'
-                ? '你的课堂作品会出现在这里。'
-                : '从书库选一首诗创建课堂，之后可以从这里继续。'}
-            </p>
-          )}
-        </section>
-      </section>
-    </div>
+        ))}
+      </div>
+      <nav aria-label="诗境其他入口" className={styles.shortcuts}>
+        {shortcuts.map((entry) => (
+          <a
+            className={styles.shortcut}
+            key={entry.href}
+            href={entry.href}
+            onClick={(event) => openPage(event, entry.href)}
+          >
+            <span className={styles.shortcutArt}>
+              <img
+                src={entry.image}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                style={{ objectPosition: entry.position }}
+              />
+            </span>
+            <span className={styles.shortcutLabel}>
+              {entry.title} <ArrowRight aria-hidden="true" size={15} />
+            </span>
+          </a>
+        ))}
+      </nav>
+    </section>
   );
 }

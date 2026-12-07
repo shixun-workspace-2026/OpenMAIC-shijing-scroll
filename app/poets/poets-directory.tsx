@@ -3,8 +3,6 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, LoaderCircle, Search, X } from 'lucide-react';
-import { ShijingAuthMenu } from '@/components/poetry/auth-menu';
-import { ShijingBgmControl } from '@/components/poetry/shijing-bgm-control';
 import type { PoetAuthorSearchResult } from '@/lib/poetry/author-types';
 import styles from './poets.module.css';
 
@@ -84,34 +82,6 @@ export function PoetsDirectory({
 
   return (
     <main className={`${styles.page} shijingTokens`} lang="zh-CN">
-      <header className={styles.header}>
-        <Link href="/" className={styles.brand}>
-          <span className={styles.seal} aria-hidden="true">
-            诗
-          </span>
-          诗境
-        </Link>
-        <nav className={styles.nav} aria-label="诗人列传导航">
-          <Link href="/" className={styles.navLink}>
-            首页
-          </Link>
-          <Link href="/poems" className={styles.navLink}>
-            选诗阁
-          </Link>
-          <Link href="/poets" className={`${styles.navLink} ${styles.navLinkActive}`}>
-            诗人列传
-          </Link>
-          <Link href="/map" className={styles.navLink}>
-            诗境舆图
-          </Link>
-          <Link href="/mine" className={styles.navLink}>
-            我的书斋
-          </Link>
-          <ShijingBgmControl compact />
-          <ShijingAuthMenu compact />
-        </nav>
-      </header>
-
       <div className={styles.container}>
         <section className={styles.hero} aria-labelledby="poets-heading">
           <p className={styles.eyebrow}>古籍小传 · 以人寻诗</p>

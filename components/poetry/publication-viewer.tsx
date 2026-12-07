@@ -5,7 +5,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { SlideCanvas } from '@openmaic/renderer';
 import type { Slide } from '@openmaic/dsl';
 import {
-  ArrowLeft,
   BookOpen,
   ChevronLeft,
   ChevronRight,
@@ -145,18 +144,6 @@ export function PublicationViewer({ id }: { id: string }) {
     ) ?? [];
   return (
     <main className={`${styles.page} shijingTokens`} lang="zh-CN">
-      <header className={styles.header}>
-        <Link href="/plaza" className={styles.brand}>
-          <span>诗</span>诗境
-        </Link>
-        <nav>
-          <Link href="/plaza">
-            <ArrowLeft size={15} />
-            作品广场
-          </Link>
-          <Link href="/mine">我的书斋</Link>
-        </nav>
-      </header>
       {!work ? (
         error ? (
           <section className={styles.empty}>

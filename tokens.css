@@ -1,19 +1,19 @@
 /* Shared, scoped tokens for the Shijing poetry reading interface. */
 .shijingTokens {
-  --color-paper: #f6f4ef;
-  --color-surface: #fffdf8;
-  --color-ink: #28352f;
-  --color-muted: #69746e;
-  --color-rule: #dedfd7;
-  --color-accent: #974e40;
+  --color-paper: var(--shijing-paper);
+  --color-surface: var(--shijing-panel);
+  --color-ink: var(--shijing-ink);
+  --color-muted: var(--shijing-muted);
+  --color-rule: var(--shijing-rule);
+  --color-accent: var(--shijing-seal);
   --color-accent-soft: #f2e7e0;
-  --color-green: #315246;
-  --color-green-hover: #223f34;
+  --color-green: var(--shijing-moss);
+  --color-green-hover: var(--shijing-moss-hover);
   --color-selected: #edf1ea;
   --color-skeleton: #e8e8e0;
   --color-transparent: transparent;
-  --font-display: 'STSong', 'Songti SC', 'SimSun', 'Noto Serif CJK SC', serif;
-  --font-body: 'Inter Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-display: var(--shijing-serif);
+  --font-body: var(--shijing-sans);
   --space-xs: 0.375rem;
   --space-sm: 0.75rem;
   --space-md: 1rem;
@@ -24,7 +24,7 @@
   --text-sm: 0.8125rem;
   --text-body: 0.9375rem;
   --text-lg: 1.1875rem;
-  --text-title: clamp(1.875rem, 3.4vw, 2.65rem);
+  --text-title: var(--shijing-title-size);
   --text-poem: 1.75rem;
   --radius-input: 0.375rem;
   --radius-small: 0.25rem;

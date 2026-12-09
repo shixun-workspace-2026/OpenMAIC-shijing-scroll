@@ -630,6 +630,7 @@ export function useStageFreshnessSync(
             stage: (doc.stage as unknown as Stage) ?? state.stage,
             scenes,
             outlines,
+            poetryPlan: record?.poetryPlan ?? null,
             // Select the newest page the first time anything exists, then
             // leave the user's selection alone.
             currentSceneId:

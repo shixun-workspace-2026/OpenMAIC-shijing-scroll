@@ -1,7 +1,12 @@
+import type { AiChatEvidenceItem } from '@/lib/poetry/ai-chat-logs';
+
 export interface PoetMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+  traceId?: string;
+  evidence?: AiChatEvidenceItem[];
+  model?: string;
 }
 
 export interface PoetThreadSummary {

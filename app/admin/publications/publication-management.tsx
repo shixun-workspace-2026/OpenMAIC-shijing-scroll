@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { ShieldCheck, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { ShijingAuthMenu } from '@/components/poetry/auth-menu';
+import { AdminNavigation } from '@/app/admin/admin-navigation';
 import { useAccessCodeGateOpen } from '@/components/access-code-guard';
 import { useShijingAuth } from '@/lib/store/shijing-auth';
 import { publicationDate, publicationRequest } from '@/lib/poetry/publication-client';
@@ -117,6 +118,7 @@ function Content() {
           <ShijingAuthMenu />
         </nav>
       </header>
+      {allowed && <AdminNavigation />}
       <section className={styles.heading}>
         <div>
           <p className={styles.eyebrow}>诗境 · 管理书案</p>

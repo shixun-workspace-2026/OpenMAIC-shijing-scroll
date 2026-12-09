@@ -1011,6 +1011,7 @@ async function generateQwenTTS(
   const rate = Math.round(((config.speed || 1.0) - 1.0) * 500);
 
   const modelId = resolveTTSModelForVoice('qwen-tts', config.voice, config.modelId, config.voices);
+  const instructions = config.instructions?.trim();
   const response = await ttsFetch(
     config,
     `${baseUrl}/services/aigc/multimodal-generation/generation`,
@@ -1026,6 +1027,12 @@ async function generateQwenTTS(
           text,
           voice: config.voice,
           language_type: 'Chinese', // Default to Chinese, can be made configurable
+          ...(instructions
+            ? {
+                instructions,
+                optimize_instructions: true,
+              }
+            : {}),
         },
         parameters: {
           rate, // Speech rate from -500 to 500

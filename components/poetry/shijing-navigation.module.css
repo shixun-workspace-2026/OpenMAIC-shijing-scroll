@@ -16,6 +16,44 @@
   position: fixed;
   inset: 0 0 auto;
 }
+.header[data-classroom='true'] {
+  --shijing-nav-height: 48px;
+}
+.header[data-classroom='true'] .brand {
+  font-size: 1.15rem;
+}
+.header[data-classroom='true'] .brandMark {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+:global(body:has(header[data-classroom='true']) [data-stage-header]) {
+  height: 56px;
+  min-height: 56px;
+  padding-inline: clamp(12px, 2vw, 24px);
+}
+:global(body:has(header[data-classroom='true']) [data-scene-label]) {
+  display: none;
+}
+:global(body:has(header[data-classroom='true']) [data-stage-header] h1) {
+  font-size: 1rem;
+}
+@media (min-width: 1081px) {
+  :global(body:has(header[data-classroom='true']) [data-classroom-music]) {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  :global(body:has(header[data-classroom='true']) [data-stage-header]) {
+    height: auto;
+    min-height: 56px;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-block: 6px;
+  }
+  :global(body:has(header[data-classroom='true']) [data-scene-heading]) {
+    flex-basis: 100%;
+  }
+}
 .bar {
   max-width: 1440px;
   margin: 0 auto;
@@ -63,7 +101,9 @@
   font-size: 0.875rem;
   font-weight: 500;
   text-decoration: none;
-  transition: color 140ms ease, border-color 140ms ease;
+  transition:
+    color 140ms ease,
+    border-color 140ms ease;
 }
 .links a[aria-current='page'] {
   border-bottom-color: var(--red);

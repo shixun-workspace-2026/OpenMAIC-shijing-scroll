@@ -57,9 +57,8 @@ import type {
 const log = createLogger('GenerationRunMedia');
 
 /**
- * The budget of one image or video: the 300 s the image and video routes
- * declared on platforms that enforce one. A resumed video wait
- * gets a fresh one, as the provider's poll budget does.
+ * The budget of one image or legacy local render. Provider video jobs wait
+ * for their terminal result and remain cancellable through the run signal.
  */
 export const MEDIA_DEADLINE_MS = 300_000;
 
@@ -407,42 +406,40 @@ async function generateItem(
     } else {
       const resume = task;
       if (resume) log.info(`run ${ctx.runId}: resuming the wait on video task ${resume.taskId}`);
-      const video = await withDeadline(stepId, MEDIA_DEADLINE_MS, ctx.signal, (signal) =>
-        ctx.services.generateVideo(
-          owner,
-          {
-            request,
-            connection: slot.connection,
-            ...(startFrameAssetId ? { startFrameAssetId } : {}),
-            ...(endFrameAssetId ? { endFrameAssetId } : {}),
-            ...(resume ? { resume } : {}),
-            // Recorded before the wait, so a takeover waits on this
-            // task. A write that fails for a passing reason is tried again in
-            // place: the task is paid for.
-            onProviderTask: async (submitted) => {
-              for (let attempt = 1; ; attempt += 1) {
-                try {
-                  await ctx.commit({
-                    step: {
-                      id: stepId,
-                      output: { mediaType, status: 'submitted', task: submitted },
-                    },
-                  });
-                  submittedTask = submitted;
-                  return;
-                } catch (error) {
-                  if (endsLane(error, ctx.signal) || attempt >= TASK_RECORD_ATTEMPTS) throw error;
-                  log.warn(
-                    `run ${ctx.runId}: recording video task ${submitted.taskId} failed; again`,
-                    error,
-                  );
-                  await ctx.services.sleep(500 * attempt, ctx.signal);
-                }
+      const video = await ctx.services.generateVideo(
+        owner,
+        {
+          request,
+          connection: slot.connection,
+          ...(startFrameAssetId ? { startFrameAssetId } : {}),
+          ...(endFrameAssetId ? { endFrameAssetId } : {}),
+          ...(resume ? { resume } : {}),
+          // Recorded before the wait, so a takeover waits on this
+          // task. A write that fails for a passing reason is tried again in
+          // place: the task is paid for.
+          onProviderTask: async (submitted) => {
+            for (let attempt = 1; ; attempt += 1) {
+              try {
+                await ctx.commit({
+                  step: {
+                    id: stepId,
+                    output: { mediaType, status: 'submitted', task: submitted },
+                  },
+                });
+                submittedTask = submitted;
+                return;
+              } catch (error) {
+                if (endsLane(error, ctx.signal) || attempt >= TASK_RECORD_ATTEMPTS) throw error;
+                log.warn(
+                  `run ${ctx.runId}: recording video task ${submitted.taskId} failed; again`,
+                  error,
+                );
+                await ctx.services.sleep(500 * attempt, ctx.signal);
               }
-            },
+            }
           },
-          { log, signal },
-        ),
+        },
+        { log, signal: ctx.signal },
       );
       media = video.video;
       poster = video.poster;

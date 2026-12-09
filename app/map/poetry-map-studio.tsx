@@ -161,7 +161,7 @@ export function PoetryMapStudio() {
     }
   }, [selectedPlace, fetchRelatedForPlace]);
 
-  const runAnalysis = useCallback(async (rawQuery: string) => {
+  const runAnalysis = useCallback(async (rawQuery: string, preferredPlaceId?: string) => {
     const trimmed = rawQuery.trim();
     if (trimmed.length < 2) {
       setError('请输入至少 2 个字的诗句或诗名。');
@@ -184,7 +184,10 @@ export function PoetryMapStudio() {
         throw new Error(payload?.error || '未能解析该诗句的地理信息，请稍后重试。');
       }
       setAnalysis(payload.analysis);
-      setSelectedPlaceId(payload.analysis.places[0]?.id ?? null);
+      const matchedPreferred = preferredPlaceId
+        ? payload.analysis.places.find((p) => p.id === preferredPlaceId)
+        : undefined;
+      setSelectedPlaceId(matchedPreferred?.id ?? payload.analysis.places[0]?.id ?? null);
     } catch (err) {
       const msg = err instanceof Error ? err.message : '解析失败，请稍后重试。';
       setError(msg);
@@ -363,21 +366,21 @@ export function PoetryMapStudio() {
     [jumpToMapSpot],
   );
 
-  // Honor deep links from Yunjian Companion / classroom (e.g. /map?place=hanshan-temple or /map?q=...)
+  // Honor deep links from Yunjian Companion / classroom (e.g. /map?place=hanshan-temple&q=枫桥夜泊)
   useEffect(() => {
     if (deepLinkAppliedRef.current) return;
     if (!initialPlaceParam && !initialQueryParam) return;
     deepLinkAppliedRef.current = true;
 
+    if (initialQueryParam) {
+      void runAnalysis(initialQueryParam, initialPlaceParam || undefined);
+      return;
+    }
     if (initialPlaceParam) {
       const landmark = POETRY_GEO_LANDMARKS.find((l) => l.id === initialPlaceParam);
       if (landmark) {
         handleSelectStarLandmark(landmark);
-        return;
       }
-    }
-    if (initialQueryParam) {
-      void runAnalysis(initialQueryParam);
     }
   }, [initialPlaceParam, initialQueryParam, handleSelectStarLandmark, runAnalysis]);
 
@@ -524,7 +527,7 @@ export function PoetryMapStudio() {
                       {selectedPlace?.ancientName || analysis.poem.title}
                     </strong>
                     <p className={styles.sceneryThemeSub}>
-                      {photoLoading ? '正在甄选此地实景…' : '此地合适的实景图片待补充'}
+                      {photoLoading ? '正在甄选此地实景…' : '暂未找到合适的实景图片'}
                     </p>
                   </div>
                 </div>

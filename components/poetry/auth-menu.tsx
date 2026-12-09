@@ -243,6 +243,12 @@ export function ShijingAuthMenu({ compact = false, triggerLabel }: ShijingAuthMe
                 舆图配图管理
               </Link>
             )}
+            {user.role === 'admin' && (
+              <Link href="/admin/ai-logs" className={styles.menuItem} onClick={() => setMenuOpen(false)}>
+                <ShieldCheck size={14} />
+                AI 对话日志
+              </Link>
+            )}
             <Link href="/mine" className={styles.menuItem} onClick={() => setMenuOpen(false)}>
               <BookOpen size={14} />
               我的书斋（个人作品）

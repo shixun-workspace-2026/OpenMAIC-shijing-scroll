@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 36" width="112" height="36" fill="none" role="img" aria-label="诗境">
+  <rect x="1" y="2" width="32" height="32" rx="6" fill="#8C3B2B"/>
+  <g transform="translate(6.5 7.5) scale(0.875)" stroke="#FAF7F0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 7v14"/>
+    <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>
+  </g>
+  <text
+    x="44"
+    y="25.5"
+    fill="#26211C"
+    font-family="'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', 'Kaiti SC', 'SimSun', serif"
+    font-size="22"
+    font-weight="700"
+    letter-spacing="2"
+  >诗境</text>
+</svg>

@@ -23,6 +23,7 @@ import { hydratePBLScenesFromRuntime } from '@/lib/pbl/v2/runtime/hydration';
 import { runIdOfCourse } from '@/lib/generation-run-client/run-id';
 import type { ChatStorageSnapshot } from '@/lib/utils/chat-storage';
 import type { DocumentProducer } from '@/lib/document-store/persistence-types';
+import type { PoetryPlan } from '@/lib/poetry/plan';
 import type { PendingChange, StaleDroppedSave } from '@/lib/utils/stage-storage';
 import { collectStageAssetRefs } from '@/lib/media/collect-stage-asset-refs';
 import { reconcileSceneMediaAllocations } from '@/lib/media/reconcile-scene-media';
@@ -479,6 +480,7 @@ function clearedStageState() {
     chats: [],
     chatSnapshot: { sessions: [], restoreMarker: null },
     outlines: [],
+    poetryPlan: null,
     generationComplete: false,
     generationStatus: 'idle' as const,
     failedOutlines: [],
@@ -565,6 +567,8 @@ interface StageState {
 
   // Persisted outlines (pending ones show as placeholders)
   outlines: SceneOutline[];
+  // Original poem and cue bindings, loaded from the course document outline.
+  poetryPlan: PoetryPlan | null;
 
   // Persisted (with outlines): true once generation finished for this stage,
   // so an edited finished deck shows no pending outlines.
@@ -769,6 +773,7 @@ const useStageStoreBase = create<StageState>()((set, get) => ({
   toolbarState: 'ai',
   generatingOutlines: [],
   outlines: [],
+  poetryPlan: null,
   generationComplete: false,
   outlineProducer: null,
   outlineProducerRef: null,
@@ -846,6 +851,7 @@ const useStageStoreBase = create<StageState>()((set, get) => ({
     set({
       stage,
       scenes: [],
+      poetryPlan: null,
       currentSceneId: null,
       chats: [],
       chatSnapshot: { sessions: [], restoreMarker: null },
@@ -1389,6 +1395,7 @@ const useStageStoreBase = create<StageState>()((set, get) => ({
           chats: data.chats,
           chatSnapshot: data.chatSnapshot ?? { sessions: [], restoreMarker: undefined },
           outlines,
+          poetryPlan: outlinesRecord?.poetryPlan ?? null,
           generationComplete,
           generatingOutlines,
           // Export readiness reads the failed outlines too; set them together so a

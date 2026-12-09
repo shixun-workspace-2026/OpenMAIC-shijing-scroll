@@ -35,6 +35,8 @@ export interface NarrationInput {
   /** The model a deprecated request names; it applies only to a requested provider. */
   requestedModelId?: string;
   speed?: number;
+  /** Optional out-of-band TTS performance instruction (never spoken as text). */
+  instructions?: string;
   /** The voice's provider options (a VoxCPM voice prompt or registered voice, say). */
   providerOptions?: Record<string, unknown>;
   /** Filled in as the provider and voice resolve, for the caller's failure log. */
@@ -152,6 +154,7 @@ export async function synthesizeNarration(
     voice: ttsVoice,
     ...(connection.voices ? { voices: connection.voices } : {}),
     speed: qwenCloneVoice ? 1 : requestedSpeed,
+    ...(input.instructions?.trim() ? { instructions: input.instructions.trim() } : {}),
     apiKey: apiKey ?? '',
     baseUrl,
     publicOnly,

@@ -1,5 +1,11 @@
 'use client';
 
+/**
+ * 诗词选篇页。
+ *
+ * 职责包括离线诗库搜索、诗词详情加载、手工录入、自定义摘录和启动课程生成。
+ * 用户只有在明确点击确认后才会创建 Generation Run；搜索和预览都不会产生课程。
+ */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -60,6 +66,8 @@ export function PoetryPicker({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // 查询改动会防抖并通过取消旧请求防止过期搜索结果覆盖新结果。
+  // 0 延迟用于空查询的首次加载，非空查询延迟 250ms，减少输入过程中的请求量。
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -94,6 +102,7 @@ export function PoetryPicker({
   }, [query, collection, page, retry]);
   useEffect(() => () => detailRequest.current?.abort(), []);
 
+  // 支持从诗人传记等页面通过 poemId 深链接直接打开作品详情。
   // Auto-load a specific poem when arriving via `/poems?poemId=...` (e.g. from a poet biography page)
   useEffect(() => {
     if (!initialPoemId) return;
@@ -118,6 +127,8 @@ export function PoetryPicker({
   }, [initialPoemId]);
 
   const selectedText = selected?.paragraphs.join('\n') ?? '';
+  // 超长诗或超过展示上限的作品不能直接整篇提交；需要用户显式提供学习摘录，
+  // 这样模型不会因超长原文而丢失控制，也能保留作品归属和标题信息。
   const needsExcerpt =
     selectedText.length > 2000 ||
     selectedText.split(/(?<=[，。！？；!?;])|\r?\n/u).filter((s) => s.trim()).length > 32 ||
@@ -169,6 +180,7 @@ export function PoetryPicker({
   }
 
   async function confirmPoem() {
+    // starting 用 ref 做同步锁，防止同一渲染周期内连续点击生成两个课程。
     if (!source || starting.current) return;
     starting.current = true;
     setPending(true);

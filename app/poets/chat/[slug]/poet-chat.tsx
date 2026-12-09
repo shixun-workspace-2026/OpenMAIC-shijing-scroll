@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { History, Plus, Send, X } from 'lucide-react';
 import remarkCjkFriendly from 'remark-cjk-friendly';
 import { defaultRemarkPlugins, Streamdown } from 'streamdown';
+import { AiEvidenceDrawer } from '@/components/poetry/ai-evidence-drawer';
 import {
   POET_QUESTION_LIMIT,
   type PoetThread,
@@ -303,16 +304,23 @@ function PoetChatSurface({ poet }: { poet: Poet }) {
                     {message.role === 'user' ? (
                       <p className={styles.plain}>{message.content}</p>
                     ) : (
-                      <Streamdown
-                        mode="static"
-                        className={styles.markdown}
-                        remarkPlugins={markdownPlugins}
-                        skipHtml
-                        disallowedElements={blockedMarkdownElements}
-                        controls={false}
-                      >
-                        {message.content}
-                      </Streamdown>
+                      <>
+                        <Streamdown
+                          mode="static"
+                          className={styles.markdown}
+                          remarkPlugins={markdownPlugins}
+                          skipHtml
+                          disallowedElements={blockedMarkdownElements}
+                          controls={false}
+                        >
+                          {message.content}
+                        </Streamdown>
+                        <AiEvidenceDrawer
+                          traceId={message.traceId}
+                          model={message.model}
+                          evidence={message.evidence}
+                        />
+                      </>
                     )}
                   </div>
                 ))}

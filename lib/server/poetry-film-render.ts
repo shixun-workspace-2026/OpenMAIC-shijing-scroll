@@ -1,11 +1,11 @@
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createCanvas, type SKRSContext2D } from '@napi-rs/canvas';
+import { resolveFfmpegPath } from '@/lib/server/ffmpeg';
+export { resolveFfmpegPath } from '@/lib/server/ffmpeg';
 import {
   computePoetryFilmTimeline,
   FILM_CROSSFADE_MS,
@@ -48,41 +48,6 @@ export interface RenderPoetryFilmResult {
   readonly shotDurationsMs: readonly number[];
 }
 
-let cachedFfmpegPath: string | null | undefined;
-
-/**
- * Locate a usable `ffmpeg` binary without requiring global PATH modification.
- */
-export async function resolveFfmpegPath(): Promise<string | null> {
-  if (cachedFfmpegPath !== undefined) return cachedFfmpegPath;
-
-  const binName = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
-  const moduleRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-  const roots = Array.from(new Set([process.cwd(), moduleRoot]));
-  const candidates = [
-    process.env.FFMPEG_PATH?.trim(),
-    ...roots.flatMap((root) => [
-      path.join(root, 'data', 'tools', 'ffmpeg-pkg', 'node_modules', 'ffmpeg-static', binName),
-      path.join(root, 'node_modules', 'ffmpeg-static', binName),
-    ]),
-    'ffmpeg',
-  ].filter((candidate): candidate is string => Boolean(candidate));
-
-  for (const candidate of candidates) {
-    if (candidate !== 'ffmpeg' && !existsSync(candidate)) continue;
-    try {
-      await execFileAsync(candidate, ['-version'], { timeout: 5000, windowsHide: true });
-      cachedFfmpegPath = candidate;
-      return candidate;
-    } catch {
-      // Try next candidate
-    }
-  }
-
-  cachedFfmpegPath = null;
-  return null;
-}
-
 async function probeMediaDurationMs(ffmpegPath: string, filePath: string): Promise<number | null> {
   try {
     await execFileAsync(ffmpegPath, ['-hide_banner', '-i', filePath], {
@@ -113,7 +78,10 @@ function wrapCjkText(
 ): string[] {
   const normalized = text.replace(/\s+/g, ' ').trim();
   if (!normalized) return [];
-  const paragraphs = normalized.split(/\n+/).map((p) => p.trim()).filter(Boolean);
+  const paragraphs = normalized
+    .split(/\n+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
   const lines: string[] = [];
 
   for (const para of paragraphs) {
@@ -136,7 +104,13 @@ function wrapCjkText(
   return lines.slice(0, maxLines);
 }
 
-function drawVermilionSeal(ctx: SKRSContext2D, cx: number, cy: number, size: number, label: string) {
+function drawVermilionSeal(
+  ctx: SKRSContext2D,
+  cx: number,
+  cy: number,
+  size: number,
+  label: string,
+) {
   ctx.save();
   const half = size / 2;
   ctx.fillStyle = '#974e40';
@@ -256,14 +230,13 @@ function renderEndCardPng(title: string, subtitle: string): Buffer {
   return canvas.toBuffer('image/png');
 }
 
-function renderSubtitleOverlayPng(verseText: string, caption: string): Buffer {
+function renderSubtitleOverlayPng(verseText: string): Buffer {
   const canvas = createCanvas(WIDTH, HEIGHT);
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
 
   const hasVerse = verseText.trim().length > 0;
-  const hasCaption = caption.trim().length > 0 && caption.trim() !== verseText.trim();
-  if (!hasVerse && !hasCaption) {
+  if (!hasVerse) {
     return canvas.toBuffer('image/png');
   }
 
@@ -282,9 +255,7 @@ function renderSubtitleOverlayPng(verseText: string, caption: string): Buffer {
   if (hasVerse) {
     ctx.font = `600 38px ${SERIF_FONT}`;
     const verseLines = wrapCjkText(ctx, verseText, WIDTH - 200, 2);
-    const startY = hasCaption
-      ? HEIGHT - 94 - (verseLines.length - 1) * 44
-      : HEIGHT - 72 - (verseLines.length - 1) * 44;
+    const startY = HEIGHT - 72 - (verseLines.length - 1) * 44;
 
     ctx.save();
     ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
@@ -294,27 +265,6 @@ function renderSubtitleOverlayPng(verseText: string, caption: string): Buffer {
     verseLines.forEach((line, idx) => {
       ctx.fillText(line, WIDTH / 2, startY + idx * 46);
     });
-    ctx.restore();
-  }
-
-  if (hasCaption) {
-    ctx.save();
-    ctx.font = `500 20px ${SUB_FONT}`;
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
-    ctx.shadowBlur = 8;
-    ctx.fillStyle = 'rgba(238, 233, 221, 0.92)';
-    const captionLine = wrapCjkText(ctx, caption, WIDTH - 240, 1)[0] ?? '';
-    if (captionLine) {
-      const textWidth = ctx.measureText(captionLine).width;
-      const y = HEIGHT - 42;
-      // Tiny vermilion dot accent before caption
-      ctx.fillStyle = '#cf6d5c';
-      ctx.beginPath();
-      ctx.arc(WIDTH / 2 - textWidth / 2 - 14, y, 4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(238, 233, 221, 0.92)';
-      ctx.fillText(captionLine, WIDTH / 2 + 4, y);
-    }
     ctx.restore();
   }
 
@@ -391,9 +341,9 @@ export async function renderPoetryFilmMp4(
       const clampedMs = Math.min(FILM_MAX_SHOT_MS, Math.max(FILM_MIN_SHOT_MS, targetMs));
       shotDurationsMs.push(clampedMs);
 
-      if (input.burnSubtitles && (shot.verseText.trim() || shot.caption.trim())) {
+      if (input.burnSubtitles && shot.verseText.trim()) {
         const subPath = path.join(workDir, `sub_${i}.png`);
-        await writeFile(subPath, renderSubtitleOverlayPng(shot.verseText, shot.caption));
+        await writeFile(subPath, renderSubtitleOverlayPng(shot.verseText));
         subtitlePaths.push(subPath);
       } else {
         subtitlePaths.push(null);
@@ -478,7 +428,14 @@ export async function renderPoetryFilmMp4(
     }
 
     // Audio base silent track (guarantees exact total duration & valid stereo AAC)
-    args.push('-f', 'lavfi', '-t', totalSec, '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100');
+    args.push(
+      '-f',
+      'lavfi',
+      '-t',
+      totalSec,
+      '-i',
+      'anullsrc=channel_layout=stereo:sample_rate=44100',
+    );
     const silentAudioIdx = inputIndex++;
     const audioMixLabels: string[] = [`[${silentAudioIdx}:a]`];
 

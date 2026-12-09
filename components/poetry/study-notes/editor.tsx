@@ -289,7 +289,7 @@ export function StudyNoteEditor({
       </div>
       {conflict && (
         <div>
-          <p className={styles.hint}>当前文字已保留。可复制后核对服务器上的最新札记。</p>
+          <p className={styles.hint}>当前文字已保留，可复制后核对最新札记。</p>
           {!note && (
             <button
               type="button"

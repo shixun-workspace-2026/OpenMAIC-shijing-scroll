@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildRecitationInstructions,
+  buildRecitationSpokenText,
+  buildRecitationSynthesisPlan,
+  computeRecitationLeadInMs,
+  computeRecitationSpeed,
+} from '@/lib/poetry/recitation-prosody';
+
+describe('poetry recitation prosody', () => {
+  it('never leaks guidance words into spokenText', () => {
+    const verse = '空山新雨后，天气晚来秋。';
+    const cue = '轻读“空山”，重音落在“新雨”，逗号处停顿半拍，尾字“秋”自然拖长，展现雨后清幽。';
+    const spoken = buildRecitationSpokenText({
+      verseText: verse,
+      shotRecitationCue: cue,
+      targetDurationMs: 5000,
+    });
+    expect(spoken).not.toContain('轻读');
+    expect(spoken).not.toContain('重音');
+    expect(spoken).not.toContain('停顿');
+    expect(spoken.replace(/[\s\p{P}]/gu, '')).toBe(verse.replace(/[\s\p{P}]/gu, ''));
+  });
+
+  it('adopts verbatim slash rhythm from recitationCue without leaking extra text', () => {
+    const verse = '两岸猿声啼不住，轻舟已过万重山。';
+    const cue = '明快舒展：轻舟／已过／万重山，突出“轻”“已过”，表现顺流而下的畅快。';
+    const spoken = buildRecitationSpokenText({
+      verseText: verse,
+      shotRecitationCue: cue,
+      targetDurationMs: 5000,
+    });
+    expect(spoken).toContain('轻舟、已过、万重山');
+    expect(spoken).not.toContain('突出');
+    expect(spoken).not.toContain('畅快');
+    expect(spoken.replace(/[\s\p{P}]/gu, '')).toBe(verse.replace(/[\s\p{P}]/gu, ''));
+  });
+
+  it('ignores mismatched slash snippets in recitationCue and falls back safely', () => {
+    const verse = '孤舟蓑笠翁，独钓寒江雪。';
+    const cue = '清冷克制：例如轻舟／已过／万重山那样切分，但本句更缓。';
+    const spoken = buildRecitationSpokenText({
+      verseText: verse,
+      shotRecitationCue: cue,
+      targetDurationMs: 5000,
+    });
+    expect(spoken).not.toContain('轻舟');
+    expect(spoken).toBe('孤舟、蓑笠翁，独钓、寒江雪。');
+  });
+
+  it('applies classical 2/3 caesura to five-char couplets over 5s clips', () => {
+    const spoken = buildRecitationSpokenText({
+      verseText: '明月松间照，清泉石上流。',
+      targetDurationMs: 5000,
+    });
+    expect(spoken).toBe('明月、松间照，清泉、石上流。');
+  });
+
+  it('differentiates whole-poem mood, emotional arc, and bounded speed', () => {
+    const brisk = buildRecitationSynthesisPlan({
+      verseText: '两岸猿声啼不住，轻舟已过万重山。',
+      poemRecitationDirection: '明快、舒展、充满畅快之气',
+      shotRecitationCue: '轻舟／已过／万重山，突出“轻”“已过”',
+      narrativeRole: 'resolve',
+      shotIndex: 3,
+      shotCount: 4,
+      targetDurationMs: 5000,
+    });
+    const cold = buildRecitationSynthesisPlan({
+      verseText: '孤舟蓑笠翁，独钓寒江雪。',
+      poemRecitationDirection: '清冷、克制、孤寂悠远',
+      shotRecitationCue: '气声轻落，尾字“雪”低沉收束留白',
+      narrativeRole: 'resolve',
+      shotIndex: 3,
+      shotCount: 4,
+      targetDurationMs: 5500,
+    });
+
+    expect(brisk.speed).toBeGreaterThan(cold.speed);
+    expect(brisk.speed).toBeLessThanOrEqual(0.96);
+    expect(cold.speed).toBeGreaterThanOrEqual(0.8);
+
+    expect(brisk.instructions).toContain('明快、舒展');
+    expect(brisk.instructions).toContain('尾句收束留白');
+    expect(brisk.instructions).toContain('突出轻已过');
+    expect(cold.instructions).toContain('清冷、克制');
+  });
+
+  it('varies arc guidance across opening, development, turn, and resolution', () => {
+    const establish = buildRecitationInstructions({
+      verseText: '空山新雨后，天气晚来秋。',
+      narrativeRole: 'establish',
+      shotIndex: 0,
+      shotCount: 4,
+    });
+    const turn = buildRecitationInstructions({
+      verseText: '竹喧归浣女，莲动下渔舟。',
+      narrativeRole: 'turn',
+      shotIndex: 2,
+      shotCount: 4,
+    });
+    const resolve = buildRecitationInstructions({
+      verseText: '随意春芳歇，王孙自可留。',
+      narrativeRole: 'resolve',
+      shotIndex: 3,
+      shotCount: 4,
+    });
+
+    expect(establish).toContain('开篇起兴');
+    expect(turn).toContain('情绪转折推进');
+    expect(resolve).toContain('尾句收束留白');
+  });
+
+  it('computes natural speed within [0.80, 0.96]', () => {
+    expect(
+      computeRecitationSpeed({
+        verseText: '鹅，鹅，鹅，曲项向天歌。',
+        poemRecitationDirection: '轻快、有发现的惊喜',
+        targetDurationMs: 5000,
+      }),
+    ).toBeGreaterThanOrEqual(0.88);
+    expect(
+      computeRecitationSpeed({
+        verseText: '千山鸟飞绝。',
+        poemRecitationDirection: '清冷、克制',
+        targetDurationMs: 6000,
+      }),
+    ).toBe(0.8);
+  });
+
+  it('computes cinematic lead-in offset without clipping tight shots', () => {
+    expect(computeRecitationLeadInMs(5000, 4900)).toBe(0);
+    expect(computeRecitationLeadInMs(5000, 4000)).toBe(360);
+    expect(computeRecitationLeadInMs(8000, 3000)).toBe(750);
+  });
+});

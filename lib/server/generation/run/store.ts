@@ -752,6 +752,59 @@ export async function listActiveGenerationRuns(ownerId: string): Promise<StoredR
   return result.rows.map(storedRun);
 }
 
+export interface StageMediaSummary {
+  runId: string;
+  failedCount: number;
+  pendingCount: number;
+  totalCount: number;
+}
+
+/**
+ * Latest generation run and media-step summary for each stage owned by `ownerId`,
+ * so personal study cards can surface incomplete/failed storyboard media and link
+ * straight back to `/generation-preview?run=...`.
+ */
+export async function listStageMediaSummaries(
+  ownerId: string,
+): Promise<Record<string, StageMediaSummary>> {
+  const { pool } = await provider();
+  const result = await pool.query<{
+    run_id: string;
+    stage_id: string;
+    total_count: number;
+    failed_count: number;
+    pending_count: number;
+  }>(
+    `WITH latest_runs AS (
+       SELECT DISTINCT ON (stage_id) id, stage_id
+       FROM generation_runs
+       WHERE ${OWNED_BY('$1')} AND stage_id IS NOT NULL
+       ORDER BY stage_id, updated_at DESC, id DESC
+     )
+     SELECT
+       r.id AS run_id,
+       r.stage_id,
+       COUNT(s.step_id)::int AS total_count,
+       COUNT(*) FILTER (WHERE s.output->>'status' = 'failed')::int AS failed_count,
+       COUNT(*) FILTER (WHERE s.output->>'status' IN ('queued', 'generating', 'submitted', 'stored'))::int AS pending_count
+     FROM latest_runs r
+     LEFT JOIN generation_run_steps s
+       ON s.run_id = r.id AND s.step_id LIKE 'media:%'
+     GROUP BY r.id, r.stage_id`,
+    [ownerId],
+  );
+  const summaries: Record<string, StageMediaSummary> = {};
+  for (const row of result.rows) {
+    summaries[row.stage_id] = {
+      runId: row.run_id,
+      failedCount: row.failed_count,
+      pendingCount: row.pending_count,
+      totalCount: row.total_count,
+    };
+  }
+  return summaries;
+}
+
 /** The owner's runs changed after `since` (any state), for the owner stream. */
 export async function listGenerationRunsUpdatedSince(
   ownerId: string,

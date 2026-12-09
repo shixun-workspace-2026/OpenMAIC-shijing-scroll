@@ -29,6 +29,16 @@
   background: #fffcf5;
   color: #2b5142;
 }
+
+.hiddenFile {
+  display: none;
+}
+
+.uploadButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .actions button:first-child {
   background: #2b5142;
   color: #fffcf5;
@@ -51,12 +61,41 @@
 .card[data-blocked='true'] {
   opacity: 0.6;
 }
+
+.card[data-unavailable='true'] {
+  border-style: dashed;
+}
+
 .card img {
   width: 100%;
   aspect-ratio: 16/9;
   object-fit: cover;
   border-radius: 5px;
 }
+
+.imagePlaceholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 5px;
+  background: #f1ede3;
+  color: #736f64;
+  text-align: center;
+}
+
+.imagePlaceholder span {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.imagePlaceholder small {
+  font-size: 12px;
+}
+
 .card p {
   margin: 8px 0;
 }

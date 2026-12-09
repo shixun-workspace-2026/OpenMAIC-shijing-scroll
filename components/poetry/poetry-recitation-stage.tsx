@@ -28,7 +28,6 @@ import {
   type PoetryFilmSegmentTiming,
 } from '@/lib/poetry/film';
 import { db } from '@/lib/device-storage/database';
-import { resolveAudioBlob } from '@/lib/media/resolve-audio-bytes';
 import { poems as catalogPoems } from '@/lib/poetry/catalog';
 import { poetBioHref } from '@/lib/poetry/author-types';
 import {
@@ -41,9 +40,14 @@ import {
 import { useShijingBgmDuck } from './shijing-bgm-provider';
 import { resolveStoredBytes } from '@/lib/media/resolve-stored-bytes';
 import { isConcreteMediaAddress } from '@/lib/media/resolve-media-ref';
+import {
+  buildRecitationSynthesisPlan,
+  computeRecitationLeadInMs,
+  type RecitationSynthesisPlan,
+} from '@/lib/poetry/recitation-prosody';
 import styles from './poetry-recitation-stage.module.css';
 
-export type RecitationAudioMode = 'recitation' | 'lecture' | 'muted';
+export type RecitationAudioMode = 'recitation' | 'muted';
 
 export interface PoetryRecitationContext {
   readonly title: string;
@@ -80,8 +84,6 @@ interface ResolvedShotMedia {
   readonly clipBlob: Blob;
   readonly clipUrl: string;
   readonly clipDurationMs: number;
-  readonly lectureAudio: readonly ResolvedAudioItem[];
-  readonly lectureAudioMs: number;
 }
 
 function simpleTextHash(text: string): string {
@@ -95,10 +97,10 @@ function simpleTextHash(text: string): string {
 function recitationCacheKey(
   stageId: string,
   shotIndex: number,
-  text: string,
+  planKey: string,
   persona: YunjianPersona,
 ): string {
-  return `poetry-recite:${stageId}:${shotIndex}:${persona}:${simpleTextHash(text)}`;
+  return `poetry-recite:v3:${stageId}:${shotIndex}:${persona}:${simpleTextHash(planKey)}`;
 }
 
 function base64ToBlob(base64: string, format: string): Blob {
@@ -215,14 +217,10 @@ export function PoetryRecitationStage({
   const [recitationNotice, setRecitationNotice] = useState('');
   const [serverExportAvailable, setServerExportAvailable] = useState<boolean | null>(null);
 
-  const [audioMode, setAudioMode] = useState<RecitationAudioMode>(
-    ttsEnabled ? 'recitation' : 'lecture',
-  );
+  const [audioMode, setAudioMode] = useState<RecitationAudioMode>('recitation');
   const [burnSubtitles, setBurnSubtitles] = useState(true);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playheadMs, setPlayheadMs] = useState(0);
-
-  useShijingBgmDuck('poetry-recitation-stage', active && isPlaying);
 
   const [exportingMp4, setExportingMp4] = useState(false);
   const [exportStatus, setExportStatus] = useState('');
@@ -237,13 +235,35 @@ export function PoetryRecitationStage({
   } | null>(null);
   const playheadRef = useRef(0);
   const isPlayingRef = useRef(false);
+  const manifestRef = useRef(manifest);
   const onPlayingChangeRef = useRef(onPlayingChange);
   const onContextChangeRef = useRef(onContextChange);
   playheadRef.current = playheadMs;
   isPlayingRef.current = isPlaying;
+  manifestRef.current = manifest;
   onPlayingChangeRef.current = onPlayingChange;
   onContextChangeRef.current = onContextChange;
 
+  // Stable content signatures so background stage/store re-renders that produce
+  // a new `manifest` object with identical video refs never tear down
+  // blob URLs, flash the loading overlay, or reset playback to 0.
+  const mediaSignature = useMemo(
+    () =>
+      `${manifest.stageId}::${manifest.shots.map((s) => `${s.id}|${s.videoRef}`).join(';;')}`,
+    [manifest],
+  );
+  const recitationSignature = useMemo(
+    () =>
+      `${manifest.stageId}::${manifest.recitationDirection ?? ''}::${manifest.shots
+        .map(
+          (s) =>
+            `${s.id}|${s.verseText}|${s.recitationCue ?? ''}|${s.narrativeRole ?? ''}|${s.storyArcBeat ?? ''}`,
+        )
+        .join(';;')}`,
+    [manifest],
+  );
+
+  const leadInTimerRef = useRef<number | null>(null);
   const lastSpokenKeyRef = useRef<string | null>(null);
 
   // Sync live Female <-> Male Yunjian persona so recitation TTS voice switches immediately
@@ -267,6 +287,10 @@ export function PoetryRecitationStage({
   }, []);
 
   const stopActiveAudio = useCallback(() => {
+    if (leadInTimerRef.current !== null) {
+      window.clearTimeout(leadInTimerRef.current);
+      leadInTimerRef.current = null;
+    }
     const current = activeAudioRef.current;
     if (current) {
       current.audio.onended = null;
@@ -280,10 +304,12 @@ export function PoetryRecitationStage({
     }
   }, []);
 
-  // Load clip blobs + existing lecture narration blobs + cached recitation audio
+  // Load clip blobs + existing lecture narration blobs only when the actual
+  // video/audio refs change (keyed by `mediaSignature`, not object identity).
   useEffect(() => {
     let cancelled = false;
     const createdUrls: string[] = [];
+    const currentManifest = manifestRef.current;
 
     const loadAll = async () => {
       setLoadingMedia(true);
@@ -305,9 +331,9 @@ export function PoetryRecitationStage({
 
       const results: ResolvedShotMedia[] = [];
 
-      for (let i = 0; i < manifest.shots.length; i++) {
-        const shot = manifest.shots[i];
-        const clipBlob = await resolveClipBlob(manifest.stageId, shot.videoRef);
+      for (let i = 0; i < currentManifest.shots.length; i++) {
+        const shot = currentManifest.shots[i];
+        const clipBlob = await resolveClipBlob(currentManifest.stageId, shot.videoRef);
         if (cancelled) return;
         if (!clipBlob) continue;
 
@@ -319,29 +345,11 @@ export function PoetryRecitationStage({
           FILM_DEFAULT_SHOT_MS;
         if (cancelled) return;
 
-        const lectureAudio: ResolvedAudioItem[] = [];
-        let lectureAudioMs = 0;
-        for (const audioId of shot.audioIds) {
-          const audioBlob = await resolveAudioBlob(audioId);
-          if (cancelled) return;
-          if (!audioBlob) continue;
-          const audioUrl = URL.createObjectURL(audioBlob);
-          createdUrls.push(audioUrl);
-          const durMs = (await probeMediaElementDurationMs(audioUrl, 'audio')) ?? 0;
-          if (cancelled) return;
-          if (durMs > 0) {
-            lectureAudio.push({ blob: audioBlob, url: audioUrl, durationMs: durMs });
-            lectureAudioMs += durMs;
-          }
-        }
-
         results.push({
           shotIndex: i,
           clipBlob,
           clipUrl,
           clipDurationMs,
-          lectureAudio,
-          lectureAudioMs,
         });
       }
 
@@ -359,7 +367,7 @@ export function PoetryRecitationStage({
       stopActiveAudio();
       createdUrls.forEach((url) => URL.revokeObjectURL(url));
     };
-  }, [manifest, stopActiveAudio]);
+  }, [mediaSignature, stopActiveAudio]);
 
   // Load cached recitation audio for the active Yunjian persona (female: Serena / male: Moon),
   // and synthesize any missing shots once via server TTS (cached in IndexedDB per persona).
@@ -368,23 +376,48 @@ export function PoetryRecitationStage({
 
     let cancelled = false;
     const createdUrls: string[] = [];
+    const currentManifest = manifestRef.current;
     const activePersona = yunjianPersona;
     const activeVoice = ttsProviderId === 'qwen-tts' ? personaProfile.qwenVoice : undefined;
 
     const loadAndSynthesize = async () => {
       stopActiveAudio();
       const cachedMap: Record<number, ResolvedAudioItem> = {};
-      const missing: Array<{ shot: ResolvedShotMedia; idx: number; verse: string }> = [];
+      const missing: Array<{
+        shot: ResolvedShotMedia;
+        idx: number;
+        verse: string;
+        plan: RecitationSynthesisPlan;
+        cacheId: string;
+      }> = [];
 
       for (let idx = 0; idx < resolvedShots.length; idx += 1) {
         if (cancelled) return;
         const shot = resolvedShots[idx];
-        const verse = manifest.shots[shot.shotIndex]?.verseText.trim() ?? '';
+        const shotMeta = currentManifest.shots[shot.shotIndex];
+        const verse = shotMeta?.verseText.trim() ?? '';
         if (!verse) continue;
+
+        const plan = buildRecitationSynthesisPlan({
+          verseText: verse,
+          poemRecitationDirection: currentManifest.recitationDirection,
+          shotRecitationCue: shotMeta?.recitationCue,
+          narrativeRole: shotMeta?.narrativeRole,
+          storyArcBeat: shotMeta?.storyArcBeat,
+          shotIndex: idx,
+          shotCount: resolvedShots.length,
+          targetDurationMs: shot.clipDurationMs,
+        });
+        const planKey = `${plan.spokenText}|${plan.instructions}|${plan.speed}`;
+        const cacheId = recitationCacheKey(
+          currentManifest.stageId,
+          shot.shotIndex,
+          planKey,
+          activePersona,
+        );
 
         let loaded = false;
         try {
-          const cacheId = recitationCacheKey(manifest.stageId, shot.shotIndex, verse, activePersona);
           const cached = await db.audioFiles.get(cacheId);
           if (cached?.blob && cached.blob.size > 0) {
             const url = URL.createObjectURL(cached.blob);
@@ -401,7 +434,7 @@ export function PoetryRecitationStage({
           // Ignore IndexedDB unavailability
         }
         if (!loaded) {
-          missing.push({ shot, idx, verse });
+          missing.push({ shot, idx, verse, plan, cacheId });
         }
       }
 
@@ -427,21 +460,17 @@ export function PoetryRecitationStage({
 
       for (const item of missing) {
         if (cancelled) return;
-        const cacheId = recitationCacheKey(
-          manifest.stageId,
-          item.shot.shotIndex,
-          item.verse,
-          activePersona,
-        );
+        const { cacheId, plan } = item;
         try {
           const response = await fetch('/api/generate/tts', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({
-              text: item.verse,
+              text: plan.spokenText,
               audioId: cacheId,
               ...(activeVoice ? { ttsVoice: activeVoice } : {}),
-              ttsSpeed: 0.92,
+              ttsSpeed: plan.speed,
+              ttsInstructions: plan.instructions,
             }),
           });
           if (!response.ok) {
@@ -472,7 +501,7 @@ export function PoetryRecitationStage({
           try {
             await db.audioFiles.put({
               id: cacheId,
-              stageId: manifest.stageId,
+              stageId: currentManifest.stageId,
               blob,
               duration: durationMs / 1000,
               format,
@@ -512,8 +541,7 @@ export function PoetryRecitationStage({
     audioMode,
     ttsEnabled,
     useBrowserSpeech,
-    manifest.stageId,
-    manifest.shots,
+    recitationSignature,
     yunjianPersona,
     personaProfile.label,
     personaProfile.qwenVoice,
@@ -521,30 +549,15 @@ export function PoetryRecitationStage({
     stopActiveAudio,
   ]);
 
-  const hasLectureAudio = useMemo(
-    () => resolvedShots.some((shot) => shot.lectureAudio.length > 0),
-    [resolvedShots],
-  );
   const hasRecitationAudio = Object.keys(recitationAudioByShot).length > 0;
-
-  // If TTS is disabled and user is on 'recitation' with no cached recitation, gracefully default
-  useEffect(() => {
-    if (loadingMedia || resolvedShots.length === 0) return;
-    if (audioMode === 'recitation' && !ttsEnabled && !hasRecitationAudio) {
-      setAudioMode(hasLectureAudio ? 'lecture' : 'muted');
-    }
-  }, [audioMode, ttsEnabled, hasRecitationAudio, hasLectureAudio, loadingMedia, resolvedShots.length]);
 
   const activeAudioTracksForShot = useCallback(
     (idx: number): readonly ResolvedAudioItem[] => {
       if (audioMode === 'muted') return [];
-      if (audioMode === 'recitation') {
-        const recite = recitationAudioByShot[idx];
-        return recite ? [recite] : [];
-      }
-      return resolvedShots[idx]?.lectureAudio ?? [];
+      const recite = recitationAudioByShot[idx];
+      return recite ? [recite] : [];
     },
-    [audioMode, recitationAudioByShot, resolvedShots],
+    [audioMode, recitationAudioByShot],
   );
 
   const shotDurationsMs = useMemo(
@@ -675,7 +688,8 @@ export function PoetryRecitationStage({
     return () => cancelAnimationFrame(rafId);
   }, [active, isPlaying, timeline.totalDurationMs]);
 
-  // Sync <video> elements to timeline clock
+  // Sync <video> elements to timeline clock (stretch playbackRate slightly
+  // instead of looping back to 0 when audio runs marginally past clip length).
   useEffect(() => {
     shotSegs.forEach((seg, idx) => {
       const video = videoRefs.current[idx];
@@ -685,7 +699,17 @@ export function PoetryRecitationStage({
         const localSec = Math.max(0, (playheadMs - seg.startMs) / 1000);
         const clipSec =
           Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 5;
-        const targetSec = localSec % clipSec;
+        const segSec = Math.max(0.1, seg.durationMs / 1000);
+        const desiredRate = segSec > clipSec + 0.08 ? Math.max(0.65, clipSec / segSec) : 1;
+        if (Math.abs(video.playbackRate - desiredRate) > 0.03) {
+          try {
+            video.playbackRate = desiredRate;
+          } catch {
+            // Ignore unsupported rate updates
+          }
+        }
+        const maxFrameSec = Math.max(0, clipSec - 0.05);
+        const targetSec = Math.min(localSec * desiredRate, maxFrameSec);
         if (Math.abs(video.currentTime - targetSec) > 0.35) {
           try {
             video.currentTime = targetSec;
@@ -693,9 +717,10 @@ export function PoetryRecitationStage({
             // Seek ignored until video metadata is ready
           }
         }
-        if (isPlaying && video.paused) {
+        const reachedClipEnd = targetSec >= maxFrameSec - 0.02;
+        if (isPlaying && !reachedClipEnd && video.paused) {
           void video.play().catch(() => undefined);
-        } else if (!isPlaying && !video.paused) {
+        } else if ((!isPlaying || reachedClipEnd) && !video.paused) {
           video.pause();
         }
       } else if (!video.paused) {
@@ -707,6 +732,11 @@ export function PoetryRecitationStage({
   // Sync sequential audio tracks (or browser-native speech synthesis) per segment
   const activeShotIndex = activeSegment?.kind === 'shot' ? activeSegment.shotIndex : -1;
   const activePhase = activeSegment?.kind ?? 'title';
+  // Duck BGM during voiced shots; let BGM frame the title card, end card, and muted playback.
+  useShijingBgmDuck(
+    'poetry-recitation-stage',
+    active && isPlaying && audioMode !== 'muted' && activePhase === 'shot',
+  );
   useEffect(() => {
     if (!active || !isPlaying || audioMode === 'muted') {
       stopActiveAudio();
@@ -770,13 +800,12 @@ export function PoetryRecitationStage({
 
     stopActiveAudio();
     const seg = shotSegs[activeShotIndex];
-    let offsetMs = Math.max(0, playheadRef.current - (seg?.startMs ?? 0) - 200);
-    let trackIndex = 0;
-    while (trackIndex < tracks.length && offsetMs >= tracks[trackIndex].durationMs) {
-      offsetMs -= tracks[trackIndex].durationMs;
-      trackIndex += 1;
-    }
-    if (trackIndex >= tracks.length) return;
+    const totalAudioMs = tracks.reduce((sum, item) => sum + item.durationMs, 0);
+    const startDelayMs =
+      audioMode === 'recitation'
+        ? computeRecitationLeadInMs(seg?.durationMs ?? 0, totalAudioMs)
+        : 200;
+    const localMs = Math.max(0, playheadRef.current - (seg?.startMs ?? 0));
 
     let cancelled = false;
     const playTrack = (idx: number, seekMs: number) => {
@@ -797,7 +826,25 @@ export function PoetryRecitationStage({
       void audio.play().catch(() => undefined);
     };
 
-    playTrack(trackIndex, offsetMs);
+    if (localMs < startDelayMs) {
+      const waitMs = Math.max(0, Math.round(startDelayMs - localMs));
+      leadInTimerRef.current = window.setTimeout(() => {
+        leadInTimerRef.current = null;
+        if (!cancelled && isPlayingRef.current) {
+          playTrack(0, 0);
+        }
+      }, waitMs);
+    } else {
+      let offsetMs = localMs - startDelayMs;
+      let trackIndex = 0;
+      while (trackIndex < tracks.length && offsetMs >= tracks[trackIndex].durationMs) {
+        offsetMs -= tracks[trackIndex].durationMs;
+        trackIndex += 1;
+      }
+      if (trackIndex < tracks.length) {
+        playTrack(trackIndex, offsetMs);
+      }
+    }
     return () => {
       cancelled = true;
       stopActiveAudio();
@@ -931,7 +978,7 @@ export function PoetryRecitationStage({
     burnSubtitles &&
     activeSegment?.kind === 'shot' &&
     activeShotManifest &&
-    (activeShotManifest.verseText || activeShotManifest.caption);
+    activeShotManifest.verseText;
   const atEnd = timeline.totalDurationMs > 0 && playheadMs >= timeline.totalDurationMs - 80;
 
   return (
@@ -964,16 +1011,6 @@ export function PoetryRecitationStage({
             if (!loadingMedia && !loadError && isPlaying) togglePlayback();
           }}
         >
-          {/* Corner badge */}
-          <span className={styles.stageCornerBadge}>
-            <span className={styles.badgeDot} aria-hidden="true" />
-            {activeSegment?.kind === 'shot'
-              ? `完整朗诵 · 第 ${activeSegment.shotIndex + 1}/${resolvedShots.length} 镜`
-              : activeSegment?.kind === 'end'
-                ? '全诗终'
-                : `${manifest.title} · 完整朗诵`}
-          </span>
-
           {/* Title Card */}
           <div
             className={styles.paperCard}
@@ -1004,7 +1041,6 @@ export function PoetryRecitationStage({
                 className={styles.videoLayer}
                 style={{ opacity: alpha, zIndex: alpha > 0 ? 2 : 0 }}
                 muted
-                loop
                 playsInline
                 preload="auto"
               />
@@ -1031,13 +1067,6 @@ export function PoetryRecitationStage({
               {activeShotManifest.verseText && (
                 <div className={styles.subtitleVerse}>{activeShotManifest.verseText}</div>
               )}
-              {activeShotManifest.caption &&
-                activeShotManifest.caption !== activeShotManifest.verseText && (
-                  <div className={styles.subtitleCaption}>
-                    <span className={styles.captionDot} aria-hidden="true" />
-                    {activeShotManifest.caption}
-                  </div>
-                )}
             </div>
           )}
 
@@ -1195,19 +1224,6 @@ export function PoetryRecitationStage({
                     <Volume2 size={12} />
                   )}
                   朗诵音轨
-                </button>
-                <button
-                  type="button"
-                  className={styles.audioModeBtn}
-                  data-active={audioMode === 'lecture'}
-                  disabled={!hasLectureAudio}
-                  title={hasLectureAudio ? '播放课堂讲解旁白' : '当前课堂暂无讲解音频'}
-                  onClick={() => {
-                    stopActiveAudio();
-                    setAudioMode('lecture');
-                  }}
-                >
-                  讲解音轨
                 </button>
                 <button
                   type="button"

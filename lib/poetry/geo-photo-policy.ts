@@ -4,7 +4,7 @@ export const PHOTO_POLICY_VERSION = 'atlas-reviewed-v1';
 export interface GeoPhoto {
   readonly id: string;
   readonly imageUrl: string;
-  readonly source: 'amap' | 'baike' | 'wikipedia';
+  readonly source: 'amap' | 'baike' | 'wikipedia' | 'upload';
   readonly caption: string;
   readonly pageUrl: string;
   readonly poiName: string;

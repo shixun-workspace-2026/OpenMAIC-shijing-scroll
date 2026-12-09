@@ -102,6 +102,10 @@ export function validatePoetryPlan(value: unknown, poem: Poem): PoetryPlan {
     throw new Error(`Invalid poetry plan at ${issue?.path.join('.') || 'root'}: ${issue?.message}`);
   }
   const plan = parsed.data;
+  // Accept older planner output while retiring local camera-only video generation.
+  for (const shot of plan.shots) {
+    if (shot.method === 'pan-zoom') shot.method = 'image-to-video';
+  }
   const verses = poemVerses(poem);
   const canonicalOrder = verses.map((verse) => verse.id).join(' ');
   indexById(plan.lessons, 'lesson');

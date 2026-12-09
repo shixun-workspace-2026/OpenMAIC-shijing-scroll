@@ -2,6 +2,7 @@ import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { callLLM } from '@/lib/ai/llm';
 import type { GeoPhoto, PhotoProfile } from '@/lib/poetry/geo-photo-policy';
@@ -9,12 +10,26 @@ import { selectReviewedPhotos } from '@/lib/poetry/geo-photo-policy';
 import { resolveModel } from './resolve-model';
 import { validatePublicUrlForSSRF } from './ssrf-guard';
 import { fetchWithRedirectValidation } from './fetch-with-redirect-validation';
+import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
 
 const MAX_BYTES = 8 * 1024 * 1024;
 /** The same guarded, bounded download serves review and both public/admin previews. */
 export async function downloadGeoPhoto(
   photo: GeoPhoto,
 ): Promise<{ bytes: Buffer; contentType: string }> {
+  if (photo.source === 'upload') {
+    const uploadId = /^shijing-upload:\/\/([0-9a-f-]{36})$/i.exec(photo.imageUrl)?.[1];
+    const databaseUrl = process.env.DATABASE_URL?.trim();
+    if (!uploadId || !databaseUrl) throw new Error('上传图片不存在。');
+    const { pool } = await getServerPersistenceProvider(databaseUrl);
+    const result = await pool.query<{ bytes: Buffer; mime_type: string }>(
+      'SELECT bytes, mime_type FROM poetry_geo_photo_uploads WHERE upload_id = $1',
+      [uploadId],
+    );
+    const row = result.rows[0];
+    if (!row) throw new Error('上传图片不存在。');
+    return { bytes: Buffer.from(row.bytes), contentType: row.mime_type };
+  }
   // Inspected catalog photos ship with the app. Their immutable source hash is
   // the only file name we accept; no request controls a filesystem path.
   const assetId = createHash('sha256').update(photo.imageUrl).digest('hex');
@@ -69,6 +84,39 @@ export async function downloadGeoPhoto(
     .jpeg({ quality: 88 })
     .toBuffer();
   return { bytes, contentType: 'image/jpeg' };
+}
+
+export function createUploadedGeoPhoto(input: {
+  readonly bytes: Buffer;
+  readonly caption: string;
+}): { uploadId: string; photo: GeoPhoto } {
+  const uploadId = randomUUID();
+  const imageUrl = `shijing-upload://${uploadId}`;
+  return {
+    uploadId,
+    photo: {
+      id: createHash('sha256').update(imageUrl).digest('hex'),
+      imageUrl,
+      source: 'upload',
+      caption: input.caption,
+      pageUrl: '',
+      poiName: '',
+      review: 'human',
+    },
+  };
+}
+
+/** Keep only candidates that the same server-side media path can actually serve. */
+export async function filterDownloadableGeoPhotos(
+  candidates: readonly GeoPhoto[],
+): Promise<GeoPhoto[]> {
+  const checked = await Promise.allSettled(
+    candidates.map(async (photo) => {
+      await downloadGeoPhoto(photo);
+      return photo;
+    }),
+  );
+  return checked.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
 }
 const verdictSchema = z.object({
   photos: z

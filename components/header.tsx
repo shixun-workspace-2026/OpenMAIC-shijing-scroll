@@ -102,7 +102,11 @@ export function Header({
         testId="classroom-full-header"
         className="px-3 sm:pl-6 sm:pr-5"
         courseName={courseName}
-        sceneTitle={stageViewMode === 'recitation' ? `${filmTitle || courseName} · 完整朗诵` : currentSceneTitle}
+        sceneTitle={
+          stageViewMode === 'recitation'
+            ? `${filmTitle || courseName} · 完整朗诵`
+            : currentSceneTitle
+        }
         actions={
           <div className="flex items-center gap-2">
             {dualStageSwitch}
@@ -126,8 +130,11 @@ export function Header({
 
   return (
     <>
-      <header className="h-20 px-8 flex items-center justify-between z-10 bg-transparent gap-4">
-        <div className="flex items-center gap-3 min-w-0 flex-1">
+      <header
+        data-stage-header
+        className="h-20 px-8 flex items-center justify-between z-10 bg-transparent gap-4"
+      >
+        <div data-scene-heading className="flex items-center gap-3 min-w-0 flex-1">
           <button
             data-testid="classroom-exit"
             onClick={() => exitClassroom(router, searchParams)}
@@ -148,7 +155,10 @@ export function Header({
               CommandBar title during the cross-fade. */}
           {mode !== 'edit' && (
             <div className="flex flex-col min-w-0">
-              <span className="text-[10px] uppercase tracking-widest font-bold text-gray-400 dark:text-gray-500 mb-0.5">
+              <span
+                data-scene-label
+                className="text-[10px] uppercase tracking-widest font-bold text-gray-400 dark:text-gray-500 mb-0.5"
+              >
                 {stageViewMode === 'recitation' ? '诗境主舞台 · 完整朗诵' : t('stage.currentScene')}
               </span>
               <h1

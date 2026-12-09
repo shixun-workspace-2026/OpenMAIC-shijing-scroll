@@ -9,6 +9,7 @@ import { useI18n } from '@/lib/hooks/use-i18n';
 import { AvatarDisplay } from '@/components/ui/avatar-display';
 import { CircleStop, MessageCircleMore } from 'lucide-react';
 import { InlineActionTag } from './inline-action-tag';
+import { SCHOLAR_USER_AVATAR, YUNJIAN_AVATAR } from '@/lib/poetry/yunjian';
 import { useUserProfileStore } from '@/lib/store/user-profile';
 import { useSoftCloseCountdown } from './use-soft-close-countdown';
 
@@ -31,8 +32,8 @@ interface ChatSessionProps {
 }
 
 const AVATARS = {
-  teacher: '/avatars/teacher.png',
-  user: '/avatars/user.png',
+  teacher: YUNJIAN_AVATAR,
+  user: SCHOLAR_USER_AVATAR,
 };
 
 /**
@@ -73,26 +74,20 @@ const MessageBubble = memo(function MessageBubble({
         <span
           className={cn(
             'w-1.5 h-1.5 rounded-full animate-pulse',
-            isTeacher
-              ? 'bg-purple-400/70 dark:bg-purple-500/70'
-              : 'bg-indigo-400/70 dark:bg-indigo-500/70',
+            isTeacher ? 'bg-[#2f5e47]/65' : 'bg-[#8c3b2b]/55',
           )}
         />
         <span
           className={cn(
             'w-1.5 h-1.5 rounded-full animate-pulse',
-            isTeacher
-              ? 'bg-purple-400/70 dark:bg-purple-500/70'
-              : 'bg-indigo-400/70 dark:bg-indigo-500/70',
+            isTeacher ? 'bg-[#2f5e47]/65' : 'bg-[#8c3b2b]/55',
           )}
           style={{ animationDelay: '200ms' }}
         />
         <span
           className={cn(
             'w-1.5 h-1.5 rounded-full animate-pulse',
-            isTeacher
-              ? 'bg-purple-400/70 dark:bg-purple-500/70'
-              : 'bg-indigo-400/70 dark:bg-indigo-500/70',
+            isTeacher ? 'bg-[#2f5e47]/65' : 'bg-[#8c3b2b]/55',
           )}
           style={{ animationDelay: '400ms' }}
         />
@@ -112,10 +107,10 @@ const MessageBubble = memo(function MessageBubble({
       className={cn(
         'inline-block px-2.5 py-1.5 rounded-xl text-[12px] leading-relaxed max-w-full text-left transition-shadow duration-300',
         isUser
-          ? 'bg-gradient-to-br from-purple-600 to-purple-700 dark:from-purple-500 dark:to-purple-600 text-white rounded-tr-sm shadow-sm shadow-purple-300/30 dark:shadow-purple-900/50 ring-1 ring-purple-500/20'
+          ? 'bg-[#2f5e47] text-[#faf7f0] rounded-tr-sm shadow-[0_2px_8px_rgba(47,94,71,0.18)] ring-1 ring-[#264d3a]/25'
           : isTeacher
-            ? 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 border border-gray-100 dark:border-gray-700 rounded-tl-sm shadow-sm'
-            : 'bg-indigo-50 dark:bg-indigo-900/20 text-indigo-900 dark:text-indigo-200 border border-indigo-100/50 dark:border-indigo-800/50 rounded-tl-sm',
+            ? 'bg-[#fcfaf4] text-[#2b2620] border border-[#e3dccb] rounded-tl-sm shadow-[0_1px_4px_rgba(38,33,28,0.04)]'
+            : 'bg-[#f3eee2] text-[#2b2620] border border-[#e3dccb] rounded-tl-sm',
       )}
     >
       <span className="whitespace-pre-wrap break-words">
@@ -133,7 +128,7 @@ const MessageBubble = memo(function MessageBubble({
                   <span className="inline-block w-1.5 h-1.5 rounded-full bg-current opacity-50 animate-pulse ml-1 align-middle" />
                 )}
                 {message.metadata?.interrupted && isLast && !isLive && (
-                  <span className="inline-block w-1.5 h-1.5 rounded-full bg-red-500 ml-1 align-middle" />
+                  <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#8c3b2b] ml-1 align-middle" />
                 )}
               </span>
             );
@@ -240,11 +235,13 @@ export function ChatSessionComponent({
           const isUser = message.metadata?.originalRole === 'user';
           const isTeacher = message.metadata?.originalRole === 'teacher';
           const avatar = isUser
-            ? userProfileAvatar || AVATARS.user
-            : message.metadata?.senderAvatar ||
-              (session.type === 'companion'
-                ? '/poetry/characters/yunjian/female-avatar.png'
-                : AVATARS.teacher);
+            ? userProfileAvatar && userProfileAvatar !== '/avatars/user.png'
+              ? userProfileAvatar
+              : AVATARS.user
+            : message.metadata?.senderAvatar &&
+                message.metadata.senderAvatar !== '/avatars/teacher.png'
+              ? message.metadata.senderAvatar
+              : AVATARS.teacher;
           const isActiveBubble = activeBubbleId === message.id;
           const isLastMessage = msgIdx === session.messages.length - 1;
 
@@ -259,15 +256,15 @@ export function ChatSessionComponent({
                       opacity: 1,
                       y: 0,
                       boxShadow: [
-                        '0 0 0 0 rgba(124, 58, 237, 0)',
-                        '0 0 20px 0 rgba(124, 58, 237, 0.15)',
-                        '0 0 8px 0 rgba(124, 58, 237, 0.08)',
+                        '0 0 0 0 rgba(47, 94, 71, 0)',
+                        '0 0 16px 0 rgba(47, 94, 71, 0.14)',
+                        '0 0 6px 0 rgba(47, 94, 71, 0.08)',
                       ],
                     }
                   : {
                       opacity: 1,
                       y: 0,
-                      boxShadow: '0 0 0 0 rgba(124, 58, 237, 0)',
+                      boxShadow: '0 0 0 0 rgba(47, 94, 71, 0)',
                     }
               }
               transition={
@@ -285,12 +282,11 @@ export function ChatSessionComponent({
               className={cn(
                 'flex gap-2 px-1.5 py-1 rounded-lg border-l-[3px] border-l-transparent transition-[background-color,border-color] duration-300',
                 isUser && 'flex-row-reverse',
-                isActiveBubble &&
-                  'border-l-violet-500 dark:border-l-violet-400 bg-violet-50/50 dark:bg-violet-900/20',
+                isActiveBubble && 'border-l-[#2f5e47] bg-[#e9f0ea]/70',
               )}
             >
               {/* Mini Avatar */}
-              <div className="w-5 h-5 rounded-full overflow-hidden bg-gray-100 dark:bg-gray-800 shrink-0 mt-0.5 ring-1 ring-gray-200/50 dark:ring-gray-700/50">
+              <div className="w-5 h-5 rounded-full overflow-hidden bg-[#efe9db] shrink-0 mt-0.5 ring-1 ring-[#dcd3c0]">
                 <AvatarDisplay src={avatar} alt="avatar" className="text-xs" />
               </div>
 
@@ -298,12 +294,12 @@ export function ChatSessionComponent({
               <div className={cn('flex-1 min-w-0', isUser && 'text-right')}>
                 <span
                   className={cn(
-                    'text-[9px] font-bold uppercase tracking-wider block mb-0.5',
+                    'text-[10px] font-semibold tracking-wider block mb-0.5',
                     isUser
-                      ? 'text-purple-500 dark:text-purple-400'
+                      ? 'text-[#2f5e47]'
                       : isTeacher
-                        ? 'text-purple-400 dark:text-purple-300'
-                        : 'text-indigo-400 dark:text-indigo-300',
+                        ? 'text-[#2f5e47]'
+                        : 'text-[#7c6f5e]',
                   )}
                 >
                   {(() => {
@@ -363,7 +359,7 @@ export function ChatSessionComponent({
           >
             <button
               onClick={() => onEndSession(session.id)}
-              className="h-7 bg-red-50/80 dark:bg-red-900/20 text-red-600 dark:text-red-400 border border-red-200/60 dark:border-red-800/50 px-2.5 rounded-md text-[11px] font-semibold flex items-center gap-1.5 transition-colors hover:bg-red-100 dark:hover:bg-red-900/35"
+              className="h-7 bg-[#f8efec] text-[#8c3b2b] border border-[#e2c5bc] px-2.5 rounded-md text-[11px] font-semibold flex items-center gap-1.5 transition-colors hover:bg-[#f2e2dc]"
             >
               <CircleStop className="size-3" />
               {endButtonText}
@@ -371,12 +367,12 @@ export function ChatSessionComponent({
             {isSoftClosing && onContinueSession && (
               <button
                 onClick={() => onContinueSession(session.id)}
-                className="h-7 bg-white dark:bg-gray-800 text-purple-600 dark:text-purple-300 border border-purple-200 dark:border-purple-700 px-2.5 rounded-md text-[11px] font-semibold flex items-center gap-1.5 transition-colors hover:bg-purple-50 dark:hover:bg-purple-900/25"
+                className="h-7 bg-[#fcfaf4] text-[#2f5e47] border border-[#c5d4c8] px-2.5 rounded-md text-[11px] font-semibold flex items-center gap-1.5 transition-colors hover:bg-[#ebf1ed]"
               >
                 <MessageCircleMore className="size-3" />
                 {t('chat.softClosing')}
                 {remainingSoftCloseSeconds !== undefined && (
-                  <span className="text-[9px] font-medium tabular-nums text-gray-400 dark:text-gray-500">
+                  <span className="text-[9px] font-medium tabular-nums text-[#7b7265]">
                     {remainingSoftCloseSeconds}s
                   </span>
                 )}

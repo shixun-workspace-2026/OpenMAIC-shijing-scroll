@@ -63,6 +63,45 @@ describe('Wan image-to-video', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it.each([undefined, 'data:image/png;base64,dGFpbA=='])(
+    'submits Wan 2.7 using the media protocol with an optional last frame (%s)',
+    async (endImage) => {
+      fetchMock
+        .mockResolvedValueOnce(json({ output: { task_id: 'wan27-task', task_status: 'PENDING' } }))
+        .mockResolvedValueOnce(
+          json({
+            output: { task_status: 'SUCCEEDED', video_url: 'https://cdn.example.com/wan27.mp4' },
+            usage: { output_video_duration: 8, SR: 720 },
+          }),
+        );
+      const promise = generateWithWan(
+        { ...config, model: 'wan2.7-i2v-2026-04-25' },
+        { ...options, endImage, duration: 8, generateAudio: false },
+      );
+      await Promise.all([
+        expect(promise).resolves.toMatchObject({
+          url: 'https://cdn.example.com/wan27.mp4',
+          duration: 8,
+        }),
+        vi.advanceTimersByTimeAsync(15_000),
+      ]);
+      expect(fetchMock.mock.calls[0][0]).toBe(
+        'https://dashscope.aliyuncs.com/api/v1/services/aigc/video-generation/video-synthesis',
+      );
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+        model: 'wan2.7-i2v-2026-04-25',
+        input: {
+          prompt: options.prompt,
+          media: [
+            { type: 'first_frame', url: options.startImage },
+            ...(endImage ? [{ type: 'last_frame', url: endImage }] : []),
+          ],
+        },
+        parameters: { resolution: '720P', duration: 8, prompt_extend: false, watermark: false },
+      });
+    },
+  );
+
   it('reports a terminal provider failure', async () => {
     fetchMock.mockResolvedValue(
       json({

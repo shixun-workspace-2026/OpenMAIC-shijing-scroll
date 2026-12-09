@@ -30,6 +30,7 @@ vi.mock('@/lib/server/agent-runtime/owner-scoped-documents', () => ({
 }));
 vi.mock('@/lib/server/generation/run/store', () => ({
   listActiveGenerationRuns: state.runsFor,
+  listStageMediaSummaries: async () => ({}),
   runSnapshot: (run: unknown) => run,
 }));
 

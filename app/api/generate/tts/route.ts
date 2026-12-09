@@ -60,17 +60,30 @@ export async function POST(req: NextRequest) {
   let audioId: string | undefined;
   try {
     const body = await req.json();
-    const { text, ttsModelId, ttsSpeed, ttsApiKey, ttsBaseUrl, ttsProviderOptions } = body as {
+    const {
+      text,
+      ttsModelId,
+      ttsSpeed,
+      ttsInstructions,
+      ttsApiKey,
+      ttsBaseUrl,
+      ttsProviderOptions,
+    } = body as {
       text: string;
       audioId: string;
       ttsProviderId: TTSProviderId;
       ttsModelId?: string;
       ttsVoice: string;
       ttsSpeed?: number;
+      ttsInstructions?: string;
       ttsApiKey?: string;
       ttsBaseUrl?: string;
       ttsProviderOptions?: Record<string, unknown>;
     };
+    const sanitizedInstructions =
+      typeof ttsInstructions === 'string' && ttsInstructions.trim()
+        ? ttsInstructions.trim().slice(0, 600)
+        : undefined;
     const requestedProviderId =
       typeof body.ttsProviderId === 'string' && body.ttsProviderId ? body.ttsProviderId : undefined;
     const requestedVoice = typeof body.ttsVoice === 'string' ? body.ttsVoice.trim() : undefined;
@@ -115,6 +128,7 @@ export async function POST(req: NextRequest) {
         requestedVoice,
         requestedModelId: ttsModelId,
         speed: ttsSpeed,
+        ...(sanitizedInstructions ? { instructions: sanitizedInstructions } : {}),
         providerOptions: ttsProviderOptions,
         trace,
       },

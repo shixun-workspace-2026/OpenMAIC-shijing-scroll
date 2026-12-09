@@ -156,14 +156,19 @@ export function HeaderControls({
   // CommandBar's right cluster).
   const stage = useStageStore((s) => s.stage);
   const scenes = useStageStore((s) => s.scenes);
+  const poetryPlan = useStageStore((s) => s.poetryPlan);
+  const poetryOutlines = useStageStore((s) => s.outlines);
   const generatingOutlines = useStageStore((s) => s.generatingOutlines);
   const failedOutlines = useStageStore((s) => s.failedOutlines);
   const isOwner = useStageStore((s) => s.isOwner);
   const mediaTasks = useMediaGenerationStore((s) => s.tasks);
   const hasPoetryFilm = useMemo(() => hasClassroomVideoClips(scenes), [scenes]);
   const poetryFilmManifest = useMemo(
-    () => (poetryFilmOpen ? extractPoetryFilmFromScenes(stage, scenes, mediaTasks) : null),
-    [poetryFilmOpen, stage, scenes, mediaTasks],
+    () =>
+      poetryFilmOpen
+        ? extractPoetryFilmFromScenes(stage, scenes, mediaTasks, poetryPlan, poetryOutlines)
+        : null,
+    [poetryFilmOpen, stage, scenes, mediaTasks, poetryPlan, poetryOutlines],
   );
   const { exporting: isExporting, exportPPTX, exportResourcePack } = useExportPPTX();
   const { exporting: isExportingZip, exportClassroomZip } = useExportClassroom();
@@ -577,7 +582,9 @@ export function HeaderControls({
       )}
 
       {workbenchControls ? null : exportMenu}
-      <ShijingBgmControl compact={compact} />
+      <span data-classroom-music className="inline-flex">
+        <ShijingBgmControl compact={compact} />
+      </span>
       {showGlobalControls ? <ShijingAuthMenu compact={compact} /> : null}
 
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />

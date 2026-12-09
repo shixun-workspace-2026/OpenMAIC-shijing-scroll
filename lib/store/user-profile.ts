@@ -9,6 +9,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
+import { SCHOLAR_USER_AVATAR } from '@/lib/poetry/yunjian';
 import { createKVPersistStorage, purgeLegacyPersistKey } from '@/lib/store/kv-persist';
 
 /**
@@ -20,7 +21,7 @@ const recovery: { rehydrate?: () => void | Promise<void> } = {};
 
 /** Predefined avatar options */
 export const AVATAR_OPTIONS = [
-  '/avatars/user.png',
+  SCHOLAR_USER_AVATAR,
   '/avatars/teacher-2.png',
   '/avatars/assist-2.png',
   '/avatars/clown-2.png',

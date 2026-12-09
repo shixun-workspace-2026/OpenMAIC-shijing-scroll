@@ -1,0 +1,98 @@
+.drawer {
+  margin-top: 8px;
+  border: 1px solid #d8cdbd;
+  border-radius: 6px;
+  background: #f9f5eb;
+  color: #2c352f;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  cursor: pointer;
+  color: #4f5952;
+  font-weight: 500;
+  list-style: none;
+  user-select: none;
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+.summary:hover {
+  color: #2f5e47;
+}
+
+.body {
+  padding: 8px 10px 10px;
+  border-top: 1px solid #e4dbcc;
+  display: grid;
+  gap: 8px;
+}
+
+.meta {
+  margin: 0;
+  color: #6b6156;
+  font-size: 11px;
+}
+
+.meta code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #354c40;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.item {
+  padding: 7px 9px;
+  border-radius: 5px;
+  background: #fcfaf4;
+  border: 1px solid #e4dbcc;
+}
+
+.itemHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.sourceBadge {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(53, 76, 64, 0.12);
+  color: #2f5e47;
+  font-weight: 600;
+}
+
+.itemTitle {
+  color: #252e29;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.snippet {
+  margin: 0;
+  color: #4f5952;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: 'STSong', 'Songti SC', 'Noto Serif SC', serif;
+}
+
+.empty {
+  margin: 0;
+  color: #6b6156;
+}

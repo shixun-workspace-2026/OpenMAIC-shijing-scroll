@@ -32,11 +32,22 @@ import styles from './personal-study.module.css';
 import { PersonalStudyNotes, StudyNoteCount } from '@/components/poetry/study-notes/personal-notes';
 import noteStyles from '@/components/poetry/study-notes/study-notes.module.css';
 
+interface StageMediaSummary {
+  runId: string;
+  failedCount: number;
+  pendingCount: number;
+  totalCount: number;
+}
+
 interface StudyData {
   stages: StageListItem[];
   runs: RunSnapshot[];
+  stageRuns?: Record<string, StageMediaSummary>;
 }
-type EditDialog = { kind: 'nickname' } | { kind: 'rename' | 'delete'; stage: StageListItem };
+type EditDialog =
+  | { kind: 'nickname' }
+  | { kind: 'rename' | 'delete'; stage: StageListItem }
+  | { kind: 'delete-run'; run: RunSnapshot; title: string };
 const runLabels: Record<RunSnapshot['state'], string> = {
   preparing: '正在准备',
   outlining: '正在拟定大纲',
@@ -182,7 +193,13 @@ export function PersonalStudy() {
   );
 
   function openDialog(next: EditDialog) {
-    setValue(next.kind === 'nickname' ? (user?.displayName ?? '') : next.stage.name);
+    setValue(
+      next.kind === 'nickname'
+        ? (user?.displayName ?? '')
+        : next.kind === 'delete-run'
+          ? ''
+          : next.stage.name,
+    );
     setActionError('');
     setDialogState({ ownerKey, value: next });
   }
@@ -199,6 +216,16 @@ export function PersonalStudy() {
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ displayName: value.trim() }),
         });
+      } else if (dialog.kind === 'delete-run') {
+        if (dialog.run.stageId) {
+          await studyRequest(`/api/stages/${encodeURIComponent(dialog.run.stageId)}`, {
+            method: 'DELETE',
+          });
+        } else {
+          await studyRequest(`/api/generation-runs/${encodeURIComponent(dialog.run.id)}`, {
+            method: 'DELETE',
+          });
+        }
       } else {
         await studyRequest(`/api/stages/${encodeURIComponent(dialog.stage.id)}`, {
           method: dialog.kind === 'delete' ? 'DELETE' : 'PATCH',
@@ -220,14 +247,28 @@ export function PersonalStudy() {
               }
             : previous,
         );
+      } else if (dialog.kind === 'delete-run') {
+        setLibrary((previous) =>
+          previous?.ownerKey === ownerKey
+            ? {
+                ...previous,
+                runs: previous.runs.filter((item) => item.id !== dialog.run.id),
+                stages: dialog.run.stageId
+                  ? previous.stages.filter((stage) => stage.id !== dialog.run.stageId)
+                  : previous.stages,
+              }
+            : previous,
+        );
       }
       setDialogState(null);
       toast.success(
         dialog.kind === 'delete'
           ? '作品已删除'
-          : dialog.kind === 'nickname'
-            ? '昵称已更新'
-            : '作品已重命名',
+          : dialog.kind === 'delete-run'
+            ? '已删除进行中的创作'
+            : dialog.kind === 'nickname'
+              ? '昵称已更新'
+              : '作品已重命名',
       );
       setRevision((n) => n + 1);
       await refresh();
@@ -406,35 +447,54 @@ export function PersonalStudy() {
                   const title =
                     run.input.customPoem?.title || run.outline?.courseTitle || '新的诗境创作';
                   return (
-                    <Link
-                      className={styles.run}
-                      key={run.id}
-                      href={`/generation-preview?run=${encodeURIComponent(run.id)}`}
-                    >
+                    <article className={styles.run} key={run.id}>
                       <div className={styles.runTop}>
                         <span className={styles.runState} data-paused={run.state === 'paused'}>
                           {runLabels[run.state]}
                         </span>
-                        <ArrowRight size={18} />
+                        <div className={styles.runControls}>
+                          <button
+                            type="button"
+                            className={styles.runDeleteBtn}
+                            title="删除这项创作"
+                            aria-label={`删除进行中的创作 ${title}`}
+                            onClick={() => openDialog({ kind: 'delete-run', run, title })}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                          <Link
+                            className={styles.runContinueIcon}
+                            href={`/generation-preview?run=${encodeURIComponent(run.id)}`}
+                            title="继续查看"
+                            aria-label={`继续查看 ${title}`}
+                          >
+                            <ArrowRight size={17} />
+                          </Link>
+                        </div>
                       </div>
-                      <h3>{title}</h3>
-                      {total > 0 ? (
-                        <>
-                          <progress max={total} value={completed} aria-label={`${title}生成进度`} />
+                      <Link
+                        className={styles.runBody}
+                        href={`/generation-preview?run=${encodeURIComponent(run.id)}`}
+                      >
+                        <h3>{title}</h3>
+                        {total > 0 ? (
+                          <>
+                            <progress max={total} value={completed} aria-label={`${title}生成进度`} />
+                            <p className={styles.muted}>
+                              课件 {completed} / {total} 页 · 继续查看
+                            </p>
+                          </>
+                        ) : (
                           <p className={styles.muted}>
-                            课件 {completed} / {total} 页 · 继续查看
+                            {run.state === 'awaiting_outline_confirmation'
+                              ? '查看并确认大纲'
+                              : run.state === 'paused'
+                                ? '查看详情并继续创作'
+                                : '正在铺陈诗意，点击查看进展'}
                           </p>
-                        </>
-                      ) : (
-                        <p className={styles.muted}>
-                          {run.state === 'awaiting_outline_confirmation'
-                            ? '查看并确认大纲'
-                            : run.state === 'paused'
-                              ? '查看详情并继续创作'
-                              : '正在铺陈诗意，点击查看进展'}
-                        </p>
-                      )}
-                    </Link>
+                        )}
+                      </Link>
+                    </article>
                   );
                 })}
               </div>
@@ -462,53 +522,77 @@ export function PersonalStudy() {
             </div>
             {data && visibleWorks.length > 0 && (
               <div className={styles.gallery}>
-                {visibleWorks.map((stage, index) => (
-                  <article className={styles.work} key={stage.id}>
-                    <Link
-                      className={styles.cover}
-                      href={`/classroom/${encodeURIComponent(stage.id)}`}
-                      tabIndex={-1}
-                      aria-hidden="true"
-                      data-tone={index % 3}
-                    >
-                      <span className={styles.coverCaption}>诗境 · 私藏</span>
-                      <span className={styles.coverTitle}>{stage.name}</span>
-                      <span className={styles.coverSeal}>诗</span>
-                    </Link>
-                    <div className={styles.workInfo}>
-                      <h3>
-                        <Link href={`/classroom/${encodeURIComponent(stage.id)}`}>
-                          {stage.name}
-                        </Link>
-                      </h3>
-                      <p className={styles.muted}>
-                        {stage.sceneCount} 页课件 · 更新于 {formatDate(stage.updatedAt)}
-                      </p>
-                      <p className={styles.created}>创作于 {formatDate(stage.createdAt)}</p>
-                      <div className={styles.workActions}>
-                        <Link href={`/classroom/${encodeURIComponent(stage.id)}`}>
-                          进入课堂
-                          <ArrowRight size={15} />
-                        </Link>
-                        <button
-                          title="重命名作品"
-                          aria-label={`重命名 ${stage.name}`}
-                          onClick={() => openDialog({ kind: 'rename', stage })}
-                        >
-                          <Pencil size={15} />
-                        </button>
-                        <button
-                          title="删除作品"
-                          aria-label={`删除 ${stage.name}`}
-                          onClick={() => openDialog({ kind: 'delete', stage })}
-                        >
-                          <Trash2 size={15} />
-                        </button>
+                {visibleWorks.map((stage, index) => {
+                  const mediaInfo = data.stageRuns?.[stage.id];
+                  const incompleteMedia =
+                    mediaInfo && (mediaInfo.failedCount > 0 || mediaInfo.pendingCount > 0)
+                      ? mediaInfo
+                      : null;
+                  return (
+                    <article className={styles.work} key={stage.id}>
+                      <Link
+                        className={styles.cover}
+                        href={`/classroom/${encodeURIComponent(stage.id)}`}
+                        tabIndex={-1}
+                        aria-hidden="true"
+                        data-tone={index % 3}
+                      >
+                        <span className={styles.coverCaption}>
+                          {incompleteMedia ? '诗境 · 待补素材' : '诗境 · 私藏'}
+                        </span>
+                        <span className={styles.coverTitle}>{stage.name}</span>
+                        <span className={styles.coverSeal}>诗</span>
+                      </Link>
+                      <div className={styles.workInfo}>
+                        <h3>
+                          <Link href={`/classroom/${encodeURIComponent(stage.id)}`}>
+                            {stage.name}
+                          </Link>
+                        </h3>
+                        <p className={styles.muted}>
+                          {stage.sceneCount} 页课件 · 更新于 {formatDate(stage.updatedAt)}
+                        </p>
+                        <p className={styles.created}>创作于 {formatDate(stage.createdAt)}</p>
+                        {incompleteMedia && (
+                          <Link
+                            className={styles.mediaNotice}
+                            href={`/generation-preview?run=${encodeURIComponent(incompleteMedia.runId)}`}
+                          >
+                            <span>
+                              {incompleteMedia.failedCount > 0
+                                ? `${incompleteMedia.failedCount} 项分镜素材未完成`
+                                : `${incompleteMedia.pendingCount} 项分镜素材生成中`}
+                            </span>
+                            <span className={styles.mediaNoticeAction}>
+                              补齐素材 <ArrowRight size={13} />
+                            </span>
+                          </Link>
+                        )}
+                        <div className={styles.workActions}>
+                          <Link href={`/classroom/${encodeURIComponent(stage.id)}`}>
+                            进入课堂
+                            <ArrowRight size={15} />
+                          </Link>
+                          <button
+                            title="重命名作品"
+                            aria-label={`重命名 ${stage.name}`}
+                            onClick={() => openDialog({ kind: 'rename', stage })}
+                          >
+                            <Pencil size={15} />
+                          </button>
+                          <button
+                            title="删除作品"
+                            aria-label={`删除 ${stage.name}`}
+                            onClick={() => openDialog({ kind: 'delete', stage })}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                        <PublicationControls stageId={stage.id} />
                       </div>
-                      <PublicationControls stageId={stage.id} />
-                    </div>
-                  </article>
-                ))}
+                    </article>
+                  );
+                })}
               </div>
             )}
             {data && !visibleWorks.length && (
@@ -557,7 +641,9 @@ export function PersonalStudy() {
                     ? '修改学子昵称'
                     : dialog.kind === 'rename'
                       ? '为作品题名'
-                      : '删除这份诗境？'}
+                      : dialog.kind === 'delete-run'
+                        ? '删除这项进行中的创作？'
+                        : '删除这份诗境？'}
                 </h2>
                 <button
                   type="button"
@@ -569,9 +655,11 @@ export function PersonalStudy() {
                   <X size={18} />
                 </button>
               </div>
-              {dialog.kind === 'delete' ? (
+              {dialog.kind === 'delete' || dialog.kind === 'delete-run' ? (
                 <p className={styles.deleteHint}>
-                  将删除《{dialog.stage.name}》及其课堂内容，此操作无法撤销。
+                  {dialog.kind === 'delete-run'
+                    ? `将终止并删除《${dialog.title}》的未完成进度，此操作无法撤销。`
+                    : `将删除《${dialog.stage.name}》及其课堂内容，此操作无法撤销。`}
                 </p>
               ) : (
                 <label className={styles.field}>
@@ -601,17 +689,28 @@ export function PersonalStudy() {
                   取消
                 </button>
                 <button
-                  className={dialog.kind === 'delete' ? styles.danger : styles.primary}
-                  disabled={busy || (dialog.kind !== 'delete' && !value.trim())}
+                  className={
+                    dialog.kind === 'delete' || dialog.kind === 'delete-run'
+                      ? styles.danger
+                      : styles.primary
+                  }
+                  disabled={
+                    busy ||
+                    (dialog.kind !== 'delete' && dialog.kind !== 'delete-run' && !value.trim())
+                  }
                 >
                   {busy ? (
                     <LoaderCircle size={16} className={styles.spin} />
-                  ) : dialog.kind === 'delete' ? (
+                  ) : dialog.kind === 'delete' || dialog.kind === 'delete-run' ? (
                     <Trash2 size={16} />
                   ) : (
                     <Check size={16} />
                   )}
-                  {busy ? '正在处理…' : dialog.kind === 'delete' ? '确认删除' : '保存'}
+                  {busy
+                    ? '正在处理…'
+                    : dialog.kind === 'delete' || dialog.kind === 'delete-run'
+                      ? '确认删除'
+                      : '保存'}
                 </button>
               </div>
             </form>

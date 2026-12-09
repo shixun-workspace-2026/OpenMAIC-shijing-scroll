@@ -1354,6 +1354,18 @@ async function executeClaimedRun(
         steps.set(mediaStepId(elementId), checkpoint);
         return true;
       }
+      // Storyboard/subject reference-only frames (e.g. poetry first frames) are
+      // never embedded directly in slide scenes; they feed downstream video/frame
+      // retries and live storyboard previews, so keep them as done instead of
+      // dropping them as removed.
+      const isReferenceOnly = mediaItems().some(
+        (item) => item.request.elementId === elementId && item.request.referenceOnly,
+      );
+      if (isReferenceOnly) {
+        await commit({ step: { id: mediaStepId(elementId), output: checkpoint }, events });
+        steps.set(mediaStepId(elementId), checkpoint);
+        return true;
+      }
       log.info(`run ${run.id}: ${elementId} is no longer in the course; dropping its media`);
       await services.releaseAssets(
         owner,

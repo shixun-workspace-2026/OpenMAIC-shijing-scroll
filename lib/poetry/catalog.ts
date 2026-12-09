@@ -1,3 +1,9 @@
+/**
+ * 诗境内置诗歌目录及自定义诗文校验。
+ *
+ * 这里保存首页推荐作品、句子、注释和教学重点；这些数据只用于诗境产品展示与
+ * 课程生成输入，不替代离线 poetry_library 中的完整诗词语料。
+ */
 export interface Poem {
   id: string;
   title: string;
@@ -14,7 +20,7 @@ export interface CustomPoemInput {
   text: string;
 }
 
-/** Validate learner-provided source text before using it in the structured planner. */
+/** 校验用户录入的诗文，防止空标题、超长文本和不受控行数进入结构化课程生成。 */
 export function customPoemFromInput(value: unknown): Poem {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new Error('Invalid custom poem');
@@ -86,6 +92,7 @@ export const poems = [
 ] as const satisfies readonly Poem[];
 
 export function findPoem(id: unknown): Poem | undefined {
+  // 只匹配内置推荐作品；离线诗库中的作品由 poetry-library API 按数据库 ID 加载。
   return poems.find((poem) => poem.id === id);
 }
 

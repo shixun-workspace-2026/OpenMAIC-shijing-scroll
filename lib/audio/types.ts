@@ -183,6 +183,13 @@ export interface TTSModelConfig {
   /** Provider-local ordinary voices, resolved from stored server configuration. */
   voices?: ConfiguredTTSVoice[];
   speed?: number;
+  /**
+   * Optional natural-language performance/emotion instruction for TTS models
+   * that support an out-of-band instruction channel (e.g. Qwen3-TTS
+   * `input.instructions`). Providers that do not support it ignore this field
+   * and NEVER concatenate it into the spoken text.
+   */
+  instructions?: string;
   format?: string;
   providerOptions?: Record<string, unknown>;
   /**

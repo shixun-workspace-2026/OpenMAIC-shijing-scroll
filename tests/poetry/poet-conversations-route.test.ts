@@ -90,9 +90,18 @@ describe('poet conversations', () => {
   });
 
   it('adds only excerpts attributed to the selected poet to the model context', async () => {
-    fakes.storage.pool.query.mockResolvedValue({
-      rows: [{ title: '静夜思', excerpt: '床前明月光，疑是地上霜。' }],
-    });
+    fakes.storage.pool.query.mockImplementation(async (sql: string) => ({
+      rows: sql.includes('FROM poetry_library')
+        ? [
+            {
+              title: '静夜思',
+              author: '李白',
+              source: 'poetry_library',
+              excerpt: '床前明月光，疑是地上霜。',
+            },
+          ]
+        : [],
+    }));
     fakes.appendPoetTurn.mockResolvedValue({ id: threadId });
     const sent = await POST(
       request('/api/poets/li-bai', { content: '《静夜思》写了什么？' }),
@@ -101,7 +110,7 @@ describe('poet conversations', () => {
     expect(sent.status).toBe(200);
     expect(fakes.storage.pool.query).toHaveBeenCalledWith(
       expect.stringContaining('normalized_author'),
-      [['李白'], '静夜思写了什么'],
+      [['李白'], '静夜思写了什么', ['静夜思']],
     );
     expect(fakes.callLLM.mock.calls[0]?.[0].system).toContain('床前明月光');
   });

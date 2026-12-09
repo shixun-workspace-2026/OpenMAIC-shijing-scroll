@@ -346,30 +346,34 @@ export async function analyzePoetryGeography(
 
   let validated: z.infer<typeof llmResponseSchema> | null = null;
   for (let attempt = 0; attempt < 2; attempt++) {
-    const llmRes = await callLLM(
-      {
-        model,
-        system: GEO_SYSTEM_PROMPT,
-        messages: [{ role: 'user', content: userPrompt }],
-        maxOutputTokens: 2400,
-        maxRetries: 0,
-        abortSignal: AbortSignal.any([req.signal, AbortSignal.timeout(30000)]),
-      },
-      'poetry-geography',
-      undefined,
-      thinkingConfig ?? { mode: 'disabled', enabled: false },
-      { serverManaged },
-    );
     try {
+      const llmRes = await callLLM(
+        {
+          model,
+          system: GEO_SYSTEM_PROMPT,
+          messages: [{ role: 'user', content: userPrompt }],
+          maxOutputTokens: 2400,
+          maxRetries: 0,
+          abortSignal: AbortSignal.any([req.signal, AbortSignal.timeout(30000)]),
+        },
+        'poetry-geography',
+        undefined,
+        thinkingConfig ?? { mode: 'disabled', enabled: false },
+        { serverManaged },
+      );
       const parsedJson = extractJsonObject(llmRes.text);
       validated = llmResponseSchema.parse(parsedJson);
       break;
-    } catch (parseErr) {
-      log.warn(
-        `Geography JSON parse attempt ${attempt + 1} failed:`,
-        parseErr instanceof Error ? parseErr.message : String(parseErr),
-      );
+    } catch (err) {
+      const rawMsg = err instanceof Error ? err.message : String(err);
+      log.warn(`Geography LLM/JSON attempt ${attempt + 1} failed:`, rawMsg);
+      if (req.signal.aborted) {
+        throw new Error('请求已取消。');
+      }
       if (attempt === 1) {
+        if (/invalid json|unexpected token|fetch failed|timeout|aborted/i.test(rawMsg)) {
+          throw new Error('上游大模型响应异常，请再点一次「寻迹定位」重试。');
+        }
         throw new Error('模型返回的地理数据格式异常，请再点一次「寻迹定位」重试。');
       }
     }

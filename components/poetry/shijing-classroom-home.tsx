@@ -1,5 +1,11 @@
 'use client';
 
+/**
+ * 诗境课堂入口区块。
+ *
+ * 展示代表作品、推荐诗词、用户最近生成的课堂，并在账号切换后重新刷新作品列表。
+ * standalone 用于独立课堂入口布局，普通首页中则作为首页子区段渲染。
+ */
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
@@ -22,6 +28,8 @@ export function ShijingClassroomHome({ standalone = false }: { standalone?: bool
   const authVersion = useShijingAuth((s) => s.authVersion);
   const [recent, setRecent] = useState<StageListItem[]>([]);
 
+  // 访问码通过后读取当前 owner 的最近课程；账号切换会改变 authVersion，
+  // 因此重新请求可避免旧账号的作品继续停留在界面上。
   useEffect(() => {
     if (!gateOpen) return;
     let active = true;

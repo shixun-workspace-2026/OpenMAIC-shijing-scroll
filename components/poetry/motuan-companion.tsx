@@ -10,7 +10,8 @@ import {
   type PointerEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeftRight, X } from 'lucide-react';
+import { ArrowLeftRight, Trash2, X } from 'lucide-react';
+import { useShijingAuth } from '@/lib/store/shijing-auth';
 import {
   clampAxis,
   computeMotuanStrollTarget,
@@ -35,12 +36,46 @@ import {
 import styles from './motuan-companion.module.css';
 
 const POSITION_KEY = 'openmaic.motuan.position';
+const MESSAGES_KEY_PREFIX = 'openmaic.motuan.messages:';
+const MAX_STORED_MESSAGES = 20;
 const QUESTION_LIMIT = 800;
 
 interface LightMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
+}
+
+function readStoredMessages(ownerKey: string): LightMessage[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(`${MESSAGES_KEY_PREFIX}${ownerKey}`) ?? 'null');
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter(
+        (item): item is LightMessage =>
+          Boolean(item) &&
+          typeof item.id === 'string' &&
+          (item.role === 'user' || item.role === 'assistant') &&
+          typeof item.content === 'string' &&
+          item.content.trim().length > 0,
+      )
+      .slice(-MAX_STORED_MESSAGES);
+  } catch {
+    return [];
+  }
+}
+
+function saveStoredMessages(ownerKey: string, list: LightMessage[]): void {
+  try {
+    const key = `${MESSAGES_KEY_PREFIX}${ownerKey}`;
+    if (list.length === 0) {
+      localStorage.removeItem(key);
+    } else {
+      localStorage.setItem(key, JSON.stringify(list.slice(-MAX_STORED_MESSAGES)));
+    }
+  } catch {
+    // Keep messages in memory if storage is unavailable.
+  }
 }
 
 function readPlacement(): MotuanPlacement | null {
@@ -89,7 +124,17 @@ export function MotuanCompanion({
   const [reducedMotion, setReducedMotion] = useState(false);
   const [idleAction, setIdleAction] = useState<MotuanIdleBehavior>('idle');
   const [strollOffsetX, setStrollOffsetX] = useState(0);
-  const [messages, setMessages] = useState<LightMessage[]>([]);
+  const ownerKey = useShijingAuth((s) => s.ownerId || 'guest');
+  const [messagesByOwner, setMessagesByOwner] = useState<Record<string, LightMessage[]>>({});
+  const messages = viewport ? (messagesByOwner[ownerKey] ?? readStoredMessages(ownerKey)) : [];
+  const updateMessages = (updater: (prev: LightMessage[]) => LightMessage[]) => {
+    setMessagesByOwner((prev) => {
+      const current = prev[ownerKey] ?? readStoredMessages(ownerKey);
+      const next = updater(current).slice(-MAX_STORED_MESSAGES);
+      saveStoredMessages(ownerKey, next);
+      return { ...prev, [ownerKey]: next };
+    });
+  };
   const [question, setQuestion] = useState('');
   const [pending, setPending] = useState(false);
   const [justReplied, setJustReplied] = useState(false);
@@ -457,7 +502,7 @@ export function MotuanCompanion({
     requestRef.current = controller;
     const userMsg: LightMessage = { id: `u-${Date.now()}`, role: 'user', content: text };
     const nextHistory = [...messages, userMsg].slice(-10);
-    setMessages(nextHistory);
+    updateMessages((prev) => [...prev, userMsg]);
     if (!overrideText) setQuestion('');
     setPending(true);
     setError('');
@@ -481,7 +526,7 @@ export function MotuanCompanion({
         throw new Error(data.error || '墨团暂时没连上，请稍后再试。');
       }
       if (controller.signal.aborted) return;
-      setMessages((prev) => [
+      updateMessages((prev) => [
         ...prev,
         { id: `a-${Date.now()}`, role: 'assistant', content: data.text.trim() },
       ]);
@@ -612,6 +657,21 @@ export function MotuanCompanion({
               </div>
             </div>
             <div className={styles.headerActions}>
+              {messages.length > 0 && (
+                <button
+                  type="button"
+                  className={styles.iconBtn}
+                  aria-label="清空墨团对话记录"
+                  title="清空对话"
+                  disabled={pending}
+                  onClick={() => {
+                    updateMessages(() => []);
+                    setError('');
+                  }}
+                >
+                  <Trash2 size={14} />
+                </button>
+              )}
               <button
                 type="button"
                 className={styles.iconBtn}

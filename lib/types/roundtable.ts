@@ -1,4 +1,6 @@
-export const USER_AVATAR = '/avatars/user.png';
+import { SCHOLAR_USER_AVATAR } from '@/lib/poetry/yunjian';
+
+export const USER_AVATAR = SCHOLAR_USER_AVATAR;
 
 export type ParticipantRole = 'teacher' | 'student' | 'user';
 

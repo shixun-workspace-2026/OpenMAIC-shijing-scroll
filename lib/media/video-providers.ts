@@ -38,7 +38,10 @@ export const VIDEO_PROVIDERS: Record<VideoProviderId, VideoProviderConfig> = {
     name: 'Wan (Alibaba Cloud)',
     requiresApiKey: true,
     defaultBaseUrl: 'https://dashscope.aliyuncs.com',
-    models: [{ id: 'wan2.6-i2v-flash', name: 'Wan 2.6 I2V Flash' }],
+    models: [
+      { id: 'wan2.6-i2v-flash', name: 'Wan 2.6 I2V Flash' },
+      { id: 'wan2.7-i2v-2026-04-25', name: 'Wan 2.7 I2V (First & Last Frame)' },
+    ],
     supportedAspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4'],
     supportedDurations: Array.from({ length: 14 }, (_, index) => index + 2),
     supportedResolutions: ['720p', '1080p'],

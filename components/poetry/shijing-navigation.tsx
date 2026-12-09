@@ -24,6 +24,7 @@ export function ShijingNavigation({ onNavigate }: { onNavigate: (href: string) =
   const path = usePathname();
   const directory = useRef<HTMLDetailsElement>(null);
   const home = path === '/';
+  const classroom = /^\/classroom\/[^/]+/.test(path);
   const activeSection = /^\/(poems|classroom|generation-preview)(\/|$)/.test(path)
     ? '/classrooms'
     : entries.find(([href]) => path === href || (href !== '/' && path.startsWith(href + '/')))?.[0];
@@ -73,7 +74,7 @@ export function ShijingNavigation({ onNavigate }: { onNavigate: (href: string) =
   );
 
   return (
-    <header className={styles.header} data-home={home}>
+    <header className={styles.header} data-home={home} data-classroom={classroom}>
       <div className={styles.bar}>
         <Link
           href="/"

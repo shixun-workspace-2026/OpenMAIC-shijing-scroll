@@ -1,6 +1,7 @@
 import type { Pool } from 'pg';
+import type { AiChatEvidenceItem } from '@/lib/poetry/ai-chat-logs';
 import type { ScrollPoet } from '@/lib/poetry/scroll-poets';
-import { normalizePoetryQuery } from '@/lib/server/poetry-library';
+import { retrieveChatPoetry } from '@/lib/server/poetry-chat-knowledge';
 
 const profiles: Record<string, string> = {
   'li-bai': '说话舒展明快，喜欢用山水和月色打比方。解读时可联系唐代漫游诗、山水想象与乡思。',
@@ -17,27 +18,36 @@ const profiles: Record<string, string> = {
   'nalan-xingde': '说话简净含蓄，可从风雪、灯火和羁旅的细节读出乡思。',
 };
 
+export interface PoetKnowledgeResult {
+  readonly promptText: string;
+  readonly evidence: AiChatEvidenceItem[];
+}
+
 /** Supply local excerpts only from the current poet and titles named in the question. */
-export async function poetKnowledge(pool: Pool, poet: ScrollPoet, question: string) {
+export async function poetKnowledgeWithEvidence(
+  pool: Pool,
+  poet: ScrollPoet,
+  question: string,
+): Promise<PoetKnowledgeResult> {
   const profile = profiles[poet.slug] ?? '';
+  const defaultWorkEvidence: AiChatEvidenceItem = {
+    source: '长卷核校原文',
+    title: `${poet.dynasty} · ${poet.name}《${poet.work}》`,
+    snippet: poet.verse,
+  };
   const authors = poet.slug === 'nalan-xingde' ? [poet.name, '納蘭性德'] : [poet.name];
-  try {
-    const result = await pool.query<{ title: string; excerpt: string }>(
-      `SELECT title, left(concat_ws(E'\n', paragraphs->>0, paragraphs->>1,
-        paragraphs->>2, paragraphs->>3, paragraphs->>4, paragraphs->>5), 1250) AS excerpt
-       FROM poetry_library
-       WHERE normalized_author = ANY($1::text[]) AND char_length(normalized_title) >= 2
-         AND strpos($2, normalized_title) > 0
-       ORDER BY char_length(normalized_title) DESC, id
-       LIMIT 2`,
-      [authors.map(normalizePoetryQuery), normalizePoetryQuery(question)],
-    );
-    const excerpts = result.rows.map(
-      ({ title, excerpt }) => `诗库资料《${title}》节选\n${excerpt}`,
-    );
-    return [profile, ...excerpts].filter(Boolean).join('\n');
-  } catch {
-    // The inline verified verse remains available while the local library imports.
-    return profile;
-  }
+  const retrieved = await retrieveChatPoetry(pool, { question, authors });
+  const mentionsDefaultWork = question.includes(poet.work);
+  const evidence =
+    retrieved.evidence.length > 0 && !mentionsDefaultWork
+      ? retrieved.evidence
+      : [defaultWorkEvidence, ...retrieved.evidence];
+  return {
+    promptText: [profile, retrieved.promptText].filter(Boolean).join('\n'),
+    evidence,
+  };
+}
+
+export async function poetKnowledge(pool: Pool, poet: ScrollPoet, question: string) {
+  return (await poetKnowledgeWithEvidence(pool, poet, question)).promptText;
 }

@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ShijingAuthMenu } from '@/components/poetry/auth-menu';
+import { AdminNavigation } from '@/app/admin/admin-navigation';
 import { useAccessCodeGateOpen } from '@/components/access-code-guard';
 import { useShijingAuth } from '@/lib/store/shijing-auth';
 import type {
@@ -390,6 +391,7 @@ function UserManagementContent() {
           <ShijingAuthMenu />
         </nav>
       </header>
+      {allowed && <AdminNavigation />}
       <div className={styles.heading}>
         <div>
           <p className={styles.eyebrow}>诗境 · 管理书案</p>
@@ -492,6 +494,12 @@ function UserManagementContent() {
                       <Pencil size={15} />
                       修改昵称
                     </button>
+                    <Link
+                      href={`/admin/ai-logs?${new URLSearchParams({ ownerId: `user:${detail.user.id}`, ownerName: `${detail.user.displayName} (@${detail.user.username})` })}`}
+                      className={styles.secondary}
+                    >
+                      查看 AI 对话日志
+                    </Link>
                   </div>
                   <div className={styles.sectionTitle}>
                     <h2>

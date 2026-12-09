@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
+import { resolveFfmpegPath } from '@/lib/server/ffmpeg';
 
 type CameraMotion = 'push-in' | 'pull-out' | 'pan-left' | 'pan-right';
 
@@ -14,6 +15,9 @@ export async function renderPanZoom(
   if (!(options.duration >= 1 && options.duration <= 15)) {
     throw new Error('A local poetry shot must be between 1 and 15 seconds');
   }
+  options.signal?.throwIfAborted();
+  const ffmpegPath = await resolveFfmpegPath();
+  if (!ffmpegPath) throw new Error('FFmpeg binary is not available on this server');
   options.signal?.throwIfAborted();
   const directory = await mkdtemp(join(tmpdir(), 'poetry-camera-'));
   try {
@@ -37,7 +41,7 @@ export async function renderPanZoom(
     const filter = `zoompan=z='${zoom}':x='${x}':y='(ih-ih/zoom)/2':d=1:s=1280x720:fps=24`;
     await new Promise<void>((resolve, reject) => {
       const child = spawn(
-        process.env.FFMPEG_PATH?.trim() || 'ffmpeg',
+        ffmpegPath,
         [
           '-hide_banner',
           '-loglevel',

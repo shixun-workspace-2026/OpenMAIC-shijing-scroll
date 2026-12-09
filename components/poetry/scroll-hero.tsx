@@ -26,7 +26,6 @@ import {
 import generatedMotionAnchors from '@/lib/poetry/gestures-v6.json';
 import layeredScrollManifest from '@/lib/poetry/layered-scroll-scenes.json';
 import { localRecitationSource, recitationReferences } from '@/lib/poetry/scroll-audio';
-import { ScrollMusic } from './scroll-music';
 import { useShijingBgm, useShijingBgmDuck } from './shijing-bgm-provider';
 import styles from './scroll-hero.module.css';
 
@@ -896,7 +895,6 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
         <p className={styles.verseBand} data-scroll-caption data-poet={versePoet.slug}>
           {versePoet.dynasty} · {versePoet.name}《{versePoet.work}》
         </p>
-        <ScrollMusic reciting={voiceStatus === 'playing'} />
       </div>
       <div
         className={styles.viewport}

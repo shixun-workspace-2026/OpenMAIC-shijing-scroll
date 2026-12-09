@@ -66,7 +66,11 @@ export async function generateImageStep(
   }
 
   authorizeMediaModel(connection, 'image', model);
-  if (input.options.referenceImages?.length && providerId !== 'openai-image') {
+  if (
+    input.options.referenceImages?.length &&
+    providerId !== 'openai-image' &&
+    providerId !== 'seedream'
+  ) {
     throw new Error(
       'The configured image provider does not support the poetry reference-image tool',
     );

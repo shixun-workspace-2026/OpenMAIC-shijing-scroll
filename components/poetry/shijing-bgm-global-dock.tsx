@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { ShijingBgmControl } from './shijing-bgm-control';
+import { useShijingBgmDuck } from './shijing-bgm-provider';
 import styles from './shijing-bgm-control.module.css';
 
 /**
@@ -11,15 +12,18 @@ import styles from './shijing-bgm-control.module.css';
  * Pages that already render an inline `<ShijingBgmControl />` in their top
  * header mark it with `data-shijing-bgm-control="inline"`. Whenever the active
  * route does not contain an inline control (e.g. plaza, poet biography pages,
- * admin panels, or any standalone route), this dock automatically reveals a
- * compact bottom-right pill so the user can always toggle or adjust BGM from
- * anywhere in the app.
+ * or standalone routes), this dock automatically reveals a compact bottom-right
+ * pill. On `/admin/*` management pages, BGM is silenced and the dock is hidden.
  */
 export function ShijingBgmGlobalDock() {
   const pathname = usePathname();
+  const isAdminRoute = pathname === '/admin' || pathname.startsWith('/admin/');
   const [hasInlineControl, setHasInlineControl] = useState(true);
 
+  useShijingBgmDuck('admin-route', isAdminRoute);
+
   useEffect(() => {
+    if (isAdminRoute) return;
     const sync = () => {
       const found = Boolean(document.querySelector('[data-shijing-bgm-control="inline"]'));
       setHasInlineControl(found);
@@ -38,9 +42,9 @@ export function ShijingBgmGlobalDock() {
       window.cancelAnimationFrame(raf);
       observer.disconnect();
     };
-  }, [pathname]);
+  }, [pathname, isAdminRoute]);
 
-  if (hasInlineControl) return null;
+  if (isAdminRoute || hasInlineControl) return null;
 
   return (
     <div className={styles.globalDock}>

@@ -94,6 +94,9 @@ export async function generateWithSeedream(
   options: ImageGenerationOptions,
 ): Promise<ImageGenerationResult> {
   const baseUrl = config.baseUrl || DEFAULT_BASE_URL;
+  const references = (options.referenceImages ?? []).map(
+    ({ base64, mimeType }) => `data:${mimeType};base64,${base64}`,
+  );
 
   const url = `${resolveArkRoot(baseUrl)}/images/generations`;
   const response = await mediaFetchFor(config)(url, {
@@ -109,6 +112,7 @@ export async function generateWithSeedream(
       prompt: options.prompt,
       size: resolveSeedreamSize(options),
       watermark: false,
+      ...(references.length ? { image: references.length === 1 ? references[0] : references } : {}),
     }),
   });
 

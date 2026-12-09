@@ -64,6 +64,10 @@ function plan() {
 }
 
 describe('poetry plan', () => {
+  it('converts retired local camera shots into AI video requests', () => {
+    const validated = validatePoetryPlan(plan(), poem);
+    expect(validated.shots[0].method).toBe('image-to-video');
+  });
   it('repairs a whole-film cue clock into the shot-local clock before validation', () => {
     const draft = plan();
     draft.shots[0]!.durationMs = 6000;
@@ -134,7 +138,7 @@ describe('poetry plan', () => {
       available.add(request.elementId);
     }
     expect(requests[0].referenceOnly).toBe(true);
-    expect(requests[2]).toMatchObject({ videoMethod: 'pan-zoom', duration: 12 });
+    expect(requests[2]).toMatchObject({ videoMethod: 'image-to-video', duration: 12 });
     expect(result.value[1].mediaGenerations?.at(-1)?.elementId).toBe(requests[2].elementId);
   });
   it('uses the canonical text and lets four lines share one frame and shot', () => {

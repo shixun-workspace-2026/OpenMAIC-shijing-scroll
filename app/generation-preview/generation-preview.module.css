@@ -194,8 +194,9 @@
 }
 .current h2 {
   margin: var(--space-sm) 0;
-  font: 500 1.65rem/1.45 var(--font-display);
+  font: 500 clamp(1.25rem, 1.45vw, 1.5rem)/1.4 var(--font-display);
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 .current > p {
   font-size: var(--text-sm);
@@ -223,15 +224,16 @@
 .stepButton {
   display: flex;
   align-items: center;
-  gap: var(--space-md);
+  gap: 10px;
   width: 100%;
-  padding: var(--space-md) 6px;
-  margin: 0 -6px;
+  padding: var(--space-md) 8px;
+  margin: 0;
   border: 0;
   border-radius: var(--radius-small);
   background: transparent;
   color: inherit;
   text-align: left;
+  white-space: normal;
   transition:
     background-color 0.15s ease,
     color 0.15s ease;
@@ -274,8 +276,13 @@
   flex: 1;
   min-width: 0;
   font-size: var(--text-sm);
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 .stepStatus {
+  flex-shrink: 0;
+  white-space: nowrap;
   font-size: var(--text-xs);
 }
 .reviewEntry {
@@ -873,7 +880,7 @@
     padding-inline: max(72px, calc((100% - 1440px) / 2));
   }
   .layout.production {
-    grid-template-columns: minmax(250px, 0.9fr) minmax(0, 1.9fr) minmax(230px, 0.82fr);
+    grid-template-columns: minmax(240px, 0.85fr) minmax(0, 1.85fr) minmax(276px, 0.9fr);
     align-items: start;
   }
   .production > .context {
@@ -882,7 +889,5 @@
   .production > .workspace {
     position: sticky;
     top: var(--space-lg);
-    padding-left: var(--space-md);
-    border-left: 1px solid var(--color-rule);
   }
 }

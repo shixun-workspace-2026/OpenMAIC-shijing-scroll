@@ -78,6 +78,7 @@ next-env.d.ts
 # docs
 /docs/*
 !/docs/feihualing-corpus.md
+!/docs/agent-boundaries.md
 # Eval results
 eval/whiteboard-shapes/results/
 eval/whiteboard-layout/results/

@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import sharp from 'sharp';
 import { z } from 'zod';
 import {
   accountRoute,
@@ -12,9 +13,10 @@ import {
   galleryPhotos,
   readGalleryState,
   refreshPhotoCandidates,
+  filterDownloadableGeoPhotos,
   saveGallerySelection,
 } from '@/lib/server/poetry-geo-photos';
-import { downloadGeoPhoto } from '@/lib/server/poetry-geo-photo-review';
+import { createUploadedGeoPhoto, downloadGeoPhoto } from '@/lib/server/poetry-geo-photo-review';
 
 export const runtime = 'nodejs';
 const placeSchema = z.object({
@@ -29,6 +31,10 @@ const writeSchema = placeSchema
     blockedIds: z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(200),
   })
   .strict();
+const uploadSchema = placeSchema.extend({
+  revision: z.coerce.number().int().min(0),
+});
+const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 
 export async function GET(request: NextRequest) {
   return accountRoute(async () => {
@@ -44,13 +50,20 @@ export async function GET(request: NextRequest) {
     let state = await readGalleryState(profile);
     if (request.nextUrl.searchParams.get('search') === '1') {
       // The one-hour cache also prevents repeated administrator clicks burning quota.
-      if (state.candidatesAt <= Date.now() - 3_600_000) await refreshPhotoCandidates(profile);
+      if (
+        request.nextUrl.searchParams.get('force') === '1' ||
+        state.candidatesAt <= Date.now() - 3_600_000
+      )
+        await refreshPhotoCandidates(profile);
       state = await readGalleryState(profile);
     }
     const catalog = curatedPhotos(profile);
+    const safeCandidates = await filterDownloadableGeoPhotos(state.candidates);
+    const safeReviewed = await filterDownloadableGeoPhotos(state.reviewed);
+    const safeSelected = state.selected ? await filterDownloadableGeoPhotos(state.selected) : null;
     const candidates = [
       ...new Map(
-        [...catalog, ...state.candidates, ...state.reviewed, ...(state.selected ?? [])].map((p) => [
+        [...catalog, ...safeCandidates, ...safeReviewed, ...(safeSelected ?? [])].map((p) => [
           p.id,
           p,
         ]),
@@ -110,5 +123,107 @@ export async function PUT(request: NextRequest) {
       await ensureGallerySchema(tx);
       return saveGallerySelection(tx, profile, parsed.data);
     });
+  });
+}
+
+export async function POST(request: NextRequest) {
+  return accountRoute(async () => {
+    const url = new URL(request.url);
+    const host = request.headers.get('host');
+    if (host) {
+      if (!/^[a-zA-Z0-9.\-:[\]]+$/.test(host)) throw new AccountRequestError(400, '请求地址无效。');
+      url.host = host;
+    }
+    const uploadRequest = new Request(url, request);
+    const result = await accountTransaction(
+      uploadRequest,
+      { admin: true, multipart: true },
+      async (tx) => {
+        let form: FormData;
+        try {
+          form = await uploadRequest.formData();
+        } catch {
+          throw new AccountRequestError(400, '上传表单无法读取。');
+        }
+        const parsed = uploadSchema.safeParse({
+          place: form.get('place'),
+          modernName: form.get('modernName') ?? '',
+          revision: form.get('revision'),
+        });
+        if (!parsed.success) throw new AccountRequestError(400, '地点或图库版本无效，请重新加载。');
+        const file = form.get('file');
+        if (!(file instanceof File)) throw new AccountRequestError(400, '请选择一张图片。');
+        if (file.size === 0 || file.size > MAX_UPLOAD_BYTES)
+          throw new AccountRequestError(413, '图片大小需在 1 字节到 8 MB 之间。');
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
+          throw new AccountRequestError(415, '仅支持 JPG、PNG 或 WebP 图片。');
+
+        let bytes: Buffer;
+        try {
+          const decoded = sharp(Buffer.from(await file.arrayBuffer()), {
+            limitInputPixels: 40_000_000,
+            animated: false,
+          });
+          const metadata = await decoded.metadata();
+          if (!metadata.width || !metadata.height || metadata.width < 200 || metadata.height < 200)
+            throw new Error('图片尺寸过小。');
+          bytes = await decoded
+            .rotate()
+            .resize({ width: 1600, height: 1200, fit: 'inside', withoutEnlargement: true })
+            .jpeg({ quality: 88 })
+            .toBuffer();
+        } catch (error) {
+          if (error instanceof AccountRequestError) throw error;
+          throw new AccountRequestError(400, '文件无法解码为有效图片。');
+        }
+
+        const profile = resolvePhotoProfile(parsed.data.place, parsed.data.modernName);
+        await ensureGallerySchema(tx);
+        await tx.query(
+          'INSERT INTO poetry_geo_galleries (place_key) VALUES ($1) ON CONFLICT DO NOTHING',
+          [profile.key],
+        );
+        await tx.query('SELECT place_key FROM poetry_geo_galleries WHERE place_key=$1 FOR UPDATE', [
+          profile.key,
+        ]);
+        const state = await readGalleryState(profile, tx);
+        if (state.revision !== parsed.data.revision)
+          throw new AccountRequestError(409, '图库已更新，请重新加载后再上传。');
+
+        const caption =
+          file.name
+            .replace(/[\\/\0-\x1f]/g, '')
+            .trim()
+            .slice(0, 120) || profile.name;
+        const upload = createUploadedGeoPhoto({ bytes, caption });
+        await tx.query(
+          'INSERT INTO poetry_geo_photo_uploads (upload_id, bytes, mime_type) VALUES ($1, $2, $3)',
+          [upload.uploadId, bytes, 'image/jpeg'],
+        );
+        const candidates = [
+          ...new Map(
+            [...state.candidates, upload.photo].map((photo) => [photo.id, photo]),
+          ).values(),
+        ];
+        await tx.query(
+          `UPDATE poetry_geo_galleries SET candidates_json=$2::jsonb, candidates_at=NOW(),
+           revision=revision+1, updated_at=NOW() WHERE place_key=$1`,
+          [profile.key, JSON.stringify(candidates)],
+        );
+        return {
+          revision: state.revision + 1,
+          uploadId: upload.uploadId,
+          photo: {
+            ...upload.photo,
+            url: `/api/admin/geography/photos?${new URLSearchParams({
+              place: parsed.data.place,
+              modernName: parsed.data.modernName,
+              photoId: upload.photo.id,
+            })}`,
+          },
+        };
+      },
+    );
+    return Response.json(result, { status: 201 });
   });
 }

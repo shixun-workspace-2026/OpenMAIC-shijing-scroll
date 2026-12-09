@@ -9,7 +9,9 @@ import {
 } from '@/lib/poetry/geo-photo-policy';
 import type { Queryable } from './shijing-auth';
 import { AccountRequestError } from './shijing-account-route';
-import { reviewGeoPhotos } from './poetry-geo-photo-review';
+import { filterDownloadableGeoPhotos, reviewGeoPhotos } from './poetry-geo-photo-review';
+
+export { filterDownloadableGeoPhotos } from './poetry-geo-photo-review';
 
 export const photoId = (url: string) => createHash('sha256').update(url).digest('hex');
 export interface GalleryState {
@@ -51,6 +53,12 @@ export async function ensureGallerySchema(tx?: Queryable): Promise<void> {
       review_expires_at TIMESTAMPTZ,
       policy_version TEXT NOT NULL DEFAULT '',
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`);
+    await db.query(`CREATE TABLE IF NOT EXISTS poetry_geo_photo_uploads (
+      upload_id UUID PRIMARY KEY,
+      bytes BYTEA NOT NULL,
+      mime_type TEXT NOT NULL CHECK (mime_type = 'image/jpeg'),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
   };
   // A caller's transaction owns its DDL; never share a promise for uncommitted DDL.
@@ -204,8 +212,13 @@ export async function collectPhotoCandidates(profile: PhotoProfile): Promise<Geo
   }
   return candidates.slice(0, 16);
 }
-export async function refreshPhotoCandidates(profile: PhotoProfile): Promise<GeoPhoto[]> {
-  const candidates = await collectPhotoCandidates(profile);
+export async function refreshPhotoCandidates(
+  profile: PhotoProfile,
+  options: { validate?: boolean } = {},
+): Promise<GeoPhoto[]> {
+  const collected = await collectPhotoCandidates(profile);
+  const candidates =
+    options.validate === false ? collected : await filterDownloadableGeoPhotos(collected);
   const db = await pool();
   if (db)
     await db.query(
@@ -224,7 +237,7 @@ async function autoReview(profile: PhotoProfile, baseline: GalleryState): Promis
     const candidates =
       baseline.candidatesAt > Date.now() - 3_600_000
         ? baseline.candidates
-        : await refreshPhotoCandidates(profile);
+        : await refreshPhotoCandidates(profile, { validate: false });
     const reviewed = await reviewGeoPhotos(
       profile,
       candidates.filter((p) => !baseline.blocked.includes(p.id)),
@@ -260,7 +273,8 @@ export async function resolveGallery(profile: PhotoProfile, options: { review?: 
       await autoReview(profile, state);
       state = await readGalleryState(profile);
     }
-    return { photos: galleryPhotos(state, catalog), revision: state.revision };
+    const photos = await filterDownloadableGeoPhotos(galleryPhotos(state, catalog));
+    return { photos, revision: state.revision };
   } catch {
     // A DB outage cannot bypass an administrator block or explicit empty override.
     return { photos: process.env.DATABASE_URL?.trim() ? [] : catalog, revision: 0 };

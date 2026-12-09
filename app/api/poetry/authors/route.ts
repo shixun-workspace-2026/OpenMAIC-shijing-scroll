@@ -14,13 +14,10 @@ export async function GET(request: NextRequest) {
   try {
     const data = await searchPoetryAuthors(q, dynasty, page, pageSize);
     return NextResponse.json(data);
-  } catch (error) {
+  } catch {
     return NextResponse.json(
       {
-        error:
-          error instanceof Error
-            ? error.message
-            : '诗人列传读取失败，请确认数据库已导入 poetry_authors 表。',
+        error: '诗人列传暂时无法加载，请稍后重试。',
       },
       { status: 500 },
     );

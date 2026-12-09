@@ -9,8 +9,9 @@ import {
   type PoetMessage,
 } from '@/lib/poetry/poet-conversations';
 import { getScrollPoet } from '@/lib/poetry/scroll-poets';
+import { createAiTraceId, inferAiReplyStatus, recordAiChatLog } from '@/lib/server/ai-chat-logs';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
-import { poetKnowledge } from '@/lib/server/poet-knowledge';
+import { poetKnowledgeWithEvidence } from '@/lib/server/poet-knowledge';
 import {
   appendPoetTurn,
   getPoetThreadStorage,
@@ -18,6 +19,7 @@ import {
   readPoetThread,
 } from '@/lib/server/poet-conversations';
 import { resolveModel } from '@/lib/server/resolve-model';
+import { POETRY_AGENT_BOUNDARIES } from '@/lib/server/poetry-agent-boundaries';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -36,6 +38,11 @@ function unavailable(headers: Headers) {
 
 function fail(headers: Headers, status: number, error: string) {
   return Response.json({ error }, { status, headers });
+}
+
+function resolvedModelLabel(resolved: { providerId?: string; modelId?: string }): string {
+  if (resolved.providerId && resolved.modelId) return `${resolved.providerId}:${resolved.modelId}`;
+  return resolved.modelId || resolved.providerId || '';
 }
 
 export async function GET(request: NextRequest, { params }: Params) {
@@ -98,20 +105,24 @@ export async function POST(request: NextRequest, { params }: Params) {
       return fail(headers, 503, '语言模型暂未配置，请检查模型设置。');
     }
 
+    const traceId = createAiTraceId();
+    const modelLabel = resolvedModelLabel(resolved);
+    const startedAt = Date.now();
     const question: PoetMessage = { id: randomUUID(), role: 'user', content };
+    const knowledge = await poetKnowledgeWithEvidence(storage.pool, poet, content);
     let text: string;
     try {
-      const context = await poetKnowledge(storage.pool, poet, content);
       const result = await callLLM(
         {
           model: resolved.model,
           system: [
+            POETRY_AGENT_BOUNDARIES,
             `你扮演${poet.dynasty}文学人物${poet.name}的 AI 对谈角色。以下是本页核选的文本。`,
             `作品《${poet.work}》，诗句「${poet.verse}」。`,
-            context,
+            knowledge.promptText,
             '面向中小学生，用通俗中文回答。谈这首作品时结合上面的具体字句。不要杜撰原文、史料、出处或生平，无法确认时明确说明。',
-            '可以第一人称演绎，但涉及历史事实或作者心理时，标明史实、文本解读和想象的区别。现代话题以现代知识回答，不假称知晓历史人物的真实想法。',
-            '问题可以涉及诗词与日常。内容须适龄，尊重隐私，不索取个人信息。按需使用简洁 Markdown。',
+            '可以第一人称演绎，但涉及历史事实或作者心理时，标明史实、文本解读和想象的区别。现代专业话题按职责边界引导，不假称知晓历史人物的真实想法。',
+            '问题围绕诗词、文学与相关历史文化。内容须适龄，尊重隐私，不索取个人信息。按需使用简洁 Markdown。',
           ].join('\n'),
           messages: [...previous.slice(-12), question].map(({ role, content }) => ({
             role,
@@ -128,16 +139,47 @@ export async function POST(request: NextRequest, { params }: Params) {
       );
       text = result.text.trim();
     } catch {
+      void recordAiChatLog({
+        traceId,
+        agent: 'poet',
+        agentLabel: `诗人对话 · ${poet.name}`,
+        ownerId,
+        userInput: content,
+        assistantOutput: '模型暂未给出回复。',
+        evidence: knowledge.evidence,
+        model: modelLabel,
+        status: 'error',
+        latencyMs: Date.now() - startedAt,
+        pool: storage.pool,
+      });
       return fail(headers, 502, '模型暂未给出回复，请稍后重试。');
     }
     if (!text) return fail(headers, 502, '模型返回了空白回复，请稍后重试。');
     if (request.signal.aborted) return fail(headers, 408, '本次请求已中断。');
+
+    const latencyMs = Date.now() - startedAt;
+    void recordAiChatLog({
+      traceId,
+      agent: 'poet',
+      agentLabel: `诗人对话 · ${poet.name}`,
+      ownerId,
+      userInput: content,
+      assistantOutput: text,
+      evidence: knowledge.evidence,
+      model: modelLabel,
+      status: inferAiReplyStatus('poet', text),
+      latencyMs,
+      pool: storage.pool,
+    });
 
     try {
       const thread = await appendPoetTurn(storage, scope, stored, question, {
         id: randomUUID(),
         role: 'assistant',
         content: text,
+        traceId,
+        evidence: knowledge.evidence,
+        model: modelLabel,
       });
       if (!thread) {
         return fail(headers, 409, '对话已在其他窗口更新，请重新打开该会话后发送。');

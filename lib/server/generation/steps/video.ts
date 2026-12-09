@@ -115,6 +115,10 @@ export async function generateVideoStep(
 
   // Normalize options against provider capabilities
   const options = normalizeVideoOptions(providerId, input.options);
+  // Existing courses may retain a last frame after switching to a first-frame model.
+  if (providerId === 'wan' && model === 'wan2.6-i2v-flash') {
+    delete options.endImage;
+  }
   if (input.options.startImage && input.options.duration) {
     const durations =
       providerId === 'kling' && /^kling-v3/.test(model)

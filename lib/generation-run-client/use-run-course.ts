@@ -223,6 +223,9 @@ export function useRunCourse(input: { classroomId: string; ready: boolean }): {
     const outlines = view.outline?.outlines ?? store.outlines;
     const completed = view.state === 'completed';
     useStageStore.setState({
+      ...(store.stage?.id === input.classroomId && view.outline?.poetryPlan
+        ? { poetryPlan: view.outline.poetryPlan }
+        : {}),
       generationStatus: generationStatusOfRun(view.state),
       failedOutlines: failedOutlinesOfRun(view, outlines),
       ...(completed ? { generationComplete: true, generatingOutlines: [] } : {}),

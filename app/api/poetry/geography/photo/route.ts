@@ -60,7 +60,7 @@ export async function GET(request: NextRequest) {
         url: `/api/poetry/geography/photo?${query}`,
         caption: p.caption,
         source: p.source,
-        sourceLabel: `${p.review === 'human' ? '精选实景' : '实景摄影'} · ${p.source === 'amap' ? '高德地图' : p.source === 'wikipedia' ? '维基百科' : '百度百科'}`,
+        sourceLabel: `${p.review === 'human' ? '精选实景' : '实景摄影'} · ${p.source === 'upload' ? '管理员上传' : p.source === 'amap' ? '高德地图' : p.source === 'wikipedia' ? '维基百科' : '百度百科'}`,
         pageUrl: p.pageUrl,
       };
     });

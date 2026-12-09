@@ -528,7 +528,7 @@ export function PoetryFilmModal({ open, onOpenChange, manifest }: PoetryFilmModa
     burnSubtitles &&
     activeSegment?.kind === 'shot' &&
     activeShotManifest &&
-    (activeShotManifest.verseText || activeShotManifest.caption);
+    activeShotManifest.verseText;
   const atEnd = timeline.totalDurationMs > 0 && playheadMs >= timeline.totalDurationMs - 80;
 
   return (
@@ -629,13 +629,6 @@ export function PoetryFilmModal({ open, onOpenChange, manifest }: PoetryFilmModa
                 {activeShotManifest.verseText && (
                   <div className={styles.subtitleVerse}>{activeShotManifest.verseText}</div>
                 )}
-                {activeShotManifest.caption &&
-                  activeShotManifest.caption !== activeShotManifest.verseText && (
-                    <div className={styles.subtitleCaption}>
-                      <span className={styles.captionDot} aria-hidden="true" />
-                      {activeShotManifest.caption}
-                    </div>
-                  )}
               </div>
             )}
 

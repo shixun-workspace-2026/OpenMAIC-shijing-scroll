@@ -38,6 +38,7 @@ export function mediaSlotStatus(slot: StoryboardMediaSlot, media: RunView['media
   if (state?.status === 'failed') return '生成失败';
   if (state?.status === 'disabled') return '未启用';
   if (state?.status === 'generating') return '生成中';
+  if (!slot.request && !state) return '未安排生成';
   const dependencies = slot.request ? poetryMediaDependencies(slot.request) : [];
   if (dependencies.some((id) => media[id]?.status === 'failed')) return '前置素材失败';
   if (dependencies.some((id) => media[id]?.status === 'disabled')) return '前置素材未启用';
@@ -69,11 +70,7 @@ export function mediaStoryboard(view: RunView) {
     const video =
       shot.method === 'still'
         ? undefined
-        : slot(
-            poetryShotElementId(plan!, shot.id),
-            shot.method === 'pan-zoom' ? '推拉运镜' : '视频片段',
-            'video',
-          );
+        : slot(poetryShotElementId(plan!, shot.id), '视频片段', 'video');
     images.forEach((image) => used.add(image.id));
     if (video) used.add(video.id);
     const verseIds = new Set(plan!.cues.filter((c) => c.shotId === shot.id).map((c) => c.verseId));
@@ -116,10 +113,19 @@ export function mediaStoryboard(view: RunView) {
   }
   const images = new Map(shots.flatMap((s) => s.images.map((image) => [image.id, image] as const)));
   const videos = new Map(shots.flatMap((s) => (s.video ? [[s.video.id, s.video] as const] : [])));
+  const allSlots = new Map(
+    [
+      ...shots.flatMap((shot) => [...shot.images, ...(shot.video ? [shot.video] : [])]),
+      ...references,
+      ...other,
+    ].map((item) => [item.id, item] as const),
+  );
   return {
     shots,
     references,
     other,
+    allSlots: [...allSlots.values()],
+    unscheduled: [...allSlots.values()].filter((item) => !item.request && !item.state),
     totals: {
       images: images.size,
       imagesReady: [...images.values()].filter((s) => isMediaGenerated(s.state)).length,

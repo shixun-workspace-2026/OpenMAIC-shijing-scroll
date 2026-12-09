@@ -51,15 +51,18 @@ export async function generateWithWan(
   control?: PolledTaskControl,
 ): Promise<VideoGenerationResult> {
   const model = requireModel(config.model, 'Wan');
-  if (model !== 'wan2.6-i2v-flash') throw new Error('The Wan adapter supports wan2.6-i2v-flash');
+  const usesMediaProtocol = model === 'wan2.7-i2v-2026-04-25';
+  if (model !== 'wan2.6-i2v-flash' && !usesMediaProtocol)
+    throw new Error('The Wan adapter supports wan2.6-i2v-flash and wan2.7-i2v-2026-04-25');
   if (!options.startImage) throw new Error('Wan image-to-video requires a first frame');
-  if (options.endImage) throw new Error('Wan 2.6 image-to-video supports a first frame only');
+  if (options.endImage && !usesMediaProtocol)
+    throw new Error('Wan 2.6 image-to-video supports a first frame only');
   const duration = options.duration ?? 5;
   if (!Number.isInteger(duration) || duration < 2 || duration > 15) {
-    throw new Error('Wan 2.6 shot duration must be an integer between 2 and 15 seconds');
+    throw new Error('Wan shot duration must be an integer between 2 and 15 seconds');
   }
   const resolution = options.resolution ?? '720p';
-  if (!['720p', '1080p'].includes(resolution)) throw new Error('Wan 2.6 requires 720p or 1080p');
+  if (!['720p', '1080p'].includes(resolution)) throw new Error('Wan requires 720p or 1080p');
   return runPolledTask<VideoGenerationResult>({
     submit: async () => {
       const data = await wanRequest(
@@ -71,11 +74,19 @@ export async function generateWithWan(
           headers: { 'Content-Type': 'application/json', 'X-DashScope-Async': 'enable' },
           body: JSON.stringify({
             model,
-            input: { prompt: options.prompt, img_url: options.startImage },
+            input: usesMediaProtocol
+              ? {
+                  prompt: options.prompt,
+                  media: [
+                    { type: 'first_frame', url: options.startImage },
+                    ...(options.endImage ? [{ type: 'last_frame', url: options.endImage }] : []),
+                  ],
+                }
+              : { prompt: options.prompt, img_url: options.startImage },
             parameters: {
               resolution: resolution.toUpperCase(),
               duration,
-              audio: options.generateAudio ?? false,
+              ...(!usesMediaProtocol ? { audio: options.generateAudio ?? false } : {}),
               prompt_extend: false,
               watermark: false,
             },
@@ -118,7 +129,8 @@ export async function generateWithWan(
       return { status: 'pending' };
     },
     intervalMs: 15_000,
-    maxAttempts: 40,
+    // Keep following the paid task until the provider finishes or the run is cancelled.
+    maxAttempts: Number.POSITIVE_INFINITY,
     label: 'Wan video generation',
     signal: options.signal,
     control,

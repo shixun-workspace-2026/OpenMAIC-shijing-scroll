@@ -34,6 +34,24 @@ beforeEach(() => {
 });
 
 describe('the load-time fence of a run course', () => {
+  it('loads the saved poetry source and clears it when switching or resetting courses', async () => {
+    const poetryPlan = { poemId: 'custom-poem', verses: [{ id: 'v1', text: '朝辞白帝彩云间，' }] };
+    loadStageData.mockResolvedValueOnce(course('poetry', { poetryPlan }));
+    await useStageStore.getState().loadFromStorage('poetry');
+    expect(useStageStore.getState().poetryPlan).toEqual(poetryPlan);
+    loadStageData.mockResolvedValueOnce(course('other', {}));
+    await useStageStore.getState().loadFromStorage('other');
+    expect(useStageStore.getState().poetryPlan).toBeNull();
+    loadStageData.mockResolvedValueOnce(course('poetry', { poetryPlan }));
+    await useStageStore.getState().loadFromStorage('poetry');
+    useStageStore.getState().setStage(course('new', {}).stage);
+    expect(useStageStore.getState().poetryPlan).toBeNull();
+    loadStageData.mockResolvedValueOnce(course('poetry', { poetryPlan }));
+    await useStageStore.getState().loadFromStorage('poetry');
+    useStageStore.getState().clearStore();
+    expect(useStageStore.getState().poetryPlan).toBeNull();
+  });
+
   it('fences a course whose run is followable and not complete', async () => {
     loadStageData.mockResolvedValueOnce(
       course('stage-a', { producer: 'server-job', producerRef: 'run-AAAAAAAAAAAAAAAA' }),

@@ -5,6 +5,7 @@
  * server-side Pi agent loop.
  */
 import { attachInteractiveState } from '@/lib/chat/pi/interactive-state-evidence';
+import { createClassroomAiChatLog } from '@/lib/server/classroom-ai-chat-log';
 import { ModelAuthorizationError } from '@/lib/server/model-config/model-authorization';
 import { PiGeminiNativeRequiredError } from '@/lib/server/model-config/pi-gemini-route';
 import { SlotRequirementError } from '@/lib/server/model-config/llm';
@@ -155,6 +156,7 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
       model: languageModel,
       apiKey: resolvedApiKey,
       providerId,
+      modelId,
       modelInfo,
       thinkingConfig: resolvedThinkingConfig,
     } = await resolveModel({
@@ -199,8 +201,10 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
 
     const { readable, writable } = new TransformStream();
     const writer = writable.getWriter();
+    const chatLog = createClassroomAiChatLog(body, principal.ownerId, `${providerId}:${modelId}`);
 
     const send: SendEvent = async (event) => {
+      chatLog.observe(event);
       await writer.write(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
     };
 
@@ -327,24 +331,10 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
               ? body.storeState.whiteboardManualVisibilityRevision
               : 0,
         });
-
-        if (signal.aborted) {
-          stopHeartbeat();
-          await writer.close();
-          return;
-        }
-
-        stopHeartbeat();
-        await writer.close();
       } catch (error) {
         stopHeartbeat();
 
         if (signal.aborted) {
-          try {
-            await writer.close();
-          } catch {
-            /* already closed */
-          }
           return;
         }
 
@@ -354,9 +344,18 @@ async function chat(req: NextRequest, principal: OwnerPrincipal): Promise<Respon
             type: 'error',
             data: { message: error instanceof Error ? error.message : String(error) },
           });
-          await writer.close();
         } catch {
           /* writer may already be closed */
+        }
+      } finally {
+        stopHeartbeat();
+        // Await the write before ending the stream so request teardown cannot
+        // drop a completed answer's administrator log.
+        await chatLog.save(signal.aborted).catch(() => log.warn('Classroom chat log unavailable'));
+        try {
+          await writer.close();
+        } catch {
+          /* client disconnected */
         }
       }
     })();

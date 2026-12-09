@@ -1,5 +1,11 @@
 'use client';
 
+/**
+ * 首页“诗境导览”区块。
+ *
+ * features 是完整功能入口，shortcuts 是次级入口；两者都拦截普通左键链接，
+ * 交给父组件执行翻页导航和滚动位置保存。
+ */
 import type { MouseEvent } from 'react';
 import { ArrowRight } from 'lucide-react';
 import styles from './scroll-discover.module.css';
@@ -90,6 +96,8 @@ const shortcuts = [
 
 export function ScrollDiscover({ onNavigate }: { readonly onNavigate: (href: string) => void }) {
   function openPage(event: MouseEvent<HTMLAnchorElement>, href: string) {
+    // 保留浏览器对新窗口、修饰键和非左键的原生链接行为，
+    // 普通点击才使用站内翻页动画。
     if (
       event.defaultPrevented ||
       event.button !== 0 ||

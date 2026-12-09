@@ -7,6 +7,9 @@ import {
 } from '@/lib/media/media-task-resolution';
 import { customPoemFromInput, findPoem, poemCourseTitle, poems } from './catalog';
 import { poetryShotElementId } from './media-plan';
+import type { PoetryPlan } from './plan';
+import type { SceneOutline } from '@/lib/types/generation';
+import { allocatedMediaReference } from '@/lib/media/pending-media-allocations';
 
 export const FILM_TITLE_CARD_MS = 2400;
 export const FILM_END_CARD_MS = 2400;
@@ -27,12 +30,20 @@ export interface PoetryFilmShot {
   readonly narrationText: string;
   readonly audioIds: readonly string[];
   readonly defaultDurationMs: number;
+  /** Per-shot recitation performance cue authored in `PoetryPlan.cues[].recitation` (never spoken literally). */
+  readonly recitationCue?: string;
+  /** Position of this shot in the poem's emotional arc (`establish` / `trigger` / `develop` / `turn` / `resolve`). */
+  readonly narrativeRole?: PoetryPlan['shots'][number]['narrativeRole'];
+  /** Matching story-arc beat from `PoetryPlan.storyArc`. */
+  readonly storyArcBeat?: string;
 }
 
 export interface PoetryFilmManifest {
   readonly stageId: string;
   readonly title: string;
   readonly subtitle: string;
+  /** Whole-poem recitation tone & emotional baseline from `PoetryPlan.recitationDirection`. */
+  readonly recitationDirection?: string;
   readonly shots: readonly PoetryFilmShot[];
 }
 
@@ -68,29 +79,11 @@ function stripHtml(raw: string): string {
     .trim();
 }
 
-function cleanLine(text: string): string {
-  return text.replace(/^[•·\-—\d.\s]+/, '').trim();
-}
-
 function splitMeaningfulLines(text: string): string[] {
   return text
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
-}
-
-function looksLikePoemLine(line: string): boolean {
-  const cleaned = line.trim();
-  if (cleaned.length < 4 || cleaned.length > 26) return false;
-  if (/^[•·\-—]/.test(cleaned)) return false;
-  if (/[：:→]|——/.test(cleaned)) return false;
-  if (/^\d{1,2}$/.test(cleaned)) return false;
-  // Classical verse lines usually contain Chinese characters and end with CJK punctuation
-  // or consist mostly of Chinese characters.
-  const cjkCount = (cleaned.match(/[\u4e00-\u9fff]/g) ?? []).length;
-  if (cjkCount < 4) return false;
-  if (/[，。！？；]$/.test(cleaned)) return true;
-  return cjkCount / cleaned.length >= 0.72 && cleaned.length <= 16;
 }
 
 function extractPoemTitleAndSubtitle(
@@ -159,7 +152,8 @@ function findCaptionForVideo(
     const verticalGap = tTop - vBottom;
     if (verticalGap < -24 || verticalGap > 90) continue;
 
-    const distance = Math.abs(verticalGap) + Math.abs((tLeft + tRight) / 2 - (vLeft + vRight) / 2) * 0.2;
+    const distance =
+      Math.abs(verticalGap) + Math.abs((tLeft + tRight) / 2 - (vLeft + vRight) / 2) * 0.2;
     if (!best || distance < best.distance) {
       best = { text: singleLine, distance };
     }
@@ -169,21 +163,56 @@ function findCaptionForVideo(
 
 function extractVerseLinesFromSlide(
   textElements: readonly { el: PPTTextElement; text: string }[],
-  sceneTitle: string,
-  usedCaptions: ReadonlySet<string>,
+  originalVerses: readonly string[],
 ): string[] {
-  const candidates: string[] = [];
-  for (const item of textElements) {
-    const single = item.text.replace(/\s+/g, ' ').trim();
-    if (usedCaptions.has(single)) continue;
-    if (single === sceneTitle.trim()) continue;
-    const lines = splitMeaningfulLines(item.text);
-    const verseMatches = lines.filter(looksLikePoemLine);
-    if (verseMatches.length > 0) {
-      candidates.push(...verseMatches);
-    }
+  // HTML spans can split a verse. Match only known original words, then return
+  // the saved edition (including its punctuation), never surrounding prose.
+  const words = (text: string) => text.replace(/[\s\p{P}]/gu, '');
+  const slideTexts = textElements.map(({ text }) => words(text));
+  return originalVerses.filter((verse) => {
+    const original = words(verse);
+    return original.length > 0 && slideTexts.some((text) => text.includes(original));
+  });
+}
+
+function versesForShot(plan: PoetryPlan, shotId: string, spokenVerseIds?: Set<string>): string {
+  const ids = new Set(plan.cues.filter((cue) => cue.shotId === shotId).map((cue) => cue.verseId));
+  return plan.verses
+    .filter((verse) => ids.has(verse.id) && !spokenVerseIds?.has(verse.id))
+    .map((verse) => {
+      spokenVerseIds?.add(verse.id);
+      return verse;
+    })
+    .map((verse) => verse.text)
+    .join(' ');
+}
+
+function recitationForShot(plan: PoetryPlan, shotId: string): string {
+  const cues = plan.cues
+    .filter((cue) => cue.shotId === shotId)
+    .map((cue) => cue.recitation.trim())
+    .filter(Boolean);
+  return [...new Set(cues)].join('；');
+}
+
+function storyArcBeatForRole(
+  plan: PoetryPlan,
+  role: PoetryPlan['shots'][number]['narrativeRole'] | undefined,
+): string {
+  if (!plan.storyArc || !role) return '';
+  switch (role) {
+    case 'establish':
+      return plan.storyArc.opening ?? '';
+    case 'trigger':
+    case 'develop':
+      return plan.storyArc.development ?? '';
+    case 'turn':
+      return plan.storyArc.turn ?? '';
+    case 'resolve':
+      return plan.storyArc.resolution ?? '';
+    default:
+      return '';
   }
-  return candidates;
 }
 
 function distributeItems<T>(items: readonly T[], buckets: number): T[][] {
@@ -225,14 +254,21 @@ export function extractPoetryFilmFromScenes(
   stage: Pick<Stage, 'id' | 'name'> | null | undefined,
   scenes: readonly Scene[],
   mediaTasks: Readonly<Record<string, MediaTaskLookupEntry>> = {},
+  poetryPlan?: PoetryPlan | null,
+  outlines: readonly SceneOutline[] = [],
 ): PoetryFilmManifest {
   const stageId = stage?.id ?? 'poetry-film';
   const orderedScenes = [...scenes].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   const seenRefs = new Set<string>();
   const shots: PoetryFilmShot[] = [];
   const allTextLines: string[] = [];
+  const spokenVerseIds = new Set<string>();
+  const shotOrder = new Map<string, number>();
+  const bracketTitle = stage?.name.match(/《([^》]+)》/)?.[1];
+  const curated = poems.find((poem) => poem.title === (bracketTitle ?? stage?.name.trim()));
+  const originalVerses = poetryPlan?.verses.map((verse) => verse.text) ?? curated?.verses ?? [];
 
-  for (const scene of orderedScenes) {
+  for (const [sceneIndex, scene] of orderedScenes.entries()) {
     if (scene?.content?.type !== 'slide') continue;
     const elements: readonly PPTElement[] = scene.content.canvas?.elements ?? [];
     const videoElements = sortVideoElementsInReadingOrder(
@@ -249,11 +285,50 @@ export function extractPoetryFilmFromScenes(
 
     if (videoElements.length === 0) continue;
 
+    const outline = outlines.find((item) => item.order === scene.order);
+    const lesson =
+      poetryPlan?.lessons?.find((item) => item.id === outline?.id) ??
+      (poetryPlan?.lessons?.length === orderedScenes.length
+        ? poetryPlan.lessons[sceneIndex]
+        : undefined);
+    const lessonShotIds = new Set(
+      poetryPlan?.cues
+        .filter((cue) => lesson?.verseIds.includes(cue.verseId))
+        .map((cue) => cue.shotId),
+    );
+    const plannedVideos =
+      poetryPlan?.shots.filter((shot) => shot.method !== 'still' && lessonShotIds.has(shot.id)) ??
+      [];
+    const requestedVideos = (outline?.mediaGenerations ?? [])
+      .filter((request) => request.type === 'video' && !request.referenceOnly)
+      .map((request) =>
+        poetryPlan?.shots.find(
+          (shot) => poetryShotElementId(poetryPlan, shot.id) === request.elementId,
+        ),
+      );
+    const sceneBindings =
+      requestedVideos.length === videoElements.length && requestedVideos.every(Boolean)
+        ? requestedVideos
+        : plannedVideos.length === videoElements.length
+          ? plannedVideos
+          : [];
+
     const resolvedVideos = videoElements
-      .map((el) => {
+      .map((el, videoIndex) => {
         const binding = resolveVideoMediaForElement(mediaTasks, el, stageId, elements);
         const videoRef = binding.sourceRef || el.src || '';
-        return { el, videoRef, posterRef: binding.posterRef };
+        const planShot =
+          poetryPlan?.shots.find((shot) => {
+            const logicalRef = poetryShotElementId(poetryPlan, shot.id);
+            const task = mediaTasks[logicalRef];
+            return (
+              logicalRef === binding.mediaRef ||
+              logicalRef === el.id ||
+              (task?.stageId === stageId && task.objectUrl === videoRef) ||
+              allocatedMediaReference(stageId, logicalRef)?.assetId === videoRef
+            );
+          }) ?? sceneBindings[videoIndex];
+        return { el, videoRef, posterRef: binding.posterRef, planShot };
       })
       .filter((item) => {
         if (!item.videoRef || seenRefs.has(item.videoRef)) return false;
@@ -264,9 +339,10 @@ export function extractPoetryFilmFromScenes(
     if (resolvedVideos.length === 0) continue;
 
     const captions = resolvedVideos.map((item) => findCaptionForVideo(item.el, textElements));
-    const captionSet = new Set(captions.filter(Boolean));
-    const slideVerses = extractVerseLinesFromSlide(textElements, scene.title ?? '', captionSet);
-    const verseBuckets = distributeItems(slideVerses, resolvedVideos.length);
+    // Planned courses use cue IDs only. Classroom explanations never supply recitation text.
+    const slideVerses = poetryPlan ? [] : extractVerseLinesFromSlide(textElements, originalVerses);
+    const unboundVideos = resolvedVideos.filter((item) => !item.planShot);
+    const verseBuckets = distributeItems(slideVerses, unboundVideos.length);
 
     const speechActions = (scene.actions ?? []).filter(
       (action): action is Extract<NonNullable<Scene['actions']>[number], { type: 'speech' }> =>
@@ -275,13 +351,10 @@ export function extractPoetryFilmFromScenes(
     const speechBuckets = distributeItems(speechActions, resolvedVideos.length);
 
     resolvedVideos.forEach((item, idx) => {
-      const bucketVerses = verseBuckets[idx];
       const verseText =
-        bucketVerses.length > 0
-          ? bucketVerses.join(' ')
-          : slideVerses.length > 0
-            ? slideVerses.join(' ')
-            : cleanLine(scene.title || `第 ${shots.length + 1} 镜`);
+        item.planShot && poetryPlan
+          ? versesForShot(poetryPlan, item.planShot.id, spokenVerseIds)
+          : (verseBuckets[unboundVideos.indexOf(item)] ?? []).join(' ');
       const bucketSpeech = speechBuckets[idx];
       const audioIds = bucketSpeech
         .map((action) => action.audioId)
@@ -291,8 +364,23 @@ export function extractPoetryFilmFromScenes(
         .filter(Boolean)
         .join(' ');
 
+      const id = `${scene.id}:${item.el.id}`;
+      if (item.planShot && poetryPlan) {
+        shotOrder.set(id, poetryPlan.shots.indexOf(item.planShot));
+      }
+      const recitationCue =
+        item.planShot && poetryPlan ? recitationForShot(poetryPlan, item.planShot.id) : '';
+      const narrativeRole = item.planShot?.narrativeRole;
+      const storyArcBeat =
+        item.planShot && poetryPlan
+          ? storyArcBeatForRole(poetryPlan, item.planShot.narrativeRole)
+          : '';
+      const defaultDurationMs = item.planShot?.durationMs
+        ? Math.min(FILM_MAX_SHOT_MS, Math.max(FILM_MIN_SHOT_MS, item.planShot.durationMs))
+        : FILM_DEFAULT_SHOT_MS;
+
       shots.push({
-        id: `${scene.id}:${item.el.id}`,
+        id,
         index: shots.length + 1,
         sceneId: scene.id,
         sceneTitle: scene.title || `第 ${scene.order + 1} 幕`,
@@ -302,17 +390,27 @@ export function extractPoetryFilmFromScenes(
         caption: captions[idx] || '',
         narrationText,
         audioIds,
-        defaultDurationMs: FILM_DEFAULT_SHOT_MS,
+        defaultDurationMs,
+        ...(recitationCue ? { recitationCue } : {}),
+        ...(narrativeRole ? { narrativeRole } : {}),
+        ...(storyArcBeat ? { storyArcBeat } : {}),
       });
     });
   }
 
   const { title, subtitle } = extractPoemTitleAndSubtitle(stage?.name ?? '', allTextLines);
+  const recitationDirection = poetryPlan?.recitationDirection?.trim() || undefined;
   return {
     stageId,
     title,
     subtitle,
-    shots,
+    ...(recitationDirection ? { recitationDirection } : {}),
+    shots:
+      poetryPlan && shots.every((shot) => shotOrder.has(shot.id))
+        ? [...shots]
+            .sort((a, b) => shotOrder.get(a.id)! - shotOrder.get(b.id)!)
+            .map((shot, index) => ({ ...shot, index: index + 1 }))
+        : shots,
   };
 }
 
@@ -345,6 +443,7 @@ export function extractPoetryFilmFromRun(view: RunView): PoetryFilmManifest {
   const plan = view.outline?.poetryPlan;
   const shots: PoetryFilmShot[] = [];
   const usedElementIds = new Set<string>();
+  const spokenVerseIds = new Set<string>();
 
   if (plan) {
     const seenVideoAssetIds = new Set<string>();
@@ -359,16 +458,9 @@ export function extractPoetryFilmFromRun(view: RunView): PoetryFilmManifest {
       seenVideoAssetIds.add(media.assetId);
       usedElementIds.add(elementId);
 
-      const shotCues = plan.cues.filter((cue) => cue.shotId === shot.id);
-      const verseText =
-        shotCues
-          .map((cue) => plan.verses.find((v) => v.id === cue.verseId)?.text)
-          .filter(Boolean)
-          .join(' ') || shot.storyBeat;
-      const recitation = shotCues
-        .map((cue) => cue.recitation)
-        .filter(Boolean)
-        .join(' ');
+      const verseText = versesForShot(plan, shot.id, spokenVerseIds);
+      const recitationCue = recitationForShot(plan, shot.id);
+      const storyArcBeat = storyArcBeatForRole(plan, shot.narrativeRole);
 
       shots.push({
         id: `run:${shot.id}`,
@@ -379,12 +471,15 @@ export function extractPoetryFilmFromRun(view: RunView): PoetryFilmManifest {
         ...(media.posterAssetId ? { posterRef: media.posterAssetId } : {}),
         verseText,
         caption: shot.storyBeat,
-        narrationText: recitation,
+        narrationText: '',
         audioIds: [],
         defaultDurationMs: Math.min(
           FILM_MAX_SHOT_MS,
           Math.max(FILM_MIN_SHOT_MS, shot.durationMs || FILM_DEFAULT_SHOT_MS),
         ),
+        ...(recitationCue ? { recitationCue } : {}),
+        narrativeRole: shot.narrativeRole,
+        ...(storyArcBeat ? { storyArcBeat } : {}),
       });
     }
   }
@@ -400,7 +495,7 @@ export function extractPoetryFilmFromRun(view: RunView): PoetryFilmManifest {
       sceneTitle: `第 ${shots.length + 1} 镜`,
       videoRef: media.assetId,
       ...(media.posterAssetId ? { posterRef: media.posterAssetId } : {}),
-      verseText: `${title} · 第 ${shots.length + 1} 镜`,
+      verseText: '',
       caption: '',
       narrationText: '',
       audioIds: [],
@@ -408,10 +503,12 @@ export function extractPoetryFilmFromRun(view: RunView): PoetryFilmManifest {
     });
   }
 
+  const recitationDirection = plan?.recitationDirection?.trim() || undefined;
   return {
     stageId,
     title,
     subtitle,
+    ...(recitationDirection ? { recitationDirection } : {}),
     shots,
   };
 }
@@ -432,8 +529,14 @@ export function computePoetryFilmTimeline(
   const endCardMs = options?.endCardMs ?? FILM_END_CARD_MS;
   const rawCrossfade = options?.crossfadeMs ?? FILM_CROSSFADE_MS;
 
-  const rawDurations: Array<{ kind: 'title' | 'shot' | 'end'; shotIndex: number; durationMs: number }> = [
-    ...(titleCardMs > 0 ? [{ kind: 'title' as const, shotIndex: -1, durationMs: titleCardMs }] : []),
+  const rawDurations: Array<{
+    kind: 'title' | 'shot' | 'end';
+    shotIndex: number;
+    durationMs: number;
+  }> = [
+    ...(titleCardMs > 0
+      ? [{ kind: 'title' as const, shotIndex: -1, durationMs: titleCardMs }]
+      : []),
     ...shotDurationsMs.map((dur, idx) => ({
       kind: 'shot' as const,
       shotIndex: idx,
@@ -444,9 +547,7 @@ export function computePoetryFilmTimeline(
 
   const minDur = rawDurations.reduce((min, seg) => Math.min(min, seg.durationMs), Infinity);
   const crossfadeMs =
-    rawDurations.length > 1
-      ? Math.max(0, Math.min(rawCrossfade, Math.floor(minDur * 0.35)))
-      : 0;
+    rawDurations.length > 1 ? Math.max(0, Math.min(rawCrossfade, Math.floor(minDur * 0.35))) : 0;
 
   const segments: PoetryFilmSegmentTiming[] = [];
   let cursorMs = 0;
@@ -495,11 +596,13 @@ export function buildPoetryFilmSrt(
     if (seg.kind !== 'shot') continue;
     const shot = manifest.shots[seg.shotIndex];
     if (!shot) continue;
-    const lines = [shot.verseText, shot.caption].filter((line) => line.trim().length > 0);
+    const lines = [shot.verseText].filter((line) => line.trim().length > 0);
     if (lines.length === 0) continue;
     const start = seg.startMs + Math.min(250, Math.floor(seg.durationMs * 0.1));
     const end = Math.max(start + 400, seg.endMs - Math.min(250, Math.floor(seg.durationMs * 0.1)));
-    cues.push(`${seq}\n${formatSrtTimestamp(start)} --> ${formatSrtTimestamp(end)}\n${lines.join('\n')}`);
+    cues.push(
+      `${seq}\n${formatSrtTimestamp(start)} --> ${formatSrtTimestamp(end)}\n${lines.join('\n')}`,
+    );
     seq += 1;
   }
 

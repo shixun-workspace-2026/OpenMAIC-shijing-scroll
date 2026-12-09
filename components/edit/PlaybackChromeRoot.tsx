@@ -353,10 +353,15 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     // Whenever a classroom contains generated video clips, enter on 'recitation' first
     // and let the learner switch freely between both modes with companions live on both.
     const mediaTasks = useMediaGenerationStore((s) => s.tasks);
+    const poetryPlan = useStageStore((s) => s.poetryPlan);
+    const poetryOutlines = useStageStore((s) => s.outlines);
     const hasPoetryFilm = useMemo(() => hasClassroomVideoClips(scenes), [scenes]);
     const poetryFilmManifest = useMemo(
-      () => (hasPoetryFilm ? extractPoetryFilmFromScenes(stage, scenes, mediaTasks) : null),
-      [hasPoetryFilm, stage, scenes, mediaTasks],
+      () =>
+        hasPoetryFilm
+          ? extractPoetryFilmFromScenes(stage, scenes, mediaTasks, poetryPlan, poetryOutlines)
+          : null,
+      [hasPoetryFilm, stage, scenes, mediaTasks, poetryPlan, poetryOutlines],
     );
     const [stageViewMode, setStageViewMode] = useState<ClassroomStageViewMode>('lecture');
     const stageModeInitRef = useRef<string | null>(null);
@@ -2149,7 +2154,9 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                   isLecturing={
                     effectiveStageViewMode === 'recitation'
                       ? recitationPlaying
-                      : engineMode === 'playing' || playbackView?.phase === 'lecturePlaying'
+                      : engineMode === 'playing' ||
+                        playbackView?.phase === 'lecturePlaying' ||
+                        Boolean(speakingAgentId)
                   }
                   stageContext={yunjianStageContext}
                   openRequest={yunjianOpenRequest}

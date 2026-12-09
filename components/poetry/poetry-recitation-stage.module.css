@@ -42,18 +42,26 @@
 .cornerWillow {
   left: -4px;
   top: -4px;
-  width: clamp(180px, min(22vw, 38vh), 330px);
-  opacity: 0.78;
+  width: clamp(165px, min(18vw, 28vh), 240px);
+  opacity: 0.76;
   transform-origin: 0% 0%;
   animation: stageWillowSway 11.5s ease-in-out infinite;
 }
 .cornerPlum {
-  right: -2px;
-  top: -2px;
-  width: clamp(220px, min(28vw, 48vh), 410px);
-  opacity: 0.86;
+  right: -4px;
+  top: -4px;
+  width: clamp(175px, min(19vw, 30vh), 255px);
+  opacity: 0.76;
   transform-origin: 100% 0%;
   animation: stagePlumBreathe 14s ease-in-out infinite;
+}
+@media (max-height: 760px) {
+  .cornerWillow {
+    width: clamp(135px, 21vh, 185px);
+  }
+  .cornerPlum {
+    width: clamp(145px, 22vh, 195px);
+  }
 }
 :global(.dark) .cornerWillow,
 :global(.dark) .cornerPlum {

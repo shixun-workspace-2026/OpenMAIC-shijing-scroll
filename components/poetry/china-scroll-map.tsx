@@ -59,7 +59,8 @@ export function projectChina(lng: number, lat: number): [number, number] {
   const x = padX + ((lng - MIN_LNG) / (MAX_LNG - MIN_LNG)) * (VIEW_W - padX * 2);
   const my = mercatorY(lat);
   const y = padY + ((MAX_MY - my) / (MAX_MY - MIN_MY)) * (VIEW_H - padY * 2);
-  return [x, y];
+  // Round to 2 decimal places so Node SSR and browser V8 produce identical SVG attributes.
+  return [Math.round(x * 100) / 100, Math.round(y * 100) / 100];
 }
 
 function ringToPath(ring: readonly number[][]): string {
@@ -645,8 +646,8 @@ export function ChinaScrollMap({
                   <path d={d} className={styles.routeUnder} />
                   <path d={d} className={styles.routeFlow} />
                   <text
-                    x={mx}
-                    y={my - 10 * invScale}
+                    x={mx.toFixed(1)}
+                    y={(my - 10 * invScale).toFixed(1)}
                     textAnchor="middle"
                     className={styles.routeLabel}
                     style={{ fontSize: `${Math.max(8.5, 11 * invScale).toFixed(1)}px` }}

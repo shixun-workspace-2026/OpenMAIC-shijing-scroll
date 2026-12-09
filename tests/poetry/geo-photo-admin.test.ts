@@ -1,5 +1,6 @@
 import { PGlite } from '@electric-sql/pglite';
 import { NextRequest } from 'next/server';
+import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({ db: null as unknown as PGlite }));
 vi.mock('@/lib/persistence/server-provider', () => ({
@@ -8,13 +9,18 @@ vi.mock('@/lib/persistence/server-provider', () => ({
     withTransaction: (body: (tx: unknown) => Promise<unknown>) => state.db.transaction(body),
   }),
 }));
-vi.mock('@/lib/server/poetry-geo-photo-review', () => ({
-  reviewGeoPhotos: vi.fn(async () => []),
-  downloadGeoPhoto: vi.fn(async () => ({
-    bytes: Buffer.from([255, 216, 255]),
-    contentType: 'image/jpeg',
-  })),
-}));
+vi.mock('@/lib/server/poetry-geo-photo-review', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/server/poetry-geo-photo-review')>();
+  return {
+    ...actual,
+    reviewGeoPhotos: vi.fn(async () => []),
+    filterDownloadableGeoPhotos: vi.fn(async (photos: unknown[]) => photos),
+    downloadGeoPhoto: vi.fn(async () => ({
+      bytes: Buffer.from([255, 216, 255]),
+      contentType: 'image/jpeg',
+    })),
+  };
+});
 vi.mock('@/lib/server/identity/with-owner', () => ({
   withRequestOwner: (req: Request, body: (p: unknown, h: Headers) => Promise<Response>) =>
     body({ ownerId: 'anon:test' }, new Headers()),
@@ -22,7 +28,7 @@ vi.mock('@/lib/server/identity/with-owner', () => ({
 import { ensureAuthSchema, hashSessionToken } from '@/lib/server/shijing-auth';
 import { ensureGallerySchema, readGalleryState } from '@/lib/server/poetry-geo-photos';
 import { resolvePhotoProfile } from '@/lib/poetry/geo-photo-policy';
-import { GET, PUT } from '@/app/api/admin/geography/photos/route';
+import { GET, POST, PUT } from '@/app/api/admin/geography/photos/route';
 import { GET as publicGallery } from '@/app/api/poetry/geography/photo/route';
 import { reviewGeoPhotos } from '@/lib/server/poetry-geo-photo-review';
 const admin = 'a'.repeat(64),
@@ -72,6 +78,64 @@ describe('administrator gallery persistence and public media', () => {
     expect((await GET(request(url, user))).status).toBe(403);
     expect((await PUT(request(url, user, {}))).status).toBe(403);
     expect((await PUT(request(url, admin, {}, 'https://elsewhere.example'))).status).toBe(403);
+  });
+  it('lets an administrator upload a validated image into the current place gallery', async () => {
+    const gallery = await (await GET(request(url))).json();
+    const bytes = await sharp({
+      create: { width: 640, height: 360, channels: 3, background: '#52785f' },
+    })
+      .jpeg()
+      .toBuffer();
+    const makeRequest = (token: string, file: File) => {
+      const form = new FormData();
+      form.set('place', '姑苏城');
+      form.set('modernName', '江苏省苏州市');
+      form.set('revision', String(gallery.revision));
+      form.set('file', file);
+      return new NextRequest(`http://localhost/api/admin/geography/photos`, {
+        method: 'POST',
+        headers: { cookie: `shijing_session=${token}` },
+        body: form,
+      });
+    };
+    expect(
+      (await POST(makeRequest(user, new File([bytes], 'bridge.jpg', { type: 'image/jpeg' }))))
+        .status,
+    ).toBe(403);
+    const response = await POST(
+      makeRequest(admin, new File([bytes], '平江桥.JPG', { type: 'image/jpeg' })),
+    );
+    expect(response.status, await response.clone().text()).toBe(201);
+    const uploaded = await response.json();
+    expect(uploaded.photo.source).toBe('upload');
+    expect(uploaded.photo.caption).toBe('平江桥.JPG');
+    const stored = await state.db.query(
+      'SELECT bytes, mime_type FROM poetry_geo_photo_uploads WHERE upload_id=$1',
+      [uploaded.uploadId],
+    );
+    expect(stored.rows[0].mime_type).toBe('image/jpeg');
+    expect((stored.rows[0].bytes as Uint8Array).length).toBeGreaterThan(100);
+    expect((await GET(request(url))).status).toBe(200);
+    const badForm = new FormData();
+    badForm.set('place', '姑苏城');
+    badForm.set('modernName', '江苏省苏州市');
+    badForm.set('revision', String(uploaded.revision));
+    badForm.set('file', new File(['not an image'], 'fake.jpg', { type: 'image/jpeg' }));
+    const badResponse = await POST(
+      new NextRequest('http://localhost/api/admin/geography/photos', {
+        method: 'POST',
+        headers: { cookie: `shijing_session=${admin}` },
+        body: badForm,
+      }),
+    );
+    expect(badResponse.status).toBe(400);
+    await state.db.query(
+      "UPDATE poetry_geo_galleries SET candidates_json='[]'::jsonb WHERE place_key=$1",
+      [resolvePhotoProfile('姑苏城', '江苏省苏州市').key],
+    );
+    await state.db.query('DELETE FROM poetry_geo_photo_uploads WHERE upload_id=$1', [
+      uploaded.uploadId,
+    ]);
   });
   it('accepts the browser origin matching Host when Next normalizes the internal URL', async () => {
     const gallery = await (await GET(request(url))).json();

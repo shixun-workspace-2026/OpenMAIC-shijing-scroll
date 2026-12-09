@@ -45,7 +45,7 @@ import { poetBioHref } from '@/lib/poetry/author-types';
 import styles from './generation-preview.module.css';
 import { LivePlan } from './live-plan';
 import { LiveMedia } from './live-media';
-import { isMediaGenerated } from '@/lib/generation-run-client/media-storyboard';
+import { isMediaGenerated, mediaStoryboard } from '@/lib/generation-run-client/media-storyboard';
 import { LiveScenes } from './live-scenes';
 import { MotuanCompanion } from '@/components/poetry/motuan-companion';
 import {
@@ -133,8 +133,8 @@ function GenerationPreviewContent() {
   );
   const scenesDoneEarly = Boolean(
     view &&
-      view.progress.scenesTotal > 0 &&
-      view.progress.scenesCompleted >= view.progress.scenesTotal,
+    view.progress.scenesTotal > 0 &&
+    view.progress.scenesCompleted >= view.progress.scenesTotal,
   );
 
   useEffect(() => {
@@ -390,8 +390,22 @@ function GenerationPreviewContent() {
     poetryMode ? t(`poetryGeneration.steps.${step.id}`) : t(step.title);
   const waitingReview = view.state === 'awaiting_outline_confirmation';
   const completed = view.state === 'completed';
+  const plannedMedia = mediaStoryboard(view);
+  const media = plannedMedia.allSlots.map(
+    (slot) =>
+      slot.state ?? {
+        mediaType: slot.mediaType,
+        status: 'pending' as const,
+        seq: 0,
+      },
+  );
+  const materialsIncomplete = media.some((item) => !isMediaGenerated(item));
+  const imageMedia = media.filter((item) => item.mediaType === 'image');
+  const videoMedia = media.filter((item) => item.mediaType === 'video');
   const currentTitle = completed
-    ? t('poetryGeneration.live.completed')
+    ? materialsIncomplete
+      ? '课件已完成，素材尚未齐备'
+      : '课程与素材已完成'
     : waitingReview
       ? t('poetryGeneration.outlineReady')
       : error
@@ -399,9 +413,6 @@ function GenerationPreviewContent() {
         : isOutlineReady
           ? t('poetryGeneration.outlineReady')
           : stepTitle(activeStep);
-  const media = Object.values(view.media);
-  const imageMedia = media.filter((item) => item.mediaType === 'image');
-  const videoMedia = media.filter((item) => item.mediaType === 'video');
 
   const reviewPanel = isReviewingOutlines ? (
     <div className={styles.review}>
@@ -523,9 +534,13 @@ function GenerationPreviewContent() {
           <div className={styles.sectionLabel}>
             <span>{t('poetryGeneration.live.results')}</span>
             <span>
-              {t(
-                !view.outline ? 'poetryGeneration.live.draftShort' : 'poetryGeneration.live.saved',
-              )}
+              {completed && materialsIncomplete
+                ? '素材未齐'
+                : t(
+                    !view.outline
+                      ? 'poetryGeneration.live.draftShort'
+                      : 'poetryGeneration.live.saved',
+                  )}
             </span>
           </div>
           {!reviewPanel && (
@@ -632,7 +647,9 @@ function GenerationPreviewContent() {
           <div className={styles.sectionLabel}>
             <span>{t('poetryGeneration.progress')}</span>
             <span className={styles.status}>
-              {completed ? (
+              {completed && materialsIncomplete ? (
+                <CirclePause />
+              ) : completed ? (
                 <Check />
               ) : paused ? (
                 <CirclePause />
@@ -641,15 +658,17 @@ function GenerationPreviewContent() {
               ) : (
                 <LoaderCircle className={styles.spin} />
               )}{' '}
-              {t(
-                completed
-                  ? 'poetryGeneration.done'
-                  : paused
-                    ? 'poetryGeneration.paused'
-                    : waitingReview
-                      ? 'poetryGeneration.reviewNeeded'
-                      : 'poetryGeneration.running',
-              )}
+              {completed && materialsIncomplete
+                ? '素材未齐'
+                : t(
+                    completed
+                      ? 'poetryGeneration.done'
+                      : paused
+                        ? 'poetryGeneration.paused'
+                        : waitingReview
+                          ? 'poetryGeneration.reviewNeeded'
+                          : 'poetryGeneration.running',
+                  )}
             </span>
           </div>
           <div className={styles.current} aria-live="polite">
@@ -657,6 +676,13 @@ function GenerationPreviewContent() {
             <h2>{currentTitle}</h2>
             <p className={error ? styles.error : undefined} role={error ? 'alert' : undefined}>
               {error ||
+                (completed
+                  ? materialsIncomplete
+                    ? plannedMedia.unscheduled.length > 0
+                      ? '课件和已入队素材已完成，但方案中还有素材未安排生成，不会自动补齐。'
+                      : '课件已完成，部分图片或视频尚未生成成功。'
+                    : '课件、分镜图和视频均已完成。'
+                  : '') ||
                 statusMessage ||
                 (waitingReview
                   ? t('poetryGeneration.live.confirmHint')

@@ -1,5 +1,7 @@
 'use client';
 import { NotebookExcerptButton } from '@/components/poetry/study-notes/excerpt-button';
+import { AiEvidenceDrawer } from '@/components/poetry/ai-evidence-drawer';
+import type { AiChatEvidenceItem } from '@/lib/poetry/ai-chat-logs';
 
 import Link from 'next/link';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -67,6 +69,19 @@ function textOf(message: Message): string {
   return message.parts.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('');
 }
 
+function cleanPoemQuery(raw?: string): string {
+  if (!raw) return '';
+  const quoted = raw.match(/「([^」]{4,36})」/)?.[1];
+  if (quoted) return quoted.trim();
+  const titled = raw.match(/《([^》]{1,24})》/)?.[1];
+  if (titled) return titled.trim();
+  return raw
+    .replace(/（节选）|\(节选\)/g, '')
+    .replace(/(?:完整朗诵|声画成片|互动课堂|精讲|古诗词|课堂).*$/g, '')
+    .trim()
+    .slice(0, 48);
+}
+
 export interface YunjianStageContext {
   readonly mode: 'recitation' | 'lecture';
   readonly summary?: string;
@@ -96,6 +111,7 @@ export function YunjianCompanion({
     state.scenes.find((item) => item.id === state.currentSceneId),
   );
   const classroomBackPath = `/classroom/${encodeURIComponent(classroomId)}`;
+  const lessonMapQuery = cleanPoemQuery(stageContext?.focusLabel) || cleanPoemQuery(stageName);
 
   // Detect any classical/modern geographic place mentioned in the current lesson or paused verse
   const lessonGeoLandmarks = useMemo(() => {
@@ -122,6 +138,9 @@ export function YunjianCompanion({
   const [question, setQuestion] = useState('');
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [evidenceByMsgId, setEvidenceByMsgId] = useState<
+    Record<string, { traceId?: string; model?: string; evidence?: AiChatEvidenceItem[] }>
+  >({});
   const dialogId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -278,6 +297,17 @@ export function YunjianCompanion({
         throw new Error(result.error || '云间先生暂时未能作答，请稍后重试。');
       }
       if (controller.signal.aborted) return;
+      const assistantId = nanoid();
+      if (result.traceId || Array.isArray(result.evidence)) {
+        setEvidenceByMsgId((prev) => ({
+          ...prev,
+          [assistantId]: {
+            traceId: typeof result.traceId === 'string' ? result.traceId : undefined,
+            model: typeof result.model === 'string' ? result.model : undefined,
+            evidence: Array.isArray(result.evidence) ? result.evidence : undefined,
+          },
+        }));
+      }
       onTurn(classroomId, [
         {
           id: nanoid(),
@@ -286,7 +316,7 @@ export function YunjianCompanion({
           metadata: { originalRole: 'user', senderName: '你' },
         },
         {
-          id: nanoid(),
+          id: assistantId,
           role: 'assistant',
           parts: [{ type: 'text', text: result.text }],
           metadata: {
@@ -372,6 +402,7 @@ export function YunjianCompanion({
               <Link
                 href={buildPoetryMapHref({
                   placeId: lessonGeoLandmarks[0].id,
+                  query: lessonMapQuery || undefined,
                   from: classroomBackPath,
                 })}
                 className={styles.geoQuickPill}
@@ -515,6 +546,7 @@ export function YunjianCompanion({
                     key={landmark.id}
                     href={buildPoetryMapHref({
                       placeId: landmark.id,
+                      query: lessonMapQuery || undefined,
                       from: classroomBackPath,
                     })}
                     className={styles.geoChip}
@@ -570,21 +602,32 @@ export function YunjianCompanion({
                     text={contentText}
                     label="云间先生 · 问诗回答（AI）"
                   />
+                  {evidenceByMsgId[message.id] && (
+                    <AiEvidenceDrawer
+                      traceId={evidenceByMsgId[message.id].traceId}
+                      model={evidenceByMsgId[message.id].model}
+                      evidence={evidenceByMsgId[message.id].evidence}
+                    />
+                  )}
                   {msgLandmarks.length > 0 && (
                     <div className={styles.msgGeoBar} aria-label="前往诗境舆图查看地理实景">
-                      {msgLandmarks.map((landmark) => (
-                        <Link
-                          key={landmark.id}
-                          href={buildPoetryMapHref({
-                            placeId: landmark.id,
-                            from: classroomBackPath,
-                          })}
-                          className={styles.geoChip}
-                        >
-                          <Compass size={12} aria-hidden="true" />
-                          舆图实景 · {landmark.name} →
-                        </Link>
-                      ))}
+                      {msgLandmarks.map((landmark) => {
+                        const msgQuery = cleanPoemQuery(contentText) || lessonMapQuery;
+                        return (
+                          <Link
+                            key={landmark.id}
+                            href={buildPoetryMapHref({
+                              placeId: landmark.id,
+                              query: msgQuery || undefined,
+                              from: classroomBackPath,
+                            })}
+                            className={styles.geoChip}
+                          >
+                            <Compass size={12} aria-hidden="true" />
+                            舆图实景 · {landmark.name} →
+                          </Link>
+                        );
+                      })}
                     </div>
                   )}
                 </div>

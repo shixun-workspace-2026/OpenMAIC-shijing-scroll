@@ -16,7 +16,11 @@ vi.mock('@/lib/ai/llm', () => ({ callLLM: vi.fn() }));
 import { callLLM } from '@/lib/ai/llm';
 import { validatePublicUrlForSSRF } from '@/lib/server/ssrf-guard';
 import { fetchWithRedirectValidation } from '@/lib/server/fetch-with-redirect-validation';
-import { downloadGeoPhoto, reviewGeoPhotos } from '@/lib/server/poetry-geo-photo-review';
+import {
+  downloadGeoPhoto,
+  filterDownloadableGeoPhotos,
+  reviewGeoPhotos,
+} from '@/lib/server/poetry-geo-photo-review';
 import { resolvePhotoProfile, type GeoPhoto } from '@/lib/poetry/geo-photo-policy';
 const photo: GeoPhoto = {
   id: 'good',
@@ -61,6 +65,16 @@ describe('atlas visual review and bounded media downloads', () => {
     await expect(downloadGeoPhoto(photo)).rejects.toThrow();
     vi.mocked(fetchWithRedirectValidation).mockResolvedValueOnce(await imageResponse(200, 100));
     await expect(downloadGeoPhoto(photo)).rejects.toThrow('清晰度');
+  });
+
+  it('filters stale or inaccessible candidates before storing them in the gallery', async () => {
+    vi.mocked(fetchWithRedirectValidation).mockImplementation(async (url) =>
+      String(url).includes('expired') ? new Response('expired', { status: 404 }) : imageResponse(),
+    );
+    const second = { ...photo, id: 'expired', imageUrl: 'https://example.com/expired.jpg' };
+    expect((await filterDownloadableGeoPhotos([photo, second])).map((item) => item.id)).toEqual([
+      'good',
+    ]);
   });
   it('does not publish candidates when the configured model lacks vision', async () => {
     model.vision = false;

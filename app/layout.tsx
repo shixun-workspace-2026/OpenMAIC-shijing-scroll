@@ -51,9 +51,12 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: 'OpenMAIC',
-  description:
-    'The open-source AI interactive classroom. Upload a PDF to instantly generate an immersive, multi-agent learning experience.',
+  title: '诗境',
+  description: '一诗一境 · 古诗词多智能体声画互动课堂与沉浸导读平台。',
+  icons: {
+    icon: '/shijing-mark.svg',
+    shortcut: '/shijing-mark.svg',
+  },
 };
 
 export default async function RootLayout({

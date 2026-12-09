@@ -122,7 +122,7 @@ export function LiveMedia({ view }: { view: RunView }) {
     [referencesOpen, setReferencesOpen] = useState(false);
   const board = useMemo(() => mediaStoryboard(view), [view]);
   const filmManifest = useMemo(() => extractPoetryFilmFromRun(view), [view]);
-  const { shots, references, other, totals } = board;
+  const { shots, references, other, totals, unscheduled } = board;
   if (!shots.length && !references.length && !other.length) return null;
   const filmReady = filmManifest.shots.length;
   const totalVideos = shots.length
@@ -152,6 +152,11 @@ export function LiveMedia({ view }: { view: RunView }) {
           </div>
         )}
       </div>
+      {unscheduled.length > 0 && (
+        <p className={styles.mediaError} role="alert">
+          当前方案有素材未加入生成任务，尚未全部完成。这些素材不会自动开始生成。
+        </p>
+      )}
       {shots.map((shot) => (
         <section
           key={shot.id}
@@ -172,7 +177,7 @@ export function LiveMedia({ view }: { view: RunView }) {
               {shot.method === 'still'
                 ? '静态画面'
                 : shot.method === 'pan-zoom'
-                  ? '推拉运镜'
+                  ? '视频片段'
                   : 'AI 动态镜头'}
             </span>
           </header>
@@ -234,7 +239,11 @@ export function LiveMedia({ view }: { view: RunView }) {
               {hasStatic
                 ? '，静态画面可在上方单独预览。'
                 : partial
-                  ? '，后续镜头仍在制作中。'
+                  ? unscheduled.length > 0
+                    ? '，其余镜头未安排生成。'
+                    : view.state === 'completed'
+                      ? '，其余镜头尚未生成完成。'
+                      : '，后续镜头仍在制作中。'
                   : '，可连播预览或下载 MP4。'}
             </p>
           </div>

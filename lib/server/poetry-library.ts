@@ -27,18 +27,25 @@ export async function searchPoetryLibrary(
       count(*) OVER()::integer AS total
     FROM poetry_library
     WHERE ($2='' OR collection=$2)
+      AND normalized_title <> ''
+      AND char_length(coalesce(paragraphs->>0, '')) >= 4
       AND NOT EXISTS (SELECT 1 FROM unnest($1::text[]) term WHERE strpos(search_text,term)=0)
     ORDER BY CASE
       WHEN $3<>'' AND normalized_title=$3 THEN 0
       WHEN $3<>'' AND normalized_author=$3 THEN 1
       WHEN $3<>'' AND strpos(normalized_title,$3)>0 THEN 2
       ELSE 3 END,
-      CASE WHEN (normalized_title='静夜思' AND normalized_author='李白')
-        OR (normalized_title='枫桥夜泊' AND normalized_author='张继')
-        OR (normalized_title='春晓' AND normalized_author='孟浩然')
-        OR (normalized_title='山居秋暝' AND normalized_author='王维')
-        OR (normalized_title='水调歌头' AND normalized_author='苏轼') THEN 0 ELSE 1 END,
+      CASE WHEN (collection='唐诗' AND (
+          (normalized_title='静夜思' AND normalized_author='李白')
+          OR (normalized_title='枫桥夜泊' AND normalized_author='张继')
+          OR (normalized_title='春晓' AND normalized_author='孟浩然')
+          OR (normalized_title='山居秋暝' AND normalized_author='王维')
+        ))
+        OR (collection='宋词' AND normalized_title='水调歌头' AND normalized_author='苏轼' AND strpos(search_text, '明月几时有') > 0)
+        THEN 0 ELSE 1 END,
+      CASE WHEN strpos(title, '□') > 0 OR strpos(author, '□') > 0 THEN 1 ELSE 0 END,
       CASE collection WHEN '唐诗' THEN 0 WHEN '宋词' THEN 1 WHEN '诗经' THEN 2 ELSE 3 END,
+      CASE WHEN char_length(normalized_title) >= 2 THEN 0 ELSE 1 END,
       length(title),title,author,id
     LIMIT $4 OFFSET $5`,
     [terms, collection, normalizePoetryQuery(query), pageSize, (page - 1) * pageSize],

@@ -2,6 +2,7 @@ import type { MediaGenerationRequest } from '@/lib/media/types';
 import type { SceneOutline } from '@/lib/types/generation';
 import type { PoetryPlan } from './plan';
 
+/** 诗境首帧静态图在课程文档中的稳定元素 ID 前缀。 */
 export function poetryFrameElementId(id: string): string {
   return `gen_img_poetry_frame_${id}`;
 }
@@ -18,7 +19,12 @@ export function poetryShotElementId(plan: PoetryPlan, shotId: string): string {
     : `gen_vid_poetry_shot_${shot.id}`;
 }
 
-/** Compile shared subjects and frames into ordered, reusable media tool requests. */
+/**
+ * 将导演分镜编译为课程场景可复用的媒体请求。
+ *
+ * 公共角色设定图和首/尾帧只生成一次，并通过引用依赖复用；每个场景只保留
+ * 当前诗句需要展示的镜头和必要依赖，避免重复生成而浪费模型配额。
+ */
 export function poetryMediaOutlines(outlines: SceneOutline[], plan: PoetryPlan): SceneOutline[] {
   const requests = new Map<string, MediaGenerationRequest>();
   const addFrame = (frameId: string): void => {
@@ -81,13 +87,15 @@ export function poetryMediaOutlines(outlines: SceneOutline[], plan: PoetryPlan):
         '先保持首帧人物、画风与构图，再明确表现事件和状态变化；不要只做无意义的镜头推拉。无文字，无音轨。',
       ].join('\n'),
       duration: shot.durationMs / 1000,
-      videoMethod: shot.method,
-      cameraMotion: shot.cameraMotion ?? 'push-in',
+      videoMethod: 'image-to-video',
       startFrameElementId: poetryFrameElementId(shot.startFrameId),
       ...(shot.endFrameId ? { endFrameElementId: poetryFrameElementId(shot.endFrameId) } : {}),
     });
   };
-  for (const cue of plan.cues) addShot(cue.shotId);
+  // Every planned shot needs a task, including silent opening/closing shots.
+  for (const shot of plan.shots) addShot(shot.id);
+  const cuedShotIds = new Set(plan.cues.map((cue) => cue.shotId));
+  const unvoicedShots = plan.shots.filter((shot) => !cuedShotIds.has(shot.id));
 
   const earlier = new Set<string>();
   return outlines.map((outline) => {
@@ -103,6 +111,11 @@ export function poetryMediaOutlines(outlines: SceneOutline[], plan: PoetryPlan):
       required.add(elementId);
     };
     visible.forEach(visit);
+    // Silent shots belong to the film, rather than the lesson's slide content.
+    // Keep their assets alive as reference-only media on the final lesson.
+    if (outline.id === plan.lessons.at(-1)?.id) {
+      for (const shot of unvoicedShots) visit(poetryShotElementId(plan, shot.id));
+    }
     const mediaGenerations = [...required].flatMap((elementId) => {
       const request = requests.get(elementId)!;
       if (earlier.has(elementId) && !visible.has(elementId)) return [];

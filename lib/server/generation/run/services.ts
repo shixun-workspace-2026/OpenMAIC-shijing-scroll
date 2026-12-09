@@ -500,7 +500,9 @@ export const defaultRunStepServices: RunStepServices = {
       const connections = await defaultRunStepServices.mediaConnections(ownerId);
       return generatePoetryOutline(poem, model, ctx, {
         supportsEndFrame: !(
-          connections.video.status === 'ready' && connections.video.connection.providerId === 'wan'
+          connections.video.status === 'ready' &&
+          connections.video.connection.providerId === 'wan' &&
+          connections.video.connection.modelId !== 'wan2.7-i2v-2026-04-25'
         ),
       });
     }

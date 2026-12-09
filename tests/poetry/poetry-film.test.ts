@@ -12,6 +12,7 @@ import {
 import { renderPoetryFilmMp4, resolveFfmpegPath } from '@/lib/server/poetry-film-render';
 import type { Scene } from '@/lib/types/stage';
 import type { RunView } from '@/lib/generation-run-client/types';
+import type { PoetryPlan } from '@/lib/poetry/plan';
 
 function makeSlideScene(overrides: {
   id: string;
@@ -84,6 +85,11 @@ describe('poetry film extraction & timeline', () => {
     const manifest = extractPoetryFilmFromScenes(
       { id: 'stage-chunxiao', name: '《春晓》孟浩然' },
       [scene2, scene1],
+      {},
+      { verses: [
+        { id: '1', text: '春眠不觉晓，' }, { id: '2', text: '处处闻啼鸟。' },
+        { id: '3', text: '夜来风雨声，' }, { id: '4', text: '花落知多少。' },
+      ], shots: [], cues: [] } as unknown as PoetryPlan,
     );
 
     expect(manifest.title).toBe('《春晓》');
@@ -217,8 +223,10 @@ describe('poetry film extraction & timeline', () => {
       },
       [5000, 6000],
     );
-    expect(srt).toContain('夜来风雨声，\n斜雨压枝');
-    expect(srt).toContain('花落知多少。\n石阶落花');
+    expect(srt).toContain('夜来风雨声，');
+    expect(srt).toContain('花落知多少。');
+    expect(srt).not.toContain('斜雨压枝');
+    expect(srt).not.toContain('石阶落花');
     expect(srt).toContain('-->');
   });
 });

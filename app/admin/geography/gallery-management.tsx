@@ -1,7 +1,9 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Upload } from 'lucide-react';
 import { ShijingAuthMenu } from '@/components/poetry/auth-menu';
+import { AdminNavigation } from '@/app/admin/admin-navigation';
 import { useAccessCodeGateOpen } from '@/components/access-code-guard';
 import { useShijingAuth } from '@/lib/store/shijing-auth';
 import { POETRY_GEO_LANDMARKS } from '@/lib/poetry/geo-gazetteer';
@@ -39,12 +41,15 @@ function GalleryContent() {
   const [revision, setRevision] = useState(0);
   const [search, setSearch] = useState(false);
   const [gallery, setGallery] = useState<Gallery | null>(null);
+  const [failedPhotos, setFailedPhotos] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [blocked, setBlocked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const uploadRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (gateOpen && !loaded) void refresh();
   }, [gateOpen, loaded, refresh]);
@@ -62,6 +67,7 @@ function GalleryContent() {
       place: choice.name,
       modernName: choice.modernName,
       ...(search ? { search: '1' } : {}),
+      ...(search ? { force: '1' } : {}),
     });
     fetch(`/api/admin/geography/photos?${query}`, { signal: controller.signal, cache: 'no-store' })
       .then(async (res) => {
@@ -74,6 +80,7 @@ function GalleryContent() {
           setGallery(data);
           setSelected(data.selectedIds);
           setBlocked(data.blockedIds);
+          setFailedPhotos([]);
         }
       })
       .catch((e) => {
@@ -137,6 +144,37 @@ function GalleryContent() {
       if (current()) setBusy(false);
     }
   }
+  async function uploadPhoto(file: File) {
+    if (!gallery || uploading || busy) return;
+    setUploading(true);
+    setError('');
+    setMessage('');
+    try {
+      const form = new FormData();
+      form.set('place', choice.name);
+      form.set('modernName', choice.modernName);
+      form.set('revision', String(gallery.revision));
+      form.set('file', file);
+      const response = await fetch('/api/admin/geography/photos', { method: 'POST', body: form });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || '图片上传失败。');
+      setGallery((current) =>
+        current
+          ? {
+              ...current,
+              revision: data.revision,
+              candidates: [...current.candidates, data.photo],
+            }
+          : current,
+      );
+      setMessage('图片已上传，请勾选后保存精选。');
+    } catch (error) {
+      setError(error instanceof Error ? error.message : '图片上传失败。');
+    } finally {
+      setUploading(false);
+      if (uploadRef.current) uploadRef.current.value = '';
+    }
+  }
   return (
     <main className={`${base.page} shijingTokens`} lang="zh-CN">
       <header className={base.header}>
@@ -149,6 +187,7 @@ function GalleryContent() {
           <ShijingAuthMenu compact />
         </nav>
       </header>
+      {allowed && <AdminNavigation />}
       <div className={styles.intro}>
         <h1>舆图配图管理</h1>
         <p>核对真实地点和画面主体后再选入图库。第一张为封面，最多四张；未选图片不会随精选发布。</p>
@@ -187,6 +226,25 @@ function GalleryContent() {
               }}
             >
               查找候选图片
+            </button>
+            <input
+              ref={uploadRef}
+              className={styles.hiddenFile}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void uploadPhoto(file);
+              }}
+            />
+            <button
+              type="button"
+              className={styles.uploadButton}
+              disabled={!gallery || uploading || busy || loading}
+              onClick={() => uploadRef.current?.click()}
+            >
+              <Upload size={15} />
+              {uploading ? '正在上传…' : '上传本地图片'}
             </button>
           </div>
           {place === -1 && (
@@ -249,27 +307,43 @@ function GalleryContent() {
                 <button type="button" disabled={busy} onClick={() => void save('automatic')}>
                   恢复自动甄选
                 </button>
-                <span>保存零张将显示“实景图片待补充”。</span>
+                <span>未选择图片时，该地点暂不展示实景图。</span>
               </div>
               {!gallery.candidates.length && <p>暂时没有候选图片，可点击“查找候选图片”。</p>}
               <div className={styles.grid}>
                 {gallery.candidates.map((photo) => {
                   const order = selected.indexOf(photo.id);
+                  const failed = failedPhotos.includes(photo.id);
                   return (
                     <article
                       key={photo.id}
                       className={styles.card}
                       data-selected={order >= 0}
                       data-blocked={blocked.includes(photo.id)}
+                      data-unavailable={failed}
                     >
-                      <img
-                        src={photo.url}
-                        alt={photo.caption}
-                        loading="lazy"
-                        onError={(e) => {
-                          e.currentTarget.alt = '图片加载失败，请更换候选';
-                        }}
-                      />
+                      {failed ? (
+                        <div
+                          className={styles.imagePlaceholder}
+                          role="img"
+                          aria-label="图片暂不可用"
+                        >
+                          <span>图片暂不可用</span>
+                          <small>请重新查找候选或更换图片</small>
+                        </div>
+                      ) : (
+                        <img
+                          src={photo.url}
+                          alt={photo.caption}
+                          loading="lazy"
+                          onError={() => {
+                            setFailedPhotos((current) =>
+                              current.includes(photo.id) ? current : [...current, photo.id],
+                            );
+                            setSelected((current) => current.filter((id) => id !== photo.id));
+                          }}
+                        />
+                      )}
                       <p>{photo.caption}</p>
                       <a
                         href={photo.pageUrl || undefined}
@@ -283,7 +357,7 @@ function GalleryContent() {
                           <input
                             type="checkbox"
                             checked={order >= 0}
-                            disabled={busy}
+                            disabled={busy || failed}
                             onChange={() => toggle(photo.id)}
                           />{' '}
                           {order === 0 ? '封面' : order > 0 ? `精选 ${order + 1}` : '选入精选'}

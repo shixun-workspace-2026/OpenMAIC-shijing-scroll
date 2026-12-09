@@ -72,6 +72,16 @@ describe('image step', () => {
         config: {
           providers: {
             seedream: { preset: 'seedream', apiKey: 'image-key' },
+            'openai-image': {
+              preset: 'openai-image',
+              apiKey: 'image-key',
+              models: ['gpt-image-2'],
+            },
+            'qwen-image': {
+              preset: 'qwen-image',
+              apiKey: 'image-key',
+              models: ['qwen-image-3.0'],
+            },
             seedance: { preset: 'seedance', apiKey: 'video-key', models: ['model-a'] },
             'openai-tts': { preset: 'openai-tts', apiKey: 'server-key' },
           },
@@ -112,6 +122,40 @@ describe('image step', () => {
     expect((failure as StepRefusal).reason).toBe('missing-api-key');
   });
 
+  it.each(['seedream', 'openai-image'] as const)(
+    'allows poetry reference images through the %s image step',
+    async (providerId) => {
+      const referenceImages = [{ base64: 'AQID', mimeType: 'image/png' }];
+      const result = await generateImageStep(
+        {
+          options: { prompt: 'Keep the traveler consistent', referenceImages },
+          connection: { ...imageConnection, providerId },
+        },
+        { log: testLogger() },
+      );
+      expect(result).toEqual(imageResult);
+      const [config, options] = providerCall(mocks.generateImage.mock.calls[0]);
+      expect(config).toMatchObject({ providerId });
+      expect(options).toMatchObject({ referenceImages });
+    },
+  );
+
+  it('refuses reference images when the selected adapter does not implement them', async () => {
+    await expect(
+      generateImageStep(
+        {
+          options: {
+            prompt: 'Keep the traveler consistent',
+            referenceImages: [{ base64: 'AQID', mimeType: 'image/png' }],
+          },
+          connection: { ...imageConnection, providerId: 'qwen-image' },
+        },
+        { log: testLogger() },
+      ),
+    ).rejects.toThrow('does not support');
+    expect(mocks.generateImage).not.toHaveBeenCalled();
+  });
+
   it('answers the route exactly as the step does', async () => {
     const body = { prompt: 'A leaf', aspectRatio: '16:9' as const };
     const { POST } = await import('@/app/api/generate/image/route');
@@ -147,6 +191,7 @@ describe('video step', () => {
           providers: {
             seedream: { preset: 'seedream', apiKey: 'image-key' },
             seedance: { preset: 'seedance', apiKey: 'video-key', models: ['model-a'] },
+            wan: { preset: 'wan', apiKey: 'video-key', models: ['wan2.6-i2v-flash', 'wan2.7-i2v-2026-04-25'] },
             'openai-tts': { preset: 'openai-tts', apiKey: 'server-key' },
           },
           slots: { image: 'seedream', video: 'seedance', tts: 'openai-tts:gpt-4o-mini-tts' },
@@ -257,6 +302,18 @@ describe('video step', () => {
   ] as const)('names the endpoint %s reaches from %o', async (providerId, baseUrl, endpoint) => {
     const { videoTaskEndpoint } = await import('@/lib/media/video-providers');
     expect(videoTaskEndpoint(providerId, baseUrl)).toBe(endpoint);
+  });
+
+  it.each([
+    ['wan2.6-i2v-flash', undefined],
+    ['wan2.7-i2v-2026-04-25', 'data:image/png;base64,ZW5k'],
+  ])('adapts saved first/last-frame requests to %s', async (modelId, endImage) => {
+    await generateVideoStep({
+      connection: { ...videoConnection, providerId: 'wan', modelId },
+      options: { prompt: 'A river', startImage: 'data:image/png;base64,c3RhcnQ=', endImage: 'data:image/png;base64,ZW5k', duration: 5 },
+    }, { log: testLogger() });
+    expect(mocks.generateVideo.mock.calls[0][1].startImage).toBe('data:image/png;base64,c3RhcnQ=');
+    expect(mocks.generateVideo.mock.calls[0][1].endImage).toBe(endImage);
   });
 
   it('refuses a provider without a key', async () => {

@@ -8,6 +8,7 @@ import {
 } from '@/lib/poetry/feihualing';
 
 interface LibraryRow {
+  id: string;
   title: string;
   author: string;
   collection: string;
@@ -18,9 +19,11 @@ interface LibraryRow {
 
 const HAN_ONLY = /^\p{Script=Han}+$/u;
 const MAX_CANDIDATE_ROWS = 40;
-const MAX_DECK_ITEMS = 24;
+const DECK_PAGE_SIZE = 120;
 
-function buildSourceUrl(row: Pick<LibraryRow, 'source_path' | 'source_commit'>): string | undefined {
+function buildSourceUrl(
+  row: Pick<LibraryRow, 'source_path' | 'source_commit'>,
+): string | undefined {
   if (!row.source_path || !row.source_commit) return undefined;
   return `https://github.com/chinese-poetry/chinese-poetry/blob/${row.source_commit}/${row.source_path
     .split('/')
@@ -65,12 +68,8 @@ export function matchVerseInParagraphs(
 async function queryLibraryPool() {
   const databaseUrl = process.env.DATABASE_URL?.trim();
   if (!databaseUrl) return null;
-  try {
-    const { pool } = await getServerPersistenceProvider(databaseUrl);
-    return pool;
-  } catch {
-    return null;
-  }
+  const { pool } = await getServerPersistenceProvider(databaseUrl);
+  return pool;
 }
 
 export async function lookupFeihualingVerseInDb(
@@ -82,10 +81,9 @@ export async function lookupFeihualingVerseInDb(
   const pool = await queryLibraryPool();
   if (!pool) return null;
 
-  try {
-    // search_text in poetry_library is lowercased NFKC text without punctuation.
-    const result = await pool.query<LibraryRow>(
-      `SELECT title, author, collection, paragraphs, source_path, source_commit
+  // search_text in poetry_library is lowercased NFKC text without punctuation.
+  const result = await pool.query<LibraryRow>(
+    `SELECT id, title, author, collection, paragraphs, source_path, source_commit
        FROM poetry_library
        WHERE strpos(search_text, $1) > 0
        ORDER BY CASE collection
@@ -102,54 +100,47 @@ export async function lookupFeihualingVerseInDb(
          ELSE 10 END,
          length(title), id
        LIMIT $2`,
-      [normalizedInput, MAX_CANDIDATE_ROWS],
-    );
+    [normalizedInput, MAX_CANDIDATE_ROWS],
+  );
 
-    for (const row of result.rows) {
-      if (!Array.isArray(row.paragraphs)) continue;
-      const match = matchVerseInParagraphs(row.paragraphs, normalizedInput, {
-        title: row.title,
-        author: row.author,
-        source: buildSourceUrl(row),
-      });
-      if (match) return match;
-    }
-  } catch {
-    // Fall back gracefully to static corpus if poetry_library isn't imported yet.
+  for (const row of result.rows) {
+    if (!Array.isArray(row.paragraphs)) continue;
+    const match = matchVerseInParagraphs(row.paragraphs, normalizedInput, {
+      title: row.title,
+      author: row.author,
+      source: buildSourceUrl(row),
+    });
+    if (match) return match;
   }
   return null;
 }
 
 export async function lookupFeihualingDeckInDb(
   normalizedCommand: string,
+  taken: ReadonlySet<string>,
+  limit: number,
 ): Promise<FeihualingExternalMatch[]> {
-  if (!normalizedCommand || normalizedCommand.length !== 1 || !HAN_ONLY.test(normalizedCommand)) {
+  if (Array.from(normalizedCommand).length !== 1 || !HAN_ONLY.test(normalizedCommand)) {
     return [];
   }
   const pool = await queryLibraryPool();
   if (!pool) return [];
 
-  try {
-    const result = await pool.query<LibraryRow>(
-      `SELECT title, author, collection, paragraphs, source_path, source_commit
+  const seen = new Set(taken);
+  const items: FeihualingExternalMatch[] = [];
+  let cursor = '';
+  while (items.length < limit) {
+    const { rows } = await pool.query<LibraryRow>(
+      `SELECT id, title, author, collection, paragraphs, source_path, source_commit
        FROM poetry_library
-       WHERE strpos(search_text, $1) > 0
+       WHERE id > $2 AND strpos(search_text, $1) > 0
          AND collection IN ('唐诗', '宋词', '宋诗', '诗经', '楚辞', '曹操诗集', '纳兰性德诗集', '南唐二主词', '花间集', '元曲')
-       ORDER BY CASE collection
-         WHEN '唐诗' THEN 0
-         WHEN '宋词' THEN 1
-         WHEN '诗经' THEN 2
-         WHEN '楚辞' THEN 3
-         WHEN '宋诗' THEN 4
-         ELSE 5 END,
-         id
-       LIMIT 120`,
-      [normalizedCommand],
+       ORDER BY id
+       LIMIT $3`,
+      [normalizedCommand, cursor, DECK_PAGE_SIZE],
     );
 
-    const seen = new Set<string>();
-    const items: FeihualingExternalMatch[] = [];
-    for (const row of result.rows) {
+    for (const row of rows) {
       if (!Array.isArray(row.paragraphs)) continue;
       const source = buildSourceUrl(row);
       for (const clauses of extractOrderedClauses(row.paragraphs)) {
@@ -171,14 +162,14 @@ export async function lookupFeihualingDeckInDb(
             ...(source ? { source } : {}),
             keys: [key],
           });
-          if (items.length >= MAX_DECK_ITEMS) return items;
+          if (items.length >= limit) return items;
         }
       }
     }
-    return items;
-  } catch {
-    return [];
+    if (rows.length < DECK_PAGE_SIZE) break;
+    cursor = rows[rows.length - 1].id;
   }
+  return items;
 }
 
 export const dbFeihualingResolver: FeihualingResolver = {

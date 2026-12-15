@@ -300,3 +300,82 @@ export function computeRecitationLeadInMs(
   if (gap <= 280) return 0;
   return Math.min(750, Math.max(220, Math.round(gap * 0.36)));
 }
+
+export const TITLE_RECITATION_LEAD_IN_MS = 380;
+export const TITLE_RECITATION_TAIL_MS = 750;
+
+const PLACEHOLDER_SUBTITLE_RE = /^(?:诗境声画成片|诗境微电影|诗境成片|全诗终|完整朗诵)$/;
+
+export interface TitleRecitationInput {
+  readonly title: string;
+  readonly subtitle?: string;
+  readonly poemRecitationDirection?: string;
+}
+
+/**
+ * Normalize a poem title & author subtitle into a dignified spoken title-card
+ * recitation plan (e.g. `山行。唐，杜牧。`). Placeholder labels such as
+ * `诗境声画成片` are never spoken.
+ */
+export function buildTitleRecitationPlan(
+  input: TitleRecitationInput,
+): RecitationSynthesisPlan | null {
+  const cleanTitle = input.title
+    .replace(/[《》]/g, '')
+    .replace(/[（(]\s*节选\s*[)）]/g, '')
+    .replace(/\s+/g, '，')
+    .replace(/^，+|，+$/g, '')
+    .trim();
+
+  if (!cleanTitle || PLACEHOLDER_SUBTITLE_RE.test(cleanTitle)) {
+    return null;
+  }
+
+  const rawSub = (input.subtitle ?? '').trim();
+  let spokenAuthor = '';
+  if (rawSub && !PLACEHOLDER_SUBTITLE_RE.test(rawSub) && !rawSub.startsWith('诗境')) {
+    spokenAuthor = rawSub
+      .replace(/^作者[：:]\s*/, '')
+      .replace(/[[\[【〔(]([^\]】〕)]+)[\]】〕)]/g, '$1，')
+      .replace(/\s*[·•・\-—/／]+\s*/g, '，')
+      .replace(/\s+/g, '，')
+      .replace(/，{2,}/g, '，')
+      .replace(/^，+|，+$/g, '')
+      .trim();
+  }
+
+  const spokenText = spokenAuthor ? `${cleanTitle}。${spokenAuthor}。` : `${cleanTitle}。`;
+
+  const wholeTone = cleanSnippet(input.poemRecitationDirection, 48);
+  const parts: string[] = [
+    '古诗词片头报题朗诵，语气庄重沉静、起调柔和从容',
+    spokenAuthor
+      ? '先清晰报出诗题，略作气口停顿后再轻缓念出朝代与作者，尾音自然收束'
+      : '清晰从容地报出诗题，尾音自然舒展留白',
+  ];
+  if (wholeTone) {
+    parts.push(`整诗基调参考：${wholeTone}`);
+  }
+  parts.push('只朗读原文文字，不要念出任何指导语');
+
+  return {
+    spokenText,
+    instructions: `${parts.join('；')}。`,
+    speed: 0.86,
+  };
+}
+
+/**
+ * Compute title-card duration so the spoken title & author never get clipped,
+ * keeping a gentle lead-in and tail breath before cross-fading into shot 1.
+ */
+export function computeTitleCardDurationMs(
+  audioDurationMs: number | undefined,
+  baseMs = 2400,
+): number {
+  if (!audioDurationMs || audioDurationMs <= 0) return baseMs;
+  return Math.min(
+    8000,
+    Math.max(baseMs, Math.round(audioDurationMs + TITLE_RECITATION_LEAD_IN_MS + TITLE_RECITATION_TAIL_MS)),
+  );
+}

@@ -1704,8 +1704,15 @@ async function retryMediaIn(tx: Queryable, run: RunRow, elementId: string): Prom
   if (!media) {
     throw new RunCommandConflictError('media', `The run has no media element ${elementId}`);
   }
+  const isPoetrySafetyRetryable =
+    media.status === 'failed' &&
+    media.mediaType === 'image' &&
+    media.errorCode === 'CONTENT_SENSITIVE' &&
+    elementId.startsWith('gen_img_poetry_');
   const retryable =
-    media.status === 'skipped' || (media.status === 'failed' && isRetryableRunMedia(media));
+    media.status === 'skipped' ||
+    (media.status === 'failed' && isRetryableRunMedia(media)) ||
+    isPoetrySafetyRetryable;
   if (!retryable) {
     throw new RunCommandConflictError(
       'media',

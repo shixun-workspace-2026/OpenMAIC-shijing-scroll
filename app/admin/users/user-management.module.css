@@ -448,21 +448,201 @@
   padding: 10px 12px;
 }
 .wide {
-  width: min(820px, calc(100% - 32px));
+  width: min(880px, calc(100% - 32px));
+}
+.previewHeaderBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 0 16px;
+  border-bottom: 1px solid var(--color-rule);
+}
+.previewMeta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.previewAuthor {
+  font: 500 14px var(--font-display);
+  color: var(--color-ink);
+  margin-right: 4px;
+}
+.previewTag,
+.previewTagDone,
+.previewTagDraft {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.6;
+  border: 1px solid var(--color-rule);
+  background: #fffefa;
+  color: var(--color-muted);
+}
+.previewTagDone {
+  border-color: #2f5e4740;
+  background: #2f5e4712;
+  color: #2f5e47;
+}
+.previewTagDraft {
+  border-color: #9a483640;
+  background: #9a483612;
+  color: var(--color-accent);
+}
+.openClassroomBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 4px;
+  background: #2f5e47;
+  color: #f8f5ed;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: opacity 0.15s ease;
+}
+.openClassroomBtn:hover {
+  opacity: 0.9;
 }
 .scene {
   border-bottom: 1px solid var(--color-rule);
-  padding: 16px 0 25px;
+  padding: 18px 0 22px;
 }
-.scene h3 {
-  font: 500 21px/1.5 var(--font-display);
+.sceneHeader {
   display: flex;
   align-items: baseline;
+  justify-content: space-between;
   gap: 12px;
+  margin-bottom: 12px;
+}
+.scene h3 {
+  font: 500 19px/1.45 var(--font-display);
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
 }
 .scene h3 > span {
   color: var(--color-accent);
-  font-size: 15px;
+  font-size: 14px;
+}
+.sceneBadge {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+.visualGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.visualGrid[data-single='true'] {
+  grid-template-columns: minmax(0, 460px);
+}
+.visualCard {
+  position: relative;
+  border: 1px solid var(--color-rule);
+  border-radius: 6px;
+  background: #efeae0;
+  overflow: hidden;
+}
+.visualKind {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+  padding: 1px 7px;
+  border-radius: 3px;
+  background: #26211cb3;
+  color: #f8f5ed;
+  font-size: 11px;
+  line-height: 1.5;
+  pointer-events: none;
+}
+.visualMedia {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: #222624;
+}
+.mediaFallback {
+  margin: 0;
+  padding: 28px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+.slideSummary {
+  display: grid;
+  gap: 4px;
+  padding: 10px 14px;
+  border-left: 2px solid #2f5e4744;
+  background: #fffefa;
+  border-radius: 0 4px 4px 0;
+}
+.slideSummary p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.speechDetails {
+  margin-top: 12px;
+  border: 1px solid var(--color-rule);
+  border-radius: 4px;
+  background: #fffefa80;
+}
+.speechDetails summary {
+  cursor: pointer;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--color-muted);
+  user-select: none;
+}
+.speechDetails[open] summary {
+  border-bottom: 1px solid var(--color-rule);
+  color: var(--color-ink);
+}
+.speechList {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+}
+.speechItem {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--color-rule);
+}
+.speechItem:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.speechItem p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.speechIndex {
+  display: inline-block;
+  margin-right: 8px;
+  color: var(--color-accent);
+  font-size: 12px;
+  font-weight: 500;
+}
+.speechAudio {
+  width: 100%;
+  height: 34px;
 }
 .scene p {
   white-space: pre-wrap;
@@ -542,6 +722,9 @@
     flex: 1;
   }
   .works {
+    grid-template-columns: 1fr;
+  }
+  .visualGrid {
     grid-template-columns: 1fr;
   }
   .profile {

@@ -100,19 +100,30 @@ function MediaItem({ slot, view }: { slot: StoryboardMediaSlot; view: RunView })
       )}
       {(item?.message || error) && (
         <p className={styles.mediaError} role="alert">
-          {error ?? item?.message}
+          {error ??
+            (item?.errorCode === 'CONTENT_SENSITIVE' && slot.mediaType === 'image'
+              ? '上游生图审核误拦截了该分镜提示词，点击下方按钮将自动柔化描述并重新生成。'
+              : item?.message)}
         </p>
       )}
-      {(item?.status === 'failed' || item?.status === 'disabled') && item.retryable !== false && (
-        <button
-          type="button"
-          className={styles.secondary}
-          onClick={() => void retry()}
-          disabled={retrying}
-        >
-          {retrying ? '正在提交重试…' : `重试${slot.mediaType === 'image' ? '图片' : '视频'}`}
-        </button>
-      )}
+      {(item?.status === 'failed' || item?.status === 'disabled') &&
+        (item.retryable !== false ||
+          (slot.mediaType === 'image' &&
+            item.errorCode === 'CONTENT_SENSITIVE' &&
+            slot.id.startsWith('gen_img_poetry_'))) && (
+          <button
+            type="button"
+            className={styles.secondary}
+            onClick={() => void retry()}
+            disabled={retrying}
+          >
+            {retrying
+              ? '正在提交重试…'
+              : item.errorCode === 'CONTENT_SENSITIVE'
+                ? '优化提示词并重试'
+                : `重试${slot.mediaType === 'image' ? '图片' : '视频'}`}
+          </button>
+        )}
     </article>
   );
 }

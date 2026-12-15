@@ -13,7 +13,6 @@ import {
   galleryPhotos,
   readGalleryState,
   refreshPhotoCandidates,
-  filterDownloadableGeoPhotos,
   saveGallerySelection,
 } from '@/lib/server/poetry-geo-photos';
 import { createUploadedGeoPhoto, downloadGeoPhoto } from '@/lib/server/poetry-geo-photo-review';
@@ -58,12 +57,9 @@ export async function GET(request: NextRequest) {
       state = await readGalleryState(profile);
     }
     const catalog = curatedPhotos(profile);
-    const safeCandidates = await filterDownloadableGeoPhotos(state.candidates);
-    const safeReviewed = await filterDownloadableGeoPhotos(state.reviewed);
-    const safeSelected = state.selected ? await filterDownloadableGeoPhotos(state.selected) : null;
     const candidates = [
       ...new Map(
-        [...catalog, ...safeCandidates, ...safeReviewed, ...(safeSelected ?? [])].map((p) => [
+        [...catalog, ...state.candidates, ...state.reviewed, ...(state.selected ?? [])].map((p) => [
           p.id,
           p,
         ]),
@@ -76,7 +72,11 @@ export async function GET(request: NextRequest) {
       try {
         const { bytes, contentType } = await downloadGeoPhoto(photo);
         return new Response(new Uint8Array(bytes), {
-          headers: { 'content-type': contentType, 'x-content-type-options': 'nosniff' },
+          headers: {
+            'content-type': contentType,
+            'x-content-type-options': 'nosniff',
+            'cache-control': 'private, max-age=3600',
+          },
         });
       } catch {
         throw new AccountRequestError(502, '图片暂不可用。');

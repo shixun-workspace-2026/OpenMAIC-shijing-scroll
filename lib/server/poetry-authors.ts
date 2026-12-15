@@ -1,4 +1,5 @@
 import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
+import { simplifyLookup } from './poetry-lookup';
 import { normalizePoetryQuery } from '@/lib/server/poetry-library';
 import type { LibraryPoemSummary } from '@/lib/poetry/library-types';
 import type {
@@ -86,6 +87,7 @@ export async function searchPoetryAuthors(
   const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
   const safePage = Math.max(1, page);
   const safePageSize = Math.min(48, Math.max(6, pageSize));
+  query = simplifyLookup(query);
   const terms = query.trim().split(/\s+/).map(normalizePoetryQuery).filter(Boolean).slice(0, 6);
   const exactTerm = normalizePoetryQuery(query);
   const cleanDynasty = dynasty.trim();
@@ -179,13 +181,13 @@ export async function readPoetryAuthorDetail(
     readonly pageSize?: number;
   },
 ): Promise<PoetAuthorDetailResult | null> {
-  const cleanName = rawName.trim();
+  const cleanName = simplifyLookup(rawName.trim());
   const normName = normalizePoetryQuery(cleanName);
   if (!normName) return null;
 
   const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
   const requestedDynasty = (options?.dynasty ?? '').trim();
-  const poemQuery = (options?.query ?? '').trim();
+  const poemQuery = simplifyLookup((options?.query ?? '').trim());
   const safePage = Math.max(1, options?.page ?? 1);
   const safePageSize = Math.min(36, Math.max(6, options?.pageSize ?? 12));
 
@@ -249,11 +251,7 @@ export async function readPoetryAuthorDetail(
 
   // Only scope poems by dynasty when multiple same-name poets exist across dynasties
   const shouldScopeDynasty = alternates.length > 0 && Boolean(author.dynasty);
-  const poemTerms = poemQuery
-    .split(/\s+/)
-    .map(normalizePoetryQuery)
-    .filter(Boolean)
-    .slice(0, 6);
+  const poemTerms = poemQuery.split(/\s+/).map(normalizePoetryQuery).filter(Boolean).slice(0, 6);
   const exactPoemTerm = normalizePoetryQuery(poemQuery);
 
   const poemsRes = await pool.query<LibraryPoemSummary & { total: number }>(
@@ -264,6 +262,8 @@ export async function readPoetryAuthorDetail(
       count(*) OVER()::integer AS total
     FROM poetry_library
     WHERE normalized_author = $1
+      AND normalized_title <> ''
+      AND char_length(coalesce(paragraphs->>0, '')) >= 4
       AND ($2 = '' OR dynasty = $2 OR dynasty = '')
       AND NOT EXISTS (
         SELECT 1 FROM unnest($3::text[]) term WHERE strpos(search_text, term) = 0

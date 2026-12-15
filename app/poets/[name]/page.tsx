@@ -33,7 +33,7 @@ export default async function PoetDetailPage({
   searchParams,
 }: {
   params: Promise<{ name: string }>;
-  searchParams: Promise<{ dynasty?: string; q?: string; page?: string }>;
+  searchParams: Promise<{ dynasty?: string; q?: string; page?: string; catalog?: string }>;
 }) {
   const [{ name }, query] = await Promise.all([params, searchParams]);
   const decodedName = decodeAuthorParam(name);
@@ -69,5 +69,14 @@ export default async function PoetDetailPage({
     );
   }
 
-  return <PoetBiography initialData={detail} />;
+  return (
+    <PoetBiography
+      initialData={detail}
+      back={
+        typeof query.catalog === 'string' && query.catalog.startsWith('/poets?')
+          ? query.catalog
+          : '/poets'
+      }
+    />
+  );
 }

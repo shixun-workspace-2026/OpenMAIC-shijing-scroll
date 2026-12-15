@@ -177,6 +177,14 @@
   font-weight: 700;
 }
 
+.routeMuted {
+  fill: none;
+  stroke: rgba(168, 59, 45, 0.2);
+  stroke-width: 1.25;
+  stroke-dasharray: 4 5;
+  vector-effect: non-scaling-stroke;
+}
+
 .routeUnder {
   fill: none;
   stroke: rgba(168, 59, 45, 0.16);
@@ -207,8 +215,9 @@
   font-family: var(--shijing-serif);
   font-weight: 600;
   paint-order: stroke;
-  stroke: rgba(251, 248, 240, 0.92);
-  stroke-width: 3px;
+  stroke: rgba(251, 248, 240, 0.94);
+  stroke-width: 3.2px;
+  stroke-linejoin: round;
 }
 
 .markerGroup {
@@ -220,6 +229,26 @@
   font-family: var(--shijing-serif);
   font-weight: 600;
   letter-spacing: 0.04em;
+}
+
+.markerStepNum {
+  font-size: 9.2px;
+  font-weight: 700;
+  fill: #fdfbf5;
+  pointer-events: none;
+}
+
+.markerTextCompact {
+  font-size: 10.5px;
+  font-family: var(--shijing-serif);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  fill: #443b30;
+  paint-order: stroke;
+  stroke: rgba(251, 248, 240, 0.94);
+  stroke-width: 3.2px;
+  stroke-linejoin: round;
+  pointer-events: none;
 }
 
 .topOverlays {

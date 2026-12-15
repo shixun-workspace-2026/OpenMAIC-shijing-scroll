@@ -208,15 +208,22 @@ function previewScene(value: unknown): AdminWorkPreview['scenes'][number] {
   const scene = object(value);
   const content = object(scene.content);
   const canvas = object(content.canvas);
+  const title = text(scene.title) || '未命名课件';
   const texts: string[] = [];
+  const slideTexts: string[] = [];
+  const speeches: NonNullable<AdminWorkPreview['scenes'][number]['speeches']> = [];
   const media: AdminWorkPreview['scenes'][number]['media'] = [];
-  const addText = (value: unknown) => {
+  const addText = (value: unknown, isSlideText = false) => {
     const clean = text(value);
-    if (clean && !texts.includes(clean)) texts.push(clean);
+    if (!clean) return;
+    if (!texts.includes(clean)) texts.push(clean);
+    if (isSlideText && clean !== title && !slideTexts.includes(clean)) {
+      slideTexts.push(clean);
+    }
   };
   for (const raw of Array.isArray(canvas.elements) ? canvas.elements : []) {
     const element = object(raw);
-    if (element.type === 'text') addText(element.content);
+    if (element.type === 'text') addText(element.content, true);
     if (element.type === 'image' || element.type === 'video' || element.type === 'audio') {
       const ref = element.src || element.mediaRef;
       if (typeof ref === 'string' && ref) media.push({ kind: element.type, ref });
@@ -225,17 +232,25 @@ function previewScene(value: unknown): AdminWorkPreview['scenes'][number] {
   for (const raw of Array.isArray(scene.actions) ? scene.actions : []) {
     const action = object(raw);
     if (action.type === 'speech') {
-      addText(action.text);
-      if (typeof action.audioId === 'string') media.push({ kind: 'audio', ref: action.audioId });
+      const clean = text(action.text);
+      addText(clean, false);
+      const audioRef =
+        typeof action.audioId === 'string' && action.audioId.trim() ? action.audioId : undefined;
+      if (audioRef) media.push({ kind: 'audio', ref: audioRef });
+      if (clean || audioRef) {
+        speeches.push({ text: clean, ...(audioRef ? { audioRef } : {}) });
+      }
     }
   }
   for (const raw of Array.isArray(content.questions) ? content.questions : [])
-    addText(object(raw).question);
+    addText(object(raw).question, true);
   return {
     id: String(scene.id ?? ''),
-    title: text(scene.title) || '未命名课件',
+    title,
     type: String(scene.type ?? ''),
     texts,
+    slideTexts,
+    speeches,
     media,
   };
 }

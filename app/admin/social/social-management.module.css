@@ -1,0 +1,8 @@
+.container { width: min(100%,72rem); margin: auto; }
+.container h1 { font: 700 clamp(1.8rem,5vw,3rem) var(--shijing-serif); margin-block: 1.3rem .6rem; }
+.block { margin-top: 1rem; padding: 1rem; background: #fffaf0; border: 1px solid #beae91; }
+.block h2 { font: 700 1.25rem var(--shijing-serif); padding-bottom: .55rem; }
+.block article { overflow-wrap: anywhere; padding: .65rem 0; border-top: 1px solid #ded1b7; }
+.block header { font-size: .85rem; color: #6b5947; }
+.block p { margin-block: .42rem; white-space: pre-wrap; }
+.dismiss { margin-top: .4rem; color: #75513d; }

@@ -35,7 +35,10 @@ export function isSameOriginJsonRequest(request: Request): boolean {
     .split(';', 1)[0]!
     .trim()
     .toLowerCase();
-  if (contentType !== 'application/json') return false;
+  return contentType === 'application/json' && isSameOriginRequest(request);
+}
+
+export function isSameOriginRequest(request: Request): boolean {
   const site = request.headers.get('sec-fetch-site');
   if (site !== null) return site.trim().toLowerCase() === 'same-origin';
   const origin = request.headers.get('origin');

@@ -1,10 +1,11 @@
 'use client';
 
+import { ShijingState } from '@/components/poetry/shijing-state';
+import { ShijingLink } from '@/components/poetry/shijing-link';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
-  BookOpen,
   Check,
   FolderCheck,
   LoaderCircle,
@@ -75,7 +76,7 @@ async function studyRequest<T>(url: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
-export function PersonalStudy() {
+export function PersonalStudy({ initialTab = 'works' }: { initialTab?: 'works' | 'notes' }) {
   const gateOpen = useAccessCodeGateOpen();
   const {
     loaded,
@@ -91,9 +92,9 @@ export function PersonalStudy() {
   const ownerKey = `${authVersion}:${ownerId}`;
   const [studyTab, setStudyTab] = useState<{ ownerKey: string; tab: 'works' | 'notes' }>({
     ownerKey,
-    tab: 'works',
+    tab: initialTab,
   });
-  const activeStudyTab = studyTab.ownerKey === ownerKey ? studyTab.tab : 'works';
+  const activeStudyTab = studyTab.ownerKey === ownerKey ? studyTab.tab : initialTab;
   const [library, setLibrary] = useState<(StudyData & { ownerKey: string }) | null>(null);
   const [loadError, setLoadError] = useState<{ ownerKey: string; message: string } | null>(null);
   const [revision, setRevision] = useState(0);
@@ -311,19 +312,23 @@ export function PersonalStudy() {
       <main className={`${styles.page} shijingTokens`} lang="zh-CN">
         <section className={styles.intro}>
           <div>
-            <p className={styles.eyebrow}>一诗一境 · 随心珍藏</p>
             <h1>
               我的书斋
               <span className={styles.titleSeal} aria-hidden="true">
                 藏
               </span>
             </h1>
-            <p className={styles.muted}>把读过的诗，留成自己的风景。</p>
+            <p className={styles.muted}>收藏诗作与札记，继续上次的创作。</p>
           </div>
-          <Link href="/poems" className={styles.primary}>
-            <Plus size={17} />
-            开启新创作
-          </Link>
+          <nav className={styles.studyActions} aria-label="创作和浏览">
+            <ShijingLink href="/poems" className={styles.primary}>
+              <Plus size={17} />
+              开启新创作
+            </ShijingLink>
+            <ShijingLink href="/plaza" className={styles.secondary}>
+              浏览作品广场
+            </ShijingLink>
+          </nav>
         </section>
 
         <section className={styles.profile} aria-label="学子名片">
@@ -334,9 +339,7 @@ export function PersonalStudy() {
               <span className={styles.badge}>{signedIn ? '学子' : '游客'}</span>
             </div>
             <p className={styles.muted}>
-              {signedIn
-                ? `@${user.username}`
-                : '当前为游客体验模式，作品归属于本浏览器的游客身份。'}
+              {signedIn ? `@${user.username}` : '游客作品仅可在当前浏览器访问。'}
             </p>
             {signedIn ? (
               <button
@@ -347,7 +350,7 @@ export function PersonalStudy() {
                 修改昵称
               </button>
             ) : (
-              <p className={styles.guestHint}>清除浏览器身份后可能无法找回，请登录并认领作品。</p>
+              <p className={styles.guestHint}>登录后可将作品并入账号。</p>
             )}
           </div>
           <div className={styles.profileActions}>
@@ -420,18 +423,24 @@ export function PersonalStudy() {
         </div>
         <div hidden={activeStudyTab !== 'works'} role="tabpanel" aria-label="我的作品">
           {error && (
-            <div className={styles.error} role="alert">
-              <span>{error}</span>
-              <button onClick={() => setRevision((n) => n + 1)}>重新加载</button>
-            </div>
+            <ShijingState
+              kind="error"
+              title="暂时无法更新书斋"
+              detail={error}
+              action={
+                <button
+                  className={styles.secondary}
+                  onClick={() => {
+                    setLoadError(null);
+                    setRevision((n) => n + 1);
+                  }}
+                >
+                  重新加载
+                </button>
+              }
+            />
           )}
-          {!data && !error && (
-            <div className={styles.loading} role="status">
-              <LoaderCircle className={styles.spin} />
-              正在打开你的书斋…
-            </div>
-          )}
-
+          {!data && !error && <ShijingState kind="loading" title="正在加载作品…" />}
           {!!data?.runs.length && (
             <section className={styles.section} aria-labelledby="active-title">
               <div className={styles.sectionHeading}>
@@ -479,7 +488,11 @@ export function PersonalStudy() {
                         <h3>{title}</h3>
                         {total > 0 ? (
                           <>
-                            <progress max={total} value={completed} aria-label={`${title}生成进度`} />
+                            <progress
+                              max={total}
+                              value={completed}
+                              aria-label={`${title}生成进度`}
+                            />
                             <p className={styles.muted}>
                               课件 {completed} / {total} 页 · 继续查看
                             </p>
@@ -596,32 +609,39 @@ export function PersonalStudy() {
               </div>
             )}
             {data && !visibleWorks.length && (
-              <div className={styles.empty}>
-                <BookOpen size={36} />
-                <h3>{query.trim() ? '还没有找到这首诗的足迹' : '书斋初开，静候第一首诗'}</h3>
-                <p className={styles.muted}>
-                  {query.trim()
-                    ? '换个关键词，或查看全部作品。'
-                    : '从喜欢的诗开始，让文字化作眼前的风景。'}
-                </p>
-                {query.trim() ? (
-                  <button
-                    className={styles.secondary}
-                    onClick={() => setQueryState({ ownerKey, value: '' })}
-                  >
-                    查看全部作品
-                  </button>
-                ) : (
-                  <Link className={styles.primary} href="/poems">
-                    挑选第一首古诗
-                    <ArrowRight size={16} />
-                  </Link>
-                )}
-              </div>
+              <ShijingState
+                kind="empty"
+                title={query.trim() ? '没有找到相关作品' : '还没有完成的作品'}
+                detail={
+                  query.trim() ? '换个关键词，或查看全部作品。' : '挑一首喜欢的诗，开始创作。'
+                }
+                action={
+                  query.trim() ? (
+                    <button
+                      className={styles.secondary}
+                      onClick={() => setQueryState({ ownerKey, value: '' })}
+                    >
+                      查看全部作品
+                    </button>
+                  ) : (
+                    <ShijingLink className={styles.primary} href="/poems">
+                      选一首诗 <ArrowRight size={16} />
+                    </ShijingLink>
+                  )
+                }
+              />
             )}
           </section>
         </div>
-        <footer className={styles.footer}>读诗，亦是归来。</footer>
+        <footer className={styles.footer}>
+          <ShijingLink
+            className={styles.returnLink}
+            href={activeStudyTab === 'works' ? '/plaza' : '/poets'}
+          >
+            {activeStudyTab === 'works' ? '去广场看诗友的作品' : '去列传读诗'}{' '}
+            <ArrowRight size={16} />
+          </ShijingLink>
+        </footer>
 
         <dialog
           ref={dialogRef}

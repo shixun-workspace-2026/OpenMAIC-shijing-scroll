@@ -15,13 +15,7 @@ export function PublicationCard({ work, index = 0 }: { work: PublicationSummary;
       >
         {work.coverRef ? (
           <img src={publicMediaUrl(work.id, work.coverRef, work.revision)} alt="" loading="lazy" />
-        ) : (
-          <>
-            <span className={styles.coverLabel}>诗境 · 公开作品</span>
-            <span className={styles.coverTitle}>{work.title}</span>
-            <span className={styles.seal}>赏</span>
-          </>
-        )}
+        ) : null}
         <span className={styles.coverTag}>{work.sceneCount} 幕诗境</span>
       </Link>
       <div className={styles.cardBody}>
@@ -31,7 +25,7 @@ export function PublicationCard({ work, index = 0 }: { work: PublicationSummary;
             <ArrowUpRight size={18} />
           </Link>
         </h2>
-        <p>{work.description || '把诗中的风景，留在眼前。'}</p>
+        {work.description?.trim() && work.description.trim() !== '无' && <p>{work.description}</p>}
         <div className={styles.byline}>
           <span>{work.authorName}</span>
           <time dateTime={work.publishedAt}>{publicationDate(work.publishedAt)}</time>

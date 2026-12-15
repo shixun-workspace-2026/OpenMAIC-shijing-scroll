@@ -17,11 +17,13 @@ const manifestSchema = z.object({
   subtitle: z.string().trim().max(80).optional().default(''),
   burnSubtitles: z.boolean().optional().default(true),
   includeAudio: z.boolean().optional().default(true),
+  hasTitleAudio: z.boolean().optional().default(false),
   shots: z
     .array(
       z.object({
         verseText: z.string().trim().max(240).optional().default(''),
         caption: z.string().trim().max(120).optional().default(''),
+        mediaKind: z.enum(['video', 'image']).optional().default('video'),
         durationHintMs: z.number().int().positive().max(30_000).optional(),
         audioCount: z.number().int().min(0).max(8).optional().default(0),
       }),
@@ -87,6 +89,24 @@ export async function POST(request: Request) {
 
   const manifest = parsed.data;
   let totalBytes = 0;
+  let titleAudio: { bytes: Buffer; ext: string } | undefined;
+  if (manifest.includeAudio && manifest.hasTitleAudio) {
+    const titleAudioEntry = formData.get('title_audio');
+    if (
+      titleAudioEntry instanceof File &&
+      titleAudioEntry.size > 0 &&
+      titleAudioEntry.size <= MAX_AUDIO_BYTES
+    ) {
+      totalBytes += titleAudioEntry.size;
+      if (totalBytes > MAX_TOTAL_BYTES) {
+        return apiError('INVALID_REQUEST', 413, '成片素材总大小超出限制。');
+      }
+      titleAudio = {
+        bytes: Buffer.from(await titleAudioEntry.arrayBuffer()),
+        ext: extFromFile(titleAudioEntry, 'mp3'),
+      };
+    }
+  }
   const shots = [];
 
   for (let i = 0; i < manifest.shots.length; i++) {
@@ -125,8 +145,9 @@ export async function POST(request: Request) {
     shots.push({
       verseText: shotMeta.verseText,
       caption: shotMeta.caption,
+      mediaKind: shotMeta.mediaKind,
       clipBytes,
-      clipExt: extFromFile(clipEntry, 'mp4'),
+      clipExt: extFromFile(clipEntry, shotMeta.mediaKind === 'image' ? 'jpg' : 'mp4'),
       audioFiles,
       durationHintMs: shotMeta.durationHintMs,
     });
@@ -138,6 +159,7 @@ export async function POST(request: Request) {
       subtitle: manifest.subtitle,
       burnSubtitles: manifest.burnSubtitles,
       includeAudio: manifest.includeAudio,
+      ...(titleAudio ? { titleAudio } : {}),
       shots,
     });
 

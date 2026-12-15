@@ -1,9 +1,8 @@
-export const commonCommands = ['月', '花', '水', '春', '风', '山', '雨', '云', '雪', '江'] as const;
-export const extraCommands = ['秋', '夜', '酒', '柳', '舟', '雁', '灯', '梦'] as const;
+export const commonCommands = ['春', '风', '山', '水', '月', '雨', '花', '雪', '江', '梅'] as const;
+export const extraCommands = ['秋', '夜', '柳', '舟', '雁', '船', '酒', '灯', '梦', '云'] as const;
 export const commands = [...commonCommands, ...extraCommands] as const;
 export type Command = string;
 
-export const roundLimit = 5;
 export const answerLimit = 96;
 
 export function parseCommand(input: unknown): Command | undefined {
@@ -35,9 +34,11 @@ export interface TurnRequest {
   input?: string;
   level?: HintLevel;
 }
+type OpponentResponse = { reply?: VerseResult; replyUnavailable?: boolean };
+
 export type TurnResponse =
-  | { status: 'start'; command: Command; totalRounds: number; reply: VerseResult }
-  | { status: 'answer'; result: VerseResult; reply?: VerseResult }
-  | { status: 'pass'; reply?: VerseResult }
+  | ({ status: 'start'; command: Command } & OpponentResponse)
+  | ({ status: 'answer'; result: VerseResult } & OpponentResponse)
+  | ({ status: 'pass' } & OpponentResponse)
   | { status: 'hint'; hint: Hint }
   | { status: 'error'; message: string };

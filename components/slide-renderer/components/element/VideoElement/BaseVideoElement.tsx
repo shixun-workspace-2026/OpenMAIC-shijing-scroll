@@ -11,14 +11,11 @@ import { mediaFailureNoticeKey } from '@/lib/media/media-failure';
 import { mediaResolutionCanRetry } from '@/lib/media/resolve-media-ref';
 import { RotateCcw, Film, ShieldAlert, VideoOff } from 'lucide-react';
 import { useI18n } from '@/lib/hooks/use-i18n';
-import { createLogger } from '@/lib/logger';
 import { mediaGenerationDisabled as isMediaGenerationDisabled } from '@/lib/model-settings/capabilities';
 import { useModelCapabilities } from '@/lib/model-settings/use-model-settings';
 import { useSceneData } from '@/lib/contexts/scene-context';
 import type { SlideContent } from '@/lib/types/stage';
 import { useResolvedVideoMedia } from './useResolvedVideoMedia';
-
-const log = createLogger('BaseVideoElement');
 
 export interface BaseVideoElementProps {
   elementInfo: PPTVideoElement;
@@ -35,7 +32,7 @@ export function BaseVideoElement({ elementInfo }: BaseVideoElementProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const playingVideoElementId = useCanvasStore.use.playingVideoElementId();
   const prevPlayingRef = useRef('');
-  const [scope, animate] = useAnimate<HTMLDivElement>();
+  const [scope] = useAnimate<HTMLDivElement>();
 
   // Only subscribe to media store when inside a classroom (stageId provided via context).
   const stageId = useMediaStageId();
@@ -64,31 +61,18 @@ export function BaseVideoElement({ elementInfo }: BaseVideoElementProps) {
   }, []);
 
   useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-
     const isMe = playingVideoElementId === elementInfo.id;
     const wasMe = prevPlayingRef.current === elementInfo.id;
     prevPlayingRef.current = playingVideoElementId;
 
     if (isMe && !wasMe) {
-      // "Tap" press animation — a deliberate, teacher-paced click feel
-      animate(
-        scope.current,
-        { scale: [1, 1.035, 1] },
-        {
-          duration: 0.6,
-          ease: [0.25, 0.1, 0.25, 1],
-          times: [0, 0.35, 1],
-        },
-      );
-      video.play().catch((err) => {
-        log.warn('[BaseVideoElement] play() failed:', err);
-      });
-    } else if (!isMe && wasMe) {
-      video.pause();
+      // Slides display the clean static poetry illustration; release any legacy
+      // play_video action immediately so classroom playback never stalls.
+      if (useCanvasStore.getState().playingVideoElementId === elementInfo.id) {
+        useCanvasStore.getState().pauseVideo();
+      }
     }
-  }, [playingVideoElementId, elementInfo.id, animate, scope]);
+  }, [playingVideoElementId, elementInfo.id]);
 
   const handleEnded = () => {
     if (useCanvasStore.getState().playingVideoElementId === elementInfo.id) {
@@ -166,18 +150,26 @@ export function BaseVideoElement({ elementInfo }: BaseVideoElementProps) {
               </button>
             ) : null}
           </div>
-        ) : isReady && resolvedSrc ? (
-          <video
-            ref={videoRef}
-            className="w-full h-full"
-            style={{ objectFit: 'contain' }}
-            src={resolvedSrc}
-            poster={resolvedPoster ?? undefined}
-            preload="metadata"
-            controls
-            playsInline
-            onEnded={handleEnded}
-          />
+        ) : isReady || resolvedPoster ? (
+          resolvedPoster ? (
+            <img
+              src={resolvedPoster}
+              alt="诗境分镜画面"
+              className="w-full h-full object-cover rounded"
+              draggable={false}
+            />
+          ) : (
+            <video
+              ref={videoRef}
+              className="w-full h-full object-cover rounded pointer-events-none"
+              src={resolvedSrc ?? undefined}
+              preload="metadata"
+              muted
+              playsInline
+              disablePictureInPicture
+              onEnded={handleEnded}
+            />
+          )
         ) : (
           <div className="w-full h-full flex items-center justify-center bg-black/10 rounded">
             <svg

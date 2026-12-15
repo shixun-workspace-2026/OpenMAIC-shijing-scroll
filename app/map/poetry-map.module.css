@@ -39,7 +39,9 @@
   text-decoration: none;
   border: 1px solid rgba(114, 100, 77, 0.2);
   background: rgba(255, 253, 247, 0.7);
-  transition: background 150ms ease, color 150ms ease;
+  transition:
+    background 150ms ease,
+    color 150ms ease;
 }
 
 .backLink:hover {
@@ -364,7 +366,10 @@
   background: #e5decb;
   cursor: pointer;
   opacity: 0.74;
-  transition: opacity 150ms ease, border-color 150ms ease, transform 150ms ease;
+  transition:
+    opacity 150ms ease,
+    border-color 150ms ease,
+    transform 150ms ease;
 }
 
 .thumbBtn:hover {
@@ -787,7 +792,9 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  transition: border-color 150ms ease, background 150ms ease;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease;
 }
 
 .relatedAuthorLink {
@@ -873,6 +880,304 @@
   }
 }
 
+/* Poet Life Journey Mode */
+.modeSwitch {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid rgba(114, 100, 77, 0.24);
+  background: rgba(255, 253, 247, 0.85);
+}
+
+.modeBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #5b5245;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.modeBtn[data-active='true'] {
+  background: #2f5e47;
+  color: #f8f5ed;
+}
+
+.poetHeaderBar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.poetSearchForm {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 5px 4px 12px;
+  border: 1px solid rgba(114, 100, 77, 0.28);
+  border-radius: 999px;
+  background: #fffdf8;
+}
+
+.poetSearchForm input {
+  width: 210px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 13px;
+  color: #24312b;
+}
+
+.poetSearchForm button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(47, 94, 71, 0.12);
+  color: #2f5e47;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.poetSearchForm button:hover:not(:disabled) {
+  background: #2f5e47;
+  color: #f8f5ed;
+}
+
+.poetHeaderMeta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  color: #5b5245;
+}
+
+.poetHeaderMeta strong {
+  font-family: var(--font-display, 'Noto Serif SC', serif);
+  font-size: 15px;
+  color: #24312b;
+}
+
+.tourPlayBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 1px solid #2f5e47;
+  border-radius: 999px;
+  background: #2f5e47;
+  color: #f8f5ed;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.tourPlayBtn[data-playing='true'] {
+  background: #9a3b2e;
+  border-color: #9a3b2e;
+}
+
+.tourPlayBtn:hover {
+  opacity: 0.92;
+}
+
+.itineraryDock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px 12px;
+  border-top: 1px solid rgba(114, 100, 77, 0.18);
+  background: rgba(250, 246, 237, 0.92);
+}
+
+.poetStrip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.timelineTrack {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+}
+
+.timelineNode {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(114, 100, 77, 0.22);
+  background: #fffdf8;
+  color: #2c3530;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.timelineNode[data-active='true'] {
+  border-color: #2f5e47;
+  background: rgba(47, 94, 71, 0.08);
+  box-shadow: 0 2px 8px rgba(47, 94, 71, 0.12);
+}
+
+.timelineStep {
+  font-family: var(--font-display, 'Noto Serif SC', serif);
+  font-size: 12px;
+  font-weight: 600;
+  color: #9a3b2e;
+}
+
+.timelineBody {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.timelinePlace {
+  font-size: 13px;
+  font-weight: 600;
+  color: #24312b;
+}
+
+.timelineYear {
+  font-size: 11px;
+  color: #7c7161;
+}
+
+.timelineStageTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.stopDossierCard {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(114, 100, 77, 0.2);
+  background: #fffdf8;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stopDossierHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.stopDossierHead h2 {
+  margin: 4px 0 0;
+  font-family: var(--font-display, 'Noto Serif SC', serif);
+  font-size: 17px;
+  color: #24312b;
+}
+
+.stopDossierTags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.stopYear {
+  font-size: 12px;
+  color: #7c7161;
+}
+
+.stopEventText {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #464037;
+}
+
+.stopPoemsBlock {
+  padding-top: 10px;
+  border-top: 1px dashed rgba(114, 100, 77, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stopPoemsLabel {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #7c7161;
+}
+
+.stopPoemsList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stopPoemItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(245, 240, 229, 0.7);
+}
+
+.stopPoemItem strong {
+  display: block;
+  font-size: 13px;
+  color: #24312b;
+}
+
+.stopPoemItem p {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: #5b5245;
+}
+
+.stopPoemCta {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(47, 94, 71, 0.35);
+  color: #2f5e47;
+  font-size: 11.5px;
+  text-decoration: none;
+  background: #fffdf8;
+}
+
+.stopPoemCta:hover {
+  background: #2f5e47;
+  color: #f8f5ed;
+}
+
 @media (max-width: 1080px) {
   .header {
     position: static;
@@ -895,5 +1200,119 @@
     position: static;
     height: 460px;
     min-height: 420px;
+  }
+}
+
+.page {
+  color: var(--shijing-ink, #37493f);
+  background: var(--shijing-wash, #f9f4e8);
+}
+.header {
+  border-color: var(--shijing-rule, #d5c5a8);
+  background: var(--shijing-panel, #faf6ed);
+}
+.brand h1 {
+  font-family: var(--shijing-serif);
+}
+.seal {
+  border-radius: 4px;
+  background: var(--shijing-seal, #893f31);
+}
+.modeBtn[data-active='true'],
+.searchForm button {
+  background: var(--shijing-moss, #37493f);
+}
+@media (max-width: 1080px) {
+  .header {
+    gap: 0.7rem;
+  }
+  .headerLeft,
+  .poetHeaderBar,
+  .poetSearchForm,
+  .searchForm {
+    flex-wrap: wrap;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .headerLeft {
+    justify-content: space-between;
+    gap: 0.65rem;
+    width: 100%;
+  }
+  .searchForm,
+  .poetSearchForm {
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+  }
+  .poetSearchForm input {
+    flex: 1;
+    min-width: 0;
+  }
+}
+@media (max-width: 34rem) {
+  .modeSwitch {
+    width: 100%;
+  }
+  .modeBtn {
+    flex: 1;
+    justify-content: center;
+    min-height: 2.25rem;
+  }
+  .headerLeft {
+    justify-content: flex-start;
+  }
+  .brand {
+    flex: 1;
+    justify-content: center;
+  }
+  .poetHeaderBar {
+    width: 100%;
+  }
+}
+
+.page .brand h1 {
+  font: 600 1.25rem/1.35 var(--shijing-serif);
+  letter-spacing: 0.045em;
+}
+.page .brand p,
+.page .modeBtn,
+.page .searchForm button,
+.page .poetSearchForm button,
+.page .backLink {
+  font: 500 0.875rem/1.5 var(--shijing-sans);
+}
+.page .modeBtn,
+.page .searchForm button,
+.page .poetSearchForm button,
+.page .backLink {
+  min-height: 38px;
+}
+.page .searchForm input,
+.page .poetSearchForm input {
+  font: 400 1rem/1.6 var(--shijing-sans);
+}
+.page .searchForm input::placeholder,
+.page .poetSearchForm input::placeholder {
+  color: #716959;
+}
+.page .modeBtn[data-active='true'],
+.page .searchForm button {
+  background: #203f39;
+}
+.page .header :is(button, a):focus-visible {
+  outline: 2px solid var(--shijing-seal);
+  outline-offset: 2px;
+}
+@media (max-width: 34rem) {
+  .page .brand h1 {
+    font-size: 1.125rem;
+  }
+  .page .brand p {
+    font-size: 0.8125rem;
+  }
+  .page .searchForm button,
+  .page .poetSearchForm button {
+    padding-inline: 0.6rem;
+    white-space: nowrap;
   }
 }

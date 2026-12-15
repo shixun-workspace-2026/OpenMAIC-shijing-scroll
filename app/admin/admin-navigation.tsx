@@ -7,6 +7,7 @@ import styles from './admin-navigation.module.css';
 const links = [
   { href: '/admin/users', label: '用户管理' },
   { href: '/admin/publications', label: '公开作品管理' },
+  { href: '/admin/social', label: '聊天管理' },
   { href: '/admin/geography', label: '舆图配图管理' },
   { href: '/admin/ai-logs', label: 'AI 对话日志' },
 ] as const;

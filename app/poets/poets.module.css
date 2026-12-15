@@ -847,3 +847,179 @@
     padding: 22px 18px;
   }
 }
+
+/* Poet directory and biographies */
+.page {
+  background: #f7f3e9;
+  --pt-green: #203f39;
+}
+.grid,
+.worksGrid {
+  gap: 1rem;
+}
+.card,
+.poemCard {
+  border: 1px solid #d9d1c0;
+  border-radius: 3px;
+  background: #fffdf6;
+  box-shadow: none;
+  min-width: 0;
+  gap: 0.9rem;
+  padding: 1.4rem 1.45rem;
+}
+.card:hover,
+.poemCard:hover {
+  box-shadow: none;
+  transform: none;
+  border-color: #587468;
+  background: #fffef9;
+}
+.dynastySeal,
+.bioSealLarge {
+  align-self: center;
+  flex: none;
+  min-width: 1.85rem;
+  height: auto;
+  min-height: 1.85rem;
+  padding: 0.23rem 0.28rem;
+  font: 500 0.95rem/1.1 var(--shijing-serif);
+  border-radius: 3px 4px 2px 5px;
+  background: var(--shijing-seal);
+  color: #fff9e8;
+  border: 1px solid var(--shijing-seal);
+  box-shadow: inset 0 0 0 1px #fff7dd96;
+}
+.poetName,
+.poemTitle {
+  font: 600 1.48rem/1.45 var(--shijing-serif);
+  letter-spacing: 0.04em;
+  text-wrap: balance;
+}
+.cardBio,
+.poemPreview {
+  font: 400 1rem/1.8 var(--shijing-serif);
+  min-height: 3.6em;
+  color: #3c493f;
+  overflow-wrap: anywhere;
+}
+.card > .cardArrow,
+.poemCardFoot {
+  margin-top: auto;
+  align-items: center;
+  display: flex;
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--shijing-rule);
+  font-size: 0.88rem;
+}
+.card > .cardArrow > :first-child {
+  margin-right: auto;
+  font-size: 0.86rem;
+  color: #665e51;
+}
+.bioCard {
+  padding: clamp(1.4rem, 4vw, 3.6rem);
+  background: #fffdf6;
+  border: 1px solid var(--shijing-rule);
+  border-top: 2px solid #365249;
+  border-radius: 3px;
+  box-shadow: none;
+}
+.bioCard::before {
+  display: none;
+}
+.bioName {
+  font: 600 clamp(2rem, 4vw, 3.25rem)/1.3 var(--shijing-serif);
+  letter-spacing: 0.1em;
+}
+.bioSealLarge {
+  font-size: 1.25rem;
+  min-width: 2.3rem;
+  min-height: 2.3rem;
+}
+.bioStat,
+.sourceTag,
+.poemCollection {
+  font-size: 0.88rem;
+  background: none;
+  padding: 0;
+  color: #675c4d;
+}
+.bioMetaRow {
+  gap: 1.1rem;
+  margin-block: 1rem 1.35rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--shijing-rule);
+}
+.bioBody {
+  font: 400 clamp(1.04rem, 1.35vw, 1.19rem)/2.05 var(--shijing-serif);
+  letter-spacing: 0.035em;
+  text-indent: 2em;
+  text-align: justify;
+  max-width: 46em;
+  margin-inline: auto;
+  line-break: strict;
+}
+.bioFooter,
+.toggleOriginalBtn,
+.worksSub,
+.backLink {
+  font-size: 0.88rem;
+}
+.worksSection {
+  scroll-margin-top: 6rem;
+}
+.actionPrimary,
+.actionSecondary,
+.searchBtn,
+.searchField {
+  border-radius: 3px;
+  font-size: 0.9rem;
+  min-height: 2.65rem;
+}
+@media (max-width: 680px) {
+  .grid,
+  .worksGrid {
+    gap: 0.75rem;
+  }
+  .card,
+  .poemCard {
+    padding: 1.1rem;
+    gap: 0.65rem;
+  }
+  .cardBio,
+  .poemPreview {
+    min-height: 0;
+  }
+  .bioCard {
+    padding: 1.15rem;
+  }
+  .bioActions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.65rem;
+    width: 100%;
+  }
+  .bioActions a {
+    padding: 0.45rem 0.25rem;
+  }
+  .bioBody {
+    font-size: 1rem;
+    line-height: 1.95;
+    letter-spacing: 0.01em;
+  }
+  .bioStat,
+  .sourceTag,
+  .poemCollection {
+    font-size: 0.82rem;
+  }
+  .bioMetaRow {
+    gap: 0.65rem;
+  }
+  .breadcrumb {
+    flex-wrap: wrap;
+  }
+}
+.bioActions a {
+  justify-content: center;
+}

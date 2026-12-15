@@ -1,5 +1,9 @@
 import type { NextRequest } from 'next/server';
-import { readLibraryPoem, searchPoetryLibrary } from '@/lib/server/poetry-library';
+import {
+  resolvePoetryQuery,
+  readLibraryPoem,
+  searchPoetryLibrary,
+} from '@/lib/server/poetry-library';
 
 export const runtime = 'nodejs';
 
@@ -20,6 +24,8 @@ export async function GET(request: NextRequest) {
     return Response.json({ error: 'INVALID_SEARCH' }, { status: 400 });
   }
   try {
+    if (params.get('resolve') === '1' && query.trim())
+      return Response.json({ href: await resolvePoetryQuery(query) });
     if (id) {
       const poem = await readLibraryPoem(id);
       return poem

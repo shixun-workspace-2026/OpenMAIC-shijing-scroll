@@ -8,9 +8,9 @@
  */
 import { useCallback, useLayoutEffect } from 'react';
 import { ScrollDiscover } from '@/components/poetry/scroll-discover';
+import { PoetryStudyEntry } from '@/components/poetry/poetry-study-entry';
 import { ScrollHero } from '@/components/poetry/scroll-hero';
 import { usePoetryTurnPage } from '@/components/poetry/scroll-transition';
-import { ShijingClassroomHome } from '@/components/poetry/shijing-classroom-home';
 import styles from './poetry-home.module.css';
 
 const HOME_SCROLL_KEY = 'shijing:home-scroll-y';
@@ -53,9 +53,9 @@ export function PoetryHome() {
 
   return (
     <main className={styles.page} lang="zh-CN">
+      <PoetryStudyEntry onNavigate={navigate} />
       <ScrollHero onNavigate={navigate} />
       <ScrollDiscover onNavigate={navigate} />
-      <ShijingClassroomHome />
     </main>
   );
 }

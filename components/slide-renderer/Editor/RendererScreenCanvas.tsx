@@ -11,12 +11,9 @@ import type { SlideContent } from '@/lib/types/stage';
 import { useResolvedSlideMedia, type ResolvedSlideMediaEntry } from '../use-resolved-slide';
 import { retryMediaTask } from '@/lib/media/media-orchestrator';
 import { useI18n } from '@/lib/hooks/use-i18n';
-import { createLogger } from '@/lib/logger';
 import { mediaFailureNoticeKey } from '@/lib/media/media-failure';
 import { mediaResolutionCanRetry, type MediaResolution } from '@/lib/media/resolve-media-ref';
 import { SCREEN_ELEMENT_ID_PREFIX } from '../element-dom';
-
-const log = createLogger('RendererScreenCanvas');
 
 function PlaybackVideoContent({
   element,
@@ -33,7 +30,7 @@ function PlaybackVideoContent({
   const videoRef = useRef<HTMLVideoElement>(null);
   const playingVideoElementId = useCanvasStore.use.playingVideoElementId();
   const prevPlayingRef = useRef('');
-  const [scope, animate] = useAnimate<HTMLDivElement>();
+  const [scope] = useAnimate<HTMLDivElement>();
 
   const task = media?.task;
   const mediaRef = media?.ref;
@@ -52,26 +49,18 @@ function PlaybackVideoContent({
   }, []);
 
   useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-
     const isMe = playingVideoElementId === element.id;
     const wasMe = prevPlayingRef.current === element.id;
     prevPlayingRef.current = playingVideoElementId;
 
     if (isMe && !wasMe) {
-      animate(
-        scope.current,
-        { scale: [1, 1.035, 1] },
-        { duration: 0.6, ease: [0.25, 0.1, 0.25, 1], times: [0, 0.35, 1] },
-      );
-      video.play().catch((err) => {
-        log.warn('[PlaybackVideoContent] play() failed:', err);
-      });
-    } else if (!isMe && wasMe) {
-      video.pause();
+      // Slides display the clean static poetry illustration; release any legacy
+      // play_video action immediately so classroom playback never stalls.
+      if (useCanvasStore.getState().playingVideoElementId === element.id) {
+        useCanvasStore.getState().pauseVideo();
+      }
     }
-  }, [playingVideoElementId, element.id, animate, scope]);
+  }, [playingVideoElementId, element.id]);
 
   const handleEnded = () => {
     if (useCanvasStore.getState().playingVideoElementId === element.id) {
@@ -135,20 +124,28 @@ function PlaybackVideoContent({
     );
   }
 
-  if (resolvedSrc) {
+  if (resolvedSrc || resolvedPoster) {
     return (
-      <div ref={scope} className="relative h-full w-full">
-        <video
-          ref={videoRef}
-          className="h-full w-full"
-          style={{ objectFit: 'contain' }}
-          src={resolvedSrc}
-          poster={resolvedPoster ?? undefined}
-          preload="metadata"
-          controls
-          playsInline
-          onEnded={handleEnded}
-        />
+      <div ref={scope} className="relative h-full w-full overflow-hidden rounded">
+        {resolvedPoster ? (
+          <img
+            src={resolvedPoster}
+            alt="诗境分镜画面"
+            className="h-full w-full object-cover"
+            draggable={false}
+          />
+        ) : (
+          <video
+            ref={videoRef}
+            className="pointer-events-none h-full w-full object-cover"
+            src={resolvedSrc ?? undefined}
+            preload="metadata"
+            muted
+            playsInline
+            disablePictureInPicture
+            onEnded={handleEnded}
+          />
+        )}
         {canRetry ? (
           <button
             onClick={(event) => {

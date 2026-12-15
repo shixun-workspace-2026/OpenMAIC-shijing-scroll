@@ -502,6 +502,23 @@
   border-top: 1px solid var(--color-rule);
   padding: var(--space-lg);
 }
+.searchMiss {
+  color: var(--shijing-seal);
+  font-weight: 600;
+}
+
+.sampleChoice {
+  display: grid;
+  justify-items: start;
+  gap: 0.35rem;
+  margin-bottom: 0.85rem;
+}
+
+.sampleChoice p {
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
 .previewFoot > p {
   margin: 0 0 var(--space-sm);
   text-align: center;
@@ -681,5 +698,201 @@
   .page * {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+/* A reading desk. Keep the original list and preview accessible on both sides. */
+.page {
+  background: #f7f3e9;
+  --color-green: #203f39;
+  --color-surface: #fffdf6;
+}
+.intro {
+  padding-block: clamp(1.75rem, 3vw, 2.75rem);
+  background:
+    linear-gradient(90deg, #f7f3e9 20%, #f7f3e9ed 42%, #f7f3e95c 75%, #f7f3e9 100%),
+    linear-gradient(#f7f3e9, transparent 36%, transparent 72%, #f7f3e9),
+    url('/poetry/scroll/ink/panel-03.webp') right 60% / 64% auto no-repeat;
+}
+.intro h1 {
+  font: 600 clamp(2rem, 4vw, 3.25rem)/1.35 var(--shijing-serif);
+  letter-spacing: 0.07em;
+}
+.intro > p:last-child {
+  font: 400 1rem/1.8 var(--shijing-sans);
+  color: #49544b;
+  max-width: 32em;
+  overflow-wrap: anywhere;
+}
+.eyebrow {
+  font-size: 0.91rem;
+  letter-spacing: 0.22em;
+}
+.preview,
+.library {
+  scroll-margin-top: 5.25rem;
+}
+.preview {
+  border: 1px solid #cfc6b2;
+  border-top: 2px solid #203f39;
+  background: #fffdf6;
+  border-radius: 3px;
+}
+.previewHead {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: 0.91rem;
+  padding: 1rem 1.35rem;
+}
+.previewHead h2,
+.previewHead button,
+.rowTitle > span,
+.originalLink,
+.collectionBadge,
+.rowNumber,
+.resultHeading {
+  font-size: 0.88rem;
+}
+.previewHead a {
+  color: #203f39;
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+.paperMark {
+  display: grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  line-height: 1;
+  font-size: 1rem;
+  color: #fffaf0;
+  background: var(--shijing-seal);
+  border-radius: 3px 4px 2px 4px;
+  box-shadow: inset 0 0 0 1px #f1daba95;
+}
+.paper h3 {
+  font: 600 1.85rem/1.45 var(--shijing-serif);
+  letter-spacing: 0.055em;
+  text-wrap: balance;
+}
+.verses {
+  font: 400 1.15rem/2 var(--shijing-serif);
+  line-break: strict;
+  text-wrap: balance;
+}
+.rowTitle strong {
+  font: 600 1.35rem/1.45 var(--shijing-serif);
+}
+.rowAuthorLink {
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  padding: 0.5rem;
+  color: #203f39;
+  font-size: 0.87rem;
+}
+.poemRowWrap:has(.poemRow[aria-pressed='true']) {
+  background: #e5ebe2;
+  box-shadow: inset 3px 0 #203f39;
+}
+.poemRow[aria-pressed='true'] {
+  background: transparent;
+}
+.snippet {
+  font: 400 1rem/1.8 var(--shijing-serif);
+  color: #445247;
+}
+.search input::placeholder {
+  color: #6d6456;
+  opacity: 1;
+}
+.manualToggle {
+  color: #203f39;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.quickRead,
+.returnLibrary {
+  display: none;
+}
+@media (min-width: 54rem) {
+  .preview {
+    top: 5.25rem;
+    max-height: calc(100svh - 6rem);
+    overflow: auto;
+  }
+}
+@media (max-width: 53.99rem) {
+  .intro {
+    background: none;
+    padding: 1.3rem 0;
+  }
+  .quickRead {
+    display: block;
+    padding: 0.65rem 0.85rem;
+    margin-bottom: 1rem;
+    background: #e3e9df;
+    border-left: 3px solid #203f39;
+    color: #203f39;
+    overflow-wrap: anywhere;
+  }
+  .returnLibrary {
+    display: block;
+  }
+  .previewHead h2 {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .previewHead {
+    padding: 0.75rem;
+    font-size: 0.85rem;
+  }
+  .poemRowWrap {
+    align-items: start;
+  }
+  .rowAuthorLink {
+    position: absolute;
+    right: 0;
+    top: 0.55rem;
+    margin: 0;
+    padding: 0.5rem 0.25rem;
+    max-width: 42%;
+    font-size: 0.83rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rowTitle {
+    display: grid;
+    max-width: 56%;
+    gap: 0.15rem;
+  }
+  .rowTitle strong {
+    font-size: 1.18rem;
+  }
+  .rowArrow {
+    align-self: end;
+  }
+  .snippet {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.65;
+    white-space: normal;
+  }
+  .paper {
+    padding: 1.25rem 0.65rem;
+    min-height: 0;
+  }
+  .verses {
+    font-size: 1.04rem;
+  }
+  .poemRow {
+    gap: 0.6rem;
+    padding: 1rem 0.65rem;
+  }
+  .resultHeading {
+    gap: 0.5rem;
+    font-size: 0.84rem;
   }
 }

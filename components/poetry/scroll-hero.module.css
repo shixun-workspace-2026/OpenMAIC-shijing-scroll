@@ -1,6 +1,7 @@
 .hero {
   --scroll-screen-height: 100vh;
-  --scroll-nav-height: 64px;
+  --scroll-nav-height: 0px;
+  scroll-margin-top: 4rem;
   --scroll-view-ratio: 0.67;
   --scroll-meta-min: 3.25rem;
   --scroll-calligraphy-min: 6.5rem;
@@ -56,7 +57,7 @@
   place-content: center;
   min-width: 0;
   margin: 0;
-  padding: 0.55rem clamp(4.7rem, 7vw, 8rem);
+  padding: 0.35rem 1rem;
   background: radial-gradient(ellipse at center, #fff4dc9c, transparent 72%);
   color: #513d28;
   font-size: clamp(0.95rem, 1.5vw, 1.25rem);
@@ -569,7 +570,6 @@
 
 @media (max-width: 750px) {
   .hero {
-    --scroll-nav-height: 56px;
     --scroll-view-ratio: 0.64;
     --scroll-calligraphy-min: 7.5rem;
   }

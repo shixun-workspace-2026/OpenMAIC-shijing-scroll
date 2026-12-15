@@ -1,7 +1,6 @@
 import corpus from '@/data/feihualing-corpus.json';
 import simplifiedCharacters from '@/data/feihualing-characters.json';
 import {
-  roundLimit,
   parseCommand,
   type Command,
   type Hint,
@@ -35,7 +34,11 @@ export interface FeihualingExternalMatch extends VerseResult {
 }
 export interface FeihualingResolver {
   lookupVerse?: (normalizedInput: string) => Promise<FeihualingExternalMatch | null>;
-  lookupDeck?: (normalizedCommand: string) => Promise<FeihualingExternalMatch[]>;
+  lookupDeck?: (
+    normalizedCommand: string,
+    taken: ReadonlySet<string>,
+    limit: number,
+  ) => Promise<FeihualingExternalMatch[]>;
 }
 
 const han = /^\p{Script=Han}+$/u;
@@ -87,10 +90,20 @@ const openingWorks: Work[] = [
     title: '木兰诗',
     author: '佚名',
     lines: [
-      '唧唧复唧唧', '木兰当户织', '不闻机杼声', '唯闻女叹息',
-      '万里赴戎机', '关山度若飞', '朔气传金柝', '寒光照铁衣',
-      '将军百战死', '壮士十年归', '雄兔脚扑朔', '雌兔眼迷离',
-      '双兔傍地走', '安能辨我是雄雌',
+      '唧唧复唧唧',
+      '木兰当户织',
+      '不闻机杼声',
+      '唯闻女叹息',
+      '万里赴戎机',
+      '关山度若飞',
+      '朔气传金柝',
+      '寒光照铁衣',
+      '将军百战死',
+      '壮士十年归',
+      '雄兔脚扑朔',
+      '雌兔眼迷离',
+      '双兔傍地走',
+      '安能辨我是雄雌',
     ],
     familiar: true,
   },
@@ -104,8 +117,14 @@ const openingWorks: Work[] = [
     title: '桃花庵歌',
     author: '唐寅',
     lines: [
-      '桃花坞里桃花庵', '桃花庵下桃花仙', '桃花仙人种桃树', '又摘桃花卖酒钱',
-      '别人笑我太疯癫', '我笑他人看不穿', '不见五陵豪杰墓', '无花无酒锄作田',
+      '桃花坞里桃花庵',
+      '桃花庵下桃花仙',
+      '桃花仙人种桃树',
+      '又摘桃花卖酒钱',
+      '别人笑我太疯癫',
+      '我笑他人看不穿',
+      '不见五陵豪杰墓',
+      '无花无酒锄作田',
     ],
     familiar: true,
   },
@@ -118,9 +137,7 @@ const openingWorks: Work[] = [
   {
     title: '木兰词·拟古决绝词柬友',
     author: '纳兰性德',
-    lines: [
-      '人生若只如初见', '何事秋风悲画扇', '等闲变却故人心', '却道故人心易变',
-    ],
+    lines: ['人生若只如初见', '何事秋风悲画扇', '等闲变却故人心', '却道故人心易变'],
     familiar: true,
   },
   {
@@ -157,10 +174,28 @@ const openingWorks: Work[] = [
     title: '满江红·写怀',
     author: '岳飞',
     lines: [
-      '怒发冲冠', '凭栏处', '潇潇雨歇', '抬望眼', '仰天长啸', '壮怀激烈',
-      '三十功名尘与土', '八千里路云和月', '莫等闲', '白了少年头', '空悲切',
-      '靖康耻', '犹未雪', '臣子恨', '何时灭', '驾长车', '踏破贺兰山缺',
-      '壮志饥餐胡虏肉', '笑谈渴饮匈奴血', '待从头', '收拾旧山河', '朝天阙',
+      '怒发冲冠',
+      '凭栏处',
+      '潇潇雨歇',
+      '抬望眼',
+      '仰天长啸',
+      '壮怀激烈',
+      '三十功名尘与土',
+      '八千里路云和月',
+      '莫等闲',
+      '白了少年头',
+      '空悲切',
+      '靖康耻',
+      '犹未雪',
+      '臣子恨',
+      '何时灭',
+      '驾长车',
+      '踏破贺兰山缺',
+      '壮志饥餐胡虏肉',
+      '笑谈渴饮匈奴血',
+      '待从头',
+      '收拾旧山河',
+      '朝天阙',
     ],
     familiar: true,
   },
@@ -168,9 +203,19 @@ const openingWorks: Work[] = [
     title: '青玉案·元夕',
     author: '辛弃疾',
     lines: [
-      '东风夜放花千树', '更吹落', '星如雨', '宝马雕车香满路',
-      '凤箫声动', '玉壶光转', '一夜鱼龙舞', '蛾儿雪柳黄金缕',
-      '笑语盈盈暗香去', '众里寻他千百度', '蓦然回首', '那人却在', '灯火阑珊处',
+      '东风夜放花千树',
+      '更吹落',
+      '星如雨',
+      '宝马雕车香满路',
+      '凤箫声动',
+      '玉壶光转',
+      '一夜鱼龙舞',
+      '蛾儿雪柳黄金缕',
+      '笑语盈盈暗香去',
+      '众里寻他千百度',
+      '蓦然回首',
+      '那人却在',
+      '灯火阑珊处',
     ],
     familiar: true,
   },
@@ -315,18 +360,21 @@ export function availableVerses(command: Command, used: readonly VerseRecord[]) 
     .map(({ verse }) => verse);
 }
 
+const verseNotFound = '题库尚未收录这句或这个版本。可核对原文，也可查看提示。';
+const verseAlreadyUsed = '这句中有已经用过的诗句，请换一句。';
+
+function validateVerse(command: Command, normalized: string) {
+  if (!normalized) return '请先写下一句诗。';
+  if (!normalized.includes(command)) return '这句没有「' + command + '」字，请换一句。';
+  if (!han.test(normalized)) return '请只输入诗句正文，可带标点，无需写题目或作者。';
+}
+
 function checkVerse(command: Command, input: string, taken: ReadonlySet<string>) {
-  const normalized = normalizeLine(input);
-  if (!normalized) return { error: '请先写下一句诗。' } as const;
-  if (!normalized.includes(command))
-    return { error: `这句没有「${command}」字，请换一句。` } as const;
-  if (!han.test(normalized))
-    return { error: '请只输入诗句正文，可带标点，无需写题目或作者。' } as const;
+  const error = validateVerse(command, normalizeLine(input));
+  if (error) return { error } as const;
   const match = lookup(input);
-  if (!match) return { error: '题库尚未收录这句或这个版本。可核对原文，也可查看提示。' } as const;
-  if (match.keys.some((key) => taken.has(key)) || new Set(match.keys).size !== match.keys.length) {
-    return { error: '这句中有已经用过的诗句，请换一句。' } as const;
-  }
+  if (!match) return { error: verseNotFound } as const;
+  if (isRepeat(match, taken)) return { error: verseAlreadyUsed } as const;
   return { match } as const;
 }
 
@@ -339,165 +387,158 @@ function toResult({ verse, source }: Match): VerseResult {
   return { verse, ...(source ? { source } : {}) };
 }
 
-function hintFor(command: Command, taken: ReadonlySet<string>, level: HintLevel): Hint | undefined {
-  const match = firstUnused(deckFor(command), taken);
-  if (!match) return;
+function makeHint(match: Match, command: Command, level: HintLevel): Hint {
   const [line, author, title] = match.verse;
   const masked =
     level === 2
-      ? Array.from(line, (char, index) => (index < 2 || char === command ? char : '□')).join('')
+      ? Array.from(line, (char, index) =>
+          index < 2 || normalizeLine(char) === command ? char : '□',
+        ).join('')
       : undefined;
   return { author, title, ...(masked ? { masked } : {}) };
 }
 
-function opponent(deck: readonly Match[], taken: ReadonlySet<string>, round: number) {
-  // Reserve the most familiar opening answers for the learner and vary consecutive turns.
-  const item = firstUnused(deck, taken, 7 + round * 2) ?? firstUnused(deck, taken);
-  return item ? toResult(item) : undefined;
+function chooseReply(deck: readonly Match[], taken: ReadonlySet<string>) {
+  // Leave a familiar answer for the learner.
+  return firstUnused(deck, taken, 7) ?? firstUnused(deck, taken, 1);
 }
 
 export function openingFor(command: Command) {
-  const reply = opponent(deckFor(normalizeLine(command)), new Set(), 0);
-  if (!reply) throw new Error(`Missing Flying Flower deck for ${command}`);
-  return reply;
+  const deck = deckFor(normalizeLine(command));
+  const opener = chooseReply(deck, new Set()) ?? deck[0];
+  if (!opener) throw new Error('Missing Flying Flower deck for ' + command);
+  return toResult(opener);
 }
 
-export function applyTurn(request: TurnRequest): TurnResponse {
-  const { action, round, used } = request;
-  const selected = parseCommand(request.command);
-  if (!selected) return { status: 'error', message: '请输入一个汉字作为令字。' };
-  const command = normalizeLine(selected);
-  const deck = deckFor(command);
-  const totalRounds = Math.min(roundLimit, Math.floor(deck.length / 2));
-  if (!totalRounds) {
-    const message = deck.length
-      ? `诗库中含「${command}」的诗句不足两句，请换一个令字。`
-      : `诗库暂未收录含「${command}」的可用诗句，请换一个令字。`;
-    return { status: 'error', message };
-  }
-  if (action === 'start') {
-    return { status: 'start', command, totalRounds, reply: openingFor(command) };
-  }
-  if (round >= totalRounds) return { status: 'error', message: '本局已结束，可以重新开局。' };
-  const taken = usedKeys(used);
-  // Leave at least one unused answer for the learner after the next opening line.
-  const nextReply = () =>
-    round + 1 < totalRounds && firstUnused(deck, taken, 1)
-      ? opponent(deck, taken, round + 1)
-      : undefined;
-  if (action === 'hint') {
-    const hint = hintFor(command, taken, request.level ?? 1);
-    return hint
-      ? { status: 'hint', hint }
-      : { status: 'error', message: '本令字的可用诗句已用完，可换一个令字。' };
-  }
-  if (action === 'pass') {
-    return {
-      status: 'pass',
-      reply: nextReply(),
-    };
-  }
-  const verdict = checkVerse(command, request.input ?? '', taken);
-  if (!verdict.match) return { status: 'error', message: verdict.error };
-  for (const key of verdict.match.keys) taken.add(key);
+function noVerses(command: Command): TurnResponse {
   return {
-    status: 'answer',
-    result: toResult(verdict.match),
-    reply: nextReply(),
+    status: 'error',
+    message: '诗库暂未收录含「' + command + '」的可用诗句，请换一个令字。',
   };
 }
 
-function mergeDecks(base: readonly Match[], extra: readonly FeihualingExternalMatch[]): Match[] {
-  if (!extra.length) return [...base];
-  const seen = new Set(base.flatMap((item) => item.keys));
-  const merged = [...base];
-  for (const item of extra) {
-    if (item.keys.some((key) => seen.has(key))) continue;
-    for (const key of item.keys) seen.add(key);
-    merged.push(item);
-  }
-  return merged;
+function isRepeat(match: Match, taken: ReadonlySet<string>) {
+  return match.keys.some((key) => taken.has(key)) || new Set(match.keys).size !== match.keys.length;
 }
 
-/**
- * Two-tier server turn handler:
- * 1. Fast static hot corpus (familiar classics + Tang/Song/Yuan/Pre-Qin core).
- * 2. Optional full-library PostgreSQL resolver fallback (300,000+ works) when a
- *    learner's verse or rare custom character isn't in the static snapshot.
- */
+function addUsed(match: Match, taken: Set<string>) {
+  for (const key of match.keys) taken.add(key);
+}
+
+function responseForMove(
+  match: Match | undefined,
+  next: { reply?: Match; unavailable?: boolean },
+): TurnResponse {
+  const opponent = {
+    ...(next.reply ? { reply: toResult(next.reply) } : {}),
+    ...(next.unavailable ? { replyUnavailable: true } : {}),
+  };
+  return match
+    ? { status: 'answer', result: toResult(match), ...opponent }
+    : { status: 'pass', ...opponent };
+}
+
+export function applyTurn(request: TurnRequest): TurnResponse {
+  const selected = parseCommand(request.command);
+  if (!selected) return { status: 'error', message: '请输入一个汉字作为令字。' };
+  const command = normalizeLine(selected);
+  const taken = usedKeys(request.action === 'start' ? [] : request.used);
+  const deck = deckFor(command);
+  if (request.action === 'start') {
+    if (!deck.length) return noVerses(selected);
+    const reply = chooseReply(deck, taken);
+    return { status: 'start', command: selected, ...(reply ? { reply: toResult(reply) } : {}) };
+  }
+  if (request.action === 'hint') {
+    const hint = firstUnused(deck, taken);
+    return hint
+      ? { status: 'hint', hint: makeHint(hint, command, request.level ?? 1) }
+      : { status: 'error', message: '暂时没有新的提示，可以继续接句或重开本令。' };
+  }
+  if (request.action === 'pass')
+    return responseForMove(undefined, { reply: chooseReply(deck, taken) });
+
+  const verdict = checkVerse(command, request.input ?? '', taken);
+  if (!verdict.match) return { status: 'error', message: verdict.error };
+  addUsed(verdict.match, taken);
+  return responseForMove(verdict.match, { reply: chooseReply(deck, taken) });
+}
+
+async function findTurnCandidates(
+  command: Command,
+  taken: ReadonlySet<string>,
+  resolver?: FeihualingResolver,
+  hintOnly = false,
+): Promise<{ hint?: Match; reply?: Match; unavailable?: boolean }> {
+  const deck = deckFor(command);
+  const hint = firstUnused(deck, taken);
+  if (hintOnly && hint) return { hint };
+
+  const reply = chooseReply(deck, taken);
+  if (reply || !resolver?.lookupDeck) return { hint, reply };
+
+  // Reserve the first candidate for the learner, even when looking up more verses.
+  const excluded = new Set([...taken, ...(hint?.keys ?? [])]);
+  try {
+    const extra = await resolver.lookupDeck(command, excluded, hintOnly || hint ? 1 : 2);
+    return { hint: hint ?? extra[0], reply: hint ? extra[0] : extra[1] };
+  } catch {
+    return { hint, unavailable: true };
+  }
+}
+
 export async function applyTurnAsync(
   request: TurnRequest,
   resolver?: FeihualingResolver,
 ): Promise<TurnResponse> {
-  const { action, round, used } = request;
+  if (!resolver) return applyTurn(request);
   const selected = parseCommand(request.command);
   if (!selected) return { status: 'error', message: '请输入一个汉字作为令字。' };
   const command = normalizeLine(selected);
-  let deck = deckFor(command);
-  if (deck.length < roundLimit * 2 && resolver?.lookupDeck) {
-    const extra = await resolver.lookupDeck(command);
-    if (extra.length) deck = mergeDecks(deck, extra);
-  }
-  const totalRounds = Math.min(roundLimit, Math.floor(deck.length / 2));
-  if (!totalRounds) {
-    const message = deck.length
-      ? `诗库中含「${command}」的诗句不足两句，请换一个令字。`
-      : `诗库暂未收录含「${command}」的可用诗句，请换一个令字。`;
-    return { status: 'error', message };
-  }
-  if (action === 'start') {
-    const reply = opponent(deck, new Set(), 0);
-    if (!reply) return { status: 'error', message: `诗库暂未收录含「${command}」的可用诗句，请换一个令字。` };
-    return { status: 'start', command, totalRounds, reply };
-  }
-  if (round >= totalRounds) return { status: 'error', message: '本局已结束，可以重新开局。' };
-  const taken = usedKeys(used);
-  const nextReply = () =>
-    round + 1 < totalRounds && firstUnused(deck, taken, 1)
-      ? opponent(deck, taken, round + 1)
-      : undefined;
-  if (action === 'hint') {
-    const match = firstUnused(deck, taken);
-    if (!match) return { status: 'error', message: '本令字的可用诗句已用完，可换一个令字。' };
-    const [line, author, title] = match.verse;
-    const masked =
-      (request.level ?? 1) === 2
-        ? Array.from(line, (char, index) => (index < 2 || char === command ? char : '□')).join('')
-        : undefined;
-    return { status: 'hint', hint: { author, title, ...(masked ? { masked } : {}) } };
-  }
-  if (action === 'pass') {
+  const taken = usedKeys(request.action === 'start' ? [] : request.used);
+
+  if (request.action === 'start') {
+    const { hint, reply, unavailable } = await findTurnCandidates(command, taken, resolver);
+    if (!hint) {
+      return unavailable
+        ? { status: 'error', message: '诗库暂时无法查询，请重试。' }
+        : noVerses(selected);
+    }
     return {
-      status: 'pass',
-      reply: nextReply(),
+      status: 'start',
+      command: selected,
+      ...(reply ? { reply: toResult(reply) } : {}),
+      ...(unavailable ? { replyUnavailable: true } : {}),
     };
+  }
+  if (request.action === 'hint') {
+    const { hint, unavailable } = await findTurnCandidates(command, taken, resolver, true);
+    if (hint) return { status: 'hint', hint: makeHint(hint, command, request.level ?? 1) };
+    return {
+      status: 'error',
+      message: unavailable
+        ? '诗库暂时无法查询，请重试。'
+        : '暂时没有新的提示，可以继续接句或重开本令。',
+    };
+  }
+  if (request.action === 'pass') {
+    return responseForMove(undefined, await findTurnCandidates(command, taken, resolver));
   }
 
   const rawInput = request.input ?? '';
   const normalized = normalizeLine(rawInput);
-  if (!normalized) return { status: 'error', message: '请先写下一句诗。' };
-  if (!normalized.includes(command)) {
-    return { status: 'error', message: `这句没有「${command}」字，请换一句。` };
-  }
-  if (!han.test(normalized)) {
-    return { status: 'error', message: '请只输入诗句正文，可带标点，无需写题目或作者。' };
-  }
+  const error = validateVerse(command, normalized);
+  if (error) return { status: 'error', message: error };
 
-  let match: Match | undefined = lookup(rawInput);
-  if (!match && resolver?.lookupVerse) {
-    const fromDb = await resolver.lookupVerse(normalized);
-    if (fromDb) match = fromDb;
+  let match = lookup(rawInput);
+  try {
+    if (!match) match = (await resolver.lookupVerse?.(normalized)) ?? undefined;
+  } catch {
+    return { status: 'error', message: '诗库暂时无法核验这句，请重试。' };
   }
-  if (!match) {
-    return { status: 'error', message: '题库尚未收录这句或这个版本。可核对原文，也可查看提示。' };
-  }
-  if (match.keys.some((key) => taken.has(key)) || new Set(match.keys).size !== match.keys.length) {
-    return { status: 'error', message: '这句中有已经用过的诗句，请换一句。' };
-  }
-  for (const key of match.keys) taken.add(key);
-  return {
-    status: 'answer',
-    result: toResult(match),
-    reply: nextReply(),
-  };
+  if (!match) return { status: 'error', message: verseNotFound };
+  if (isRepeat(match, taken)) return { status: 'error', message: verseAlreadyUsed };
+  addUsed(match, taken);
+
+  return responseForMove(match, await findTurnCandidates(command, taken, resolver));
 }

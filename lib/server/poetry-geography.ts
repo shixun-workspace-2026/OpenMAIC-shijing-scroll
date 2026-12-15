@@ -383,10 +383,19 @@ export async function analyzePoetryGeography(
   }
 
   // 5. Ground every place onto authoritative gazetteer / provincial coordinates
+  const usedPlaceIds = new Set<string>();
+  const allocatePlaceId = (baseId: string, index: number): string => {
+    const candidate = usedPlaceIds.has(baseId) ? `${baseId}-${index}` : baseId;
+    usedPlaceIds.add(candidate);
+    return candidate;
+  };
   const groundedPlaces: GeoPlaceResult[] = validated.places.map((p, index) => {
     if (p.confidence === 'mythical') {
       return {
-        id: `place-${index}-${normalizePoetryQuery(p.ancientName).slice(0, 12)}`,
+        id: allocatePlaceId(
+          `place-${index}-${normalizePoetryQuery(p.ancientName).slice(0, 12)}`,
+          index,
+        ),
         ...p,
         lng: null,
         lat: null,
@@ -403,8 +412,10 @@ export async function analyzePoetryGeography(
       category: p.category,
     });
 
+    const baseId =
+      anchor?.landmark?.id ?? `place-${index}-${normalizePoetryQuery(p.ancientName).slice(0, 12)}`;
     return {
-      id: anchor?.landmark?.id ?? `place-${index}-${normalizePoetryQuery(p.ancientName).slice(0, 12)}`,
+      id: allocatePlaceId(baseId, index),
       ancientName: p.ancientName,
       modernName: p.modernName,
       province: p.province || anchor?.province || '',

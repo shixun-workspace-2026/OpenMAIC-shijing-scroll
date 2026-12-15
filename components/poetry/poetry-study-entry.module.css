@@ -1,0 +1,207 @@
+.entry {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  box-sizing: border-box;
+  min-height: max(31rem, 100svh);
+  padding: 4rem clamp(1rem, 6vw, 7rem) 6rem;
+  background: #e6d3b9;
+  color: #302f25;
+  font-family: var(--shijing-serif);
+}
+.entry::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(0deg, #f7efdfeb, #faf1df20 23%, #faf1df12 76%, #faf1df4d),
+    radial-gradient(ellipse at 50% 41%, #fff7e6e6, #f9efe056 44%, transparent 72%),
+    url('/poetry/classical-gallery/qianli.webp') center 48% / cover;
+  filter: saturate(.84);
+}
+.center {
+  display: grid;
+  justify-items: center;
+  width: min(100%, 80rem);
+  gap: clamp(1rem, 3svh, 2rem);
+}
+.center h1 {
+  display: flex;
+  align-items: center;
+  gap: .03em;
+  margin: 0;
+  padding-left: .12em;
+  color: var(--shijing-ink, #292d24);
+  font: 700 clamp(3.85rem, 8.4vw, 7.25rem)/1.16 var(--shijing-serif);
+  letter-spacing: .12em;
+}
+.seal {
+  writing-mode: vertical-rl;
+  border: 1px solid #893f31;
+  box-shadow: inset 0 0 0 2px #fff4df;
+  background: #893f31;
+  color: #fff9e9;
+  padding: .45em .35em;
+  border-radius: .15em;
+  letter-spacing: .13em;
+  font: 600 clamp(.83rem, 1.25vw, 1.06rem)/1 var(--shijing-serif);
+  transform: rotate(3deg);
+}
+.form { width: 100%; min-width: 0; }
+.visuallyHidden {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.searchRow {
+  display: flex;
+  align-items: center;
+  min-height: clamp(3.9rem, 5.5vw, 4.5rem);
+  gap: .7rem;
+  padding: .48rem;
+  border: 1px solid #90795c;
+  border-radius: .42rem;
+  box-shadow: 0 8px 28px #4837201f, 0 0 0 2px #fff7e873;
+  background: #fffdf6f5;
+  color: #302f25;
+  font: 500 clamp(1rem, 1.5vw, 1.25rem)/1.4 var(--shijing-sans);
+}
+.searchRow:focus-within { outline: 2px solid #893f31; outline-offset: 4px; }
+.searchIcon { flex: none; margin-left: clamp(.4rem, 1.6vw, 1.4rem); color: #685747; }
+.searchRow input {
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
+  padding-inline: .15rem;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+}
+.searchRow input::placeholder { color: #675f52; }
+.searchRow button, .sampleButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-height: 2.75rem;
+  padding-inline: .95rem;
+  border-radius: .23rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.searchRow button {
+  align-self: stretch;
+  min-width: clamp(4.2rem, 11vw, 8rem);
+  color: #fff8e8;
+  background: #893f31;
+  font-family: var(--shijing-serif);
+}
+.searchRow button:hover { background: #663024; }
+.searchRow button:disabled { cursor: wait; }
+.shortcuts { display: flex; justify-content: center; gap: .7rem; flex-wrap: wrap; }
+.shortcuts a, .entry .sampleButton {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.8rem;
+  padding: 0 1rem;
+  border: 1px solid #947d5c85;
+  border-radius: .25rem;
+  background: #fff9eecf;
+  color: #453a2b;
+  font: 700 .98rem var(--shijing-serif);
+}
+.shortcuts a:hover, .entry .sampleButton:hover { background: #fffaf0; color: #803f32; }
+
+.sample { position: relative; }
+
+.sampleButton {
+  min-height: 2.75rem;
+  border: 1px solid #a5775a;
+  background: #faebcf;
+  color: #723e33;
+  font: 700 0.95rem var(--shijing-serif);
+}
+
+
+
+.sampleButton:hover:not(:disabled) { filter: brightness(1.12); }
+.sampleButton:disabled { cursor: wait; }
+.sampleButton:focus-visible { outline: 2px solid #bb8f55; outline-offset: 3px; }
+
+.scrollLink {
+  position: absolute;
+  inset: auto 0 1.15rem;
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: max-content;
+  min-height: 2.75rem;
+  padding-inline: 1rem;
+  background: #fff7e4dc; color: #37493f; border-radius: 2rem;
+  font: 700 0.92rem var(--shijing-serif);
+}
+
+.scrollLink:hover { text-decoration: underline; text-underline-offset: 0.35em; }
+
+.error {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 0.2rem);
+  right: 0;
+  width: max-content;
+  max-width: min(17rem, 85vw);
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #a5775a;
+  background: #fff6e7;
+  color: #803e32;
+  font: 500 0.82rem / 1.5 var(--shijing-sans);
+}
+
+.spinner { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+@media (max-width: 38rem) {
+  .entry { padding-inline: .9rem; min-height: max(26rem, 100svh); }
+  .entry::before { background-position: center, center, 50% center; }
+  .center { gap: 1.5rem; }
+  .searchRow { gap: .25rem; padding: .32rem; min-height: 3.75rem; }
+  .searchRow button svg { display: none; }
+  .searchIcon { width: 18px; height: 18px; }
+  .shortcuts { gap: .4rem; }
+  .shortcuts a, .entry .sampleButton { padding: 0 .6rem; font-size: .9rem; }
+}
+@media (max-width: 23rem) {
+  .searchIcon { display: none; }
+  .searchRow input { padding-left: .4rem; }
+}
+
+
+.entry :is(a,button):focus-visible { outline: 2px solid var(--shijing-seal); outline-offset: 3px; }
+
+.artCredit {
+  position: absolute;
+  right: clamp(1rem, 3vw, 3rem);
+  bottom: 1.2rem;
+  display: flex;
+  align-items: center;
+  min-height: 2.5rem;
+  color: #493c2e;
+  font: 500 .8rem/1.4 var(--shijing-sans);
+  text-shadow: 0 0 5px #fff8e9, 0 0 10px #fff8e9;
+}
+.artCredit:hover { text-decoration: underline; text-underline-offset: .25em; }
+@media (max-width: 48rem) {
+  .artCredit { right: auto; bottom: .3rem; min-height: 2rem; font-size: .75rem; }
+  .scrollLink { bottom: 2.5rem; }
+  .entry { padding-top: 5rem; }
+}

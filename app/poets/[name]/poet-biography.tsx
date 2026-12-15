@@ -17,10 +17,17 @@ import {
 import type { PoetAuthorDetailResult } from '@/lib/poetry/author-types';
 import styles from '../poets.module.css';
 
-export function PoetBiography({ initialData }: { readonly initialData: PoetAuthorDetailResult }) {
+export function PoetBiography({
+  initialData,
+  back,
+}: {
+  readonly back: string;
+  readonly initialData: PoetAuthorDetailResult;
+}) {
   const [data, setData] = useState<PoetAuthorDetailResult>(initialData);
   const [poemQueryInput, setPoemQueryInput] = useState(initialData.query);
   const [activePoemQuery, setActivePoemQuery] = useState(initialData.query);
+  const [failed, setFailed] = useState(false);
   const [loadingPoems, setLoadingPoems] = useState(false);
   const [showOriginal, setShowOriginal] = useState(false);
 
@@ -30,6 +37,7 @@ export function PoetBiography({ initialData }: { readonly initialData: PoetAutho
 
   const fetchPoems = useCallback(
     async (nextQ: string, nextPage: number) => {
+      setFailed(false);
       setLoadingPoems(true);
       try {
         const params = new URLSearchParams();
@@ -40,9 +48,16 @@ export function PoetBiography({ initialData }: { readonly initialData: PoetAutho
         const res = await fetch(
           `/api/poetry/authors/${encodeURIComponent(author.name)}?${params.toString()}`,
         );
-        if (!res.ok) return;
+        if (!res.ok) throw new Error('作品加载失败');
         const payload = (await res.json()) as PoetAuthorDetailResult;
         setData(payload);
+        const url = new URL(window.location.href);
+        url.searchParams.set('page', String(nextPage));
+        if (nextQ) url.searchParams.set('q', nextQ);
+        else url.searchParams.delete('q');
+        window.history.replaceState(null, '', url);
+      } catch {
+        setFailed(true);
       } finally {
         setLoadingPoems(false);
       }
@@ -69,12 +84,12 @@ export function PoetBiography({ initialData }: { readonly initialData: PoetAutho
     <main className={`${styles.page} shijingTokens`} lang="zh-CN">
       <div className={styles.container}>
         <div className={styles.breadcrumb}>
-          <Link href="/poets" className={styles.backLink}>
+          <Link href={back} className={styles.backLink}>
             <ArrowLeft size={15} />
             返回诗人列传
           </Link>
-          <Link href={`/poems?q=${encodeURIComponent(author.name)}`} className={styles.backLink}>
-            去选诗阁检索「{author.name}」
+          <Link href="#author-works" className={styles.backLink}>
+            查看{author.name}作品
             <ArrowRight size={14} />
           </Link>
         </div>
@@ -96,18 +111,18 @@ export function PoetBiography({ initialData }: { readonly initialData: PoetAutho
 
             <div className={styles.bioActions}>
               <Link
-                href={`/map?q=${encodeURIComponent(author.name)}`}
+                href={`/map?mode=poet&poet=${encodeURIComponent(author.name)}&from=${encodeURIComponent(`/poets/${author.name}`)}`}
                 className={styles.actionSecondary}
               >
                 <Compass size={15} />
-                在诗境舆图寻迹
+                行迹图
               </Link>
               <Link
                 href={`/poems?q=${encodeURIComponent(author.name)}`}
                 className={styles.actionPrimary}
               >
                 <BookOpen size={15} />
-                选 TA 的诗生成课堂
+                选诗开课
               </Link>
             </div>
           </div>
@@ -130,7 +145,7 @@ export function PoetBiography({ initialData }: { readonly initialData: PoetAutho
               {alternates.map((alt) => (
                 <Link
                   key={alt.id}
-                  href={`/poets/${encodeURIComponent(alt.name)}?dynasty=${encodeURIComponent(alt.dynasty)}`}
+                  href={`/poets/${encodeURIComponent(alt.name)}?dynasty=${encodeURIComponent(alt.dynasty)}&catalog=${encodeURIComponent(back)}`}
                   className={styles.alternateLink}
                 >
                   {alt.dynasty || '历代'} · {alt.name}
@@ -166,14 +181,18 @@ export function PoetBiography({ initialData }: { readonly initialData: PoetAutho
         </article>
 
         {/* Poet's Works in Library */}
-        <section className={styles.worksSection} aria-labelledby="poet-works-title">
+        <section
+          id="author-works"
+          className={styles.worksSection}
+          aria-labelledby="poet-works-title"
+        >
           <div className={styles.worksHeader}>
             <h2 id="poet-works-title" className={styles.worksTitle}>
               {author.name}作品集
               <span className={styles.worksSub}>
                 {activePoemQuery
                   ? `检索「${activePoemQuery}」命中 ${totalPoems.toLocaleString('zh-CN')} 首`
-                  : `共 ${totalPoems.toLocaleString('zh-CN')} 首 · 点选即可校对生成声画课堂`}
+                  : `共 ${totalPoems.toLocaleString('zh-CN')} 首 · 点选阅读原诗`}
               </span>
             </h2>
 
@@ -207,7 +226,14 @@ export function PoetBiography({ initialData }: { readonly initialData: PoetAutho
             )}
           </div>
 
-          {loadingPoems ? (
+          {failed ? (
+            <div role="alert" className={styles.stateBox}>
+              作品加载失败，请重新检索。
+              <button type="button" className={styles.pageBtn} onClick={handleClearPoemSearch}>
+                查看全部作品
+              </button>
+            </div>
+          ) : loadingPoems ? (
             <div className={styles.stateBox}>
               <LoaderCircle size={20} className={styles.spin} />
               <p>正在检阅 {author.name} 的作品…</p>
@@ -231,7 +257,7 @@ export function PoetBiography({ initialData }: { readonly initialData: PoetAutho
                 {poems.map((poem) => (
                   <Link
                     key={poem.id}
-                    href={`/poems?poemId=${encodeURIComponent(poem.id)}&q=${encodeURIComponent(poem.title)}`}
+                    href={`/poems/${encodeURIComponent(poem.id)}?catalog=${encodeURIComponent('/poets/' + encodeURIComponent(author.name) + '?' + new URLSearchParams({ dynasty: author.dynasty, q: activePoemQuery, page: String(page), catalog: back }))}`}
                     className={styles.poemCard}
                   >
                     <div>
@@ -248,7 +274,7 @@ export function PoetBiography({ initialData }: { readonly initialData: PoetAutho
                         {poem.dynasty} · {poem.author}
                       </span>
                       <span className={styles.cardArrow}>
-                        校对并生成课堂 <ArrowRight size={13} />
+                        读原诗 <ArrowRight size={13} />
                       </span>
                     </div>
                   </Link>

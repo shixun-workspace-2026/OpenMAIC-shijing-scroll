@@ -59,6 +59,7 @@ function readStoredMessages(ownerKey: string): LightMessage[] {
           typeof item.content === 'string' &&
           item.content.trim().length > 0,
       )
+      .filter((item, idx, arr) => arr.findIndex((other) => other.id === item.id) === idx)
       .slice(-MAX_STORED_MESSAGES);
   } catch {
     return [];
@@ -127,13 +128,13 @@ export function MotuanCompanion({
   const ownerKey = useShijingAuth((s) => s.ownerId || 'guest');
   const [messagesByOwner, setMessagesByOwner] = useState<Record<string, LightMessage[]>>({});
   const messages = viewport ? (messagesByOwner[ownerKey] ?? readStoredMessages(ownerKey)) : [];
+  const messagesRef = useRef<LightMessage[]>(messages);
+  messagesRef.current = messages;
   const updateMessages = (updater: (prev: LightMessage[]) => LightMessage[]) => {
-    setMessagesByOwner((prev) => {
-      const current = prev[ownerKey] ?? readStoredMessages(ownerKey);
-      const next = updater(current).slice(-MAX_STORED_MESSAGES);
-      saveStoredMessages(ownerKey, next);
-      return { ...prev, [ownerKey]: next };
-    });
+    const next = updater(messagesRef.current).slice(-MAX_STORED_MESSAGES);
+    messagesRef.current = next;
+    saveStoredMessages(ownerKey, next);
+    setMessagesByOwner((prev) => ({ ...prev, [ownerKey]: next }));
   };
   const [question, setQuestion] = useState('');
   const [pending, setPending] = useState(false);

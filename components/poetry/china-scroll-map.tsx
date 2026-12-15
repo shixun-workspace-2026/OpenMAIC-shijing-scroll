@@ -233,6 +233,7 @@ export function ChinaScrollMap({
   const [water, setWater] = useState<ChinaWaterJson | null>(cachedChinaWater);
   const [hoveredProvince, setHoveredProvince] = useState<string | null>(null);
   const [hoveredStar, setHoveredStar] = useState<GeoLandmarkEntry | null>(null);
+  const [hoveredMarkerId, setHoveredMarkerId] = useState<string | null>(null);
   const [showNature, setShowNature] = useState(true);
   const [showProvinces, setShowProvinces] = useState(false);
   const [showStars, setShowStars] = useState(true);
@@ -632,83 +633,154 @@ export function ChinaScrollMap({
 
           {/* Layer 4: Animated poetic travel routes */}
           <g className={styles.routes} pointerEvents="none">
-            {routes.map((route, idx) => {
-              const from = mappedPlaces.find((p) => p.index === route.fromIndex);
-              const to = mappedPlaces.find((p) => p.index === route.toIndex);
-              if (!from || !to) return null;
-              const dist = Math.hypot(to.x - from.x, to.y - from.y);
-              const arcLift = Math.max(38, Math.min(84, dist * 0.36));
-              const mx = (from.x + to.x) / 2;
-              const my = (from.y + to.y) / 2 - arcLift;
-              const d = `M ${from.x.toFixed(1)} ${from.y.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${to.x.toFixed(1)} ${to.y.toFixed(1)}`;
-              return (
+            {(() => {
+              const isMultiStop = routes.length >= 2;
+              const selectedIdx =
+                mappedPlaces.find((p) => p.place.id === selectedPlaceId)?.index ?? 0;
+
+              const builtRoutes = routes
+                .map((route, idx) => {
+                  const from = mappedPlaces.find((p) => p.index === route.fromIndex);
+                  const to = mappedPlaces.find((p) => p.index === route.toIndex);
+                  if (!from || !to) return null;
+                  const dist = Math.hypot(to.x - from.x, to.y - from.y);
+                  const arcLift = Math.max(30, Math.min(72, dist * 0.32));
+                  const bendsDown = isMultiStop && to.x < from.x;
+                  const mx = (from.x + to.x) / 2;
+                  const my = bendsDown
+                    ? (from.y + to.y) / 2 + arcLift * 0.72
+                    : (from.y + to.y) / 2 - arcLift * 0.85;
+                  const d = `M ${from.x.toFixed(1)} ${from.y.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${to.x.toFixed(1)} ${to.y.toFixed(1)}`;
+                  const apexY = (from.y + to.y) / 4 + my / 2;
+                  const labelY = bendsDown ? apexY + 13 * invScale : apexY - 9 * invScale;
+                  const isActive =
+                    !isMultiStop ||
+                    route.toIndex === selectedIdx ||
+                    (selectedIdx === 0 && route.fromIndex === 0);
+                  return { idx, route, d, mx, labelY, isActive };
+                })
+                .filter((item): item is NonNullable<typeof item> => item !== null);
+
+              const orderedRoutes = [
+                ...builtRoutes.filter((r) => !r.isActive),
+                ...builtRoutes.filter((r) => r.isActive),
+              ];
+
+              return orderedRoutes.map(({ idx, route, d, mx, labelY, isActive }) => (
                 <g key={`route-${idx}`}>
-                  <path d={d} className={styles.routeUnder} />
-                  <path d={d} className={styles.routeFlow} />
-                  <text
-                    x={mx.toFixed(1)}
-                    y={(my - 10 * invScale).toFixed(1)}
-                    textAnchor="middle"
-                    className={styles.routeLabel}
-                    style={{ fontSize: `${Math.max(8.5, 11 * invScale).toFixed(1)}px` }}
-                  >
-                    {route.label}
-                  </text>
+                  {isActive ? (
+                    <>
+                      <path d={d} className={styles.routeUnder} />
+                      <path d={d} className={styles.routeFlow} />
+                      {route.label && (
+                        <text
+                          x={mx.toFixed(1)}
+                          y={labelY.toFixed(1)}
+                          textAnchor="middle"
+                          className={styles.routeLabel}
+                          style={{ fontSize: `${Math.max(8.5, 10.5 * invScale).toFixed(1)}px` }}
+                        >
+                          {route.label}
+                        </text>
+                      )}
+                    </>
+                  ) : (
+                    <path d={d} className={styles.routeMuted} />
+                  )}
                 </g>
-              );
-            })}
+              ));
+            })()}
           </g>
 
           {/* Layer 5: Active poem primary place markers */}
           <g className={styles.markers}>
-            {mappedPlaces.map(({ place, x, y }, markerIdx) => {
-              const meta = GEO_CATEGORY_META[place.category];
-              const isSelected = place.id === selectedPlaceId;
-              const hasClosePrev = mappedPlaces
-                .slice(0, markerIdx)
-                .some((other) => Math.hypot(other.x - x, other.y - y) < 28);
-              const labelOffsetY = hasClosePrev ? 16 : -9;
-              return (
-                <g
-                  key={place.id}
-                  data-geo-marker="true"
-                  className={styles.markerGroup}
-                  transform={`translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${invScale.toFixed(3)})`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSelectPlace(place.id);
-                  }}
-                >
-                  {isSelected && <circle r="11" fill={meta.ring} />}
-                  <circle
-                    r={isSelected ? 7.5 : 5.5}
-                    fill={meta.color}
-                    stroke="#fdfbf5"
-                    strokeWidth="2.2"
-                  />
-                  <g transform={`translate(11, ${labelOffsetY})`}>
-                    <rect
-                      x="-4"
-                      y="-11"
-                      rx="5"
-                      width={Math.max(52, place.ancientName.length * 13 + 16)}
-                      height="21"
-                      fill={isSelected ? '#23322c' : 'rgba(253, 250, 243, 0.94)'}
-                      stroke={isSelected ? '#23322c' : 'rgba(62, 54, 42, 0.24)'}
-                      strokeWidth="0.9"
+            {(() => {
+              const isCompactJourney = mappedPlaces.length >= 4;
+              const orderedMarkers = [...mappedPlaces].sort((a, b) => {
+                const rank = (id: string) =>
+                  id === selectedPlaceId ? 2 : id === hoveredMarkerId ? 1 : 0;
+                return rank(a.place.id) - rank(b.place.id);
+              });
+
+              return orderedMarkers.map(({ place, x, y, index }) => {
+                const meta = GEO_CATEGORY_META[place.category];
+                const isSelected = place.id === selectedPlaceId;
+                const isHovered = place.id === hoveredMarkerId;
+                const isProminent = !isCompactJourney || isSelected || isHovered;
+                const hasClosePrev = mappedPlaces
+                  .slice(0, index)
+                  .some((other) => Math.hypot(other.x - x, other.y - y) < 32);
+                const labelOffsetY = hasClosePrev ? 16 : -9;
+                const compactName = place.ancientName.replace(/^\d+\.\s*/, '');
+
+                return (
+                  <g
+                    key={`${place.id}-${index}`}
+                    data-geo-marker="true"
+                    className={styles.markerGroup}
+                    transform={`translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${invScale.toFixed(3)})`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelectPlace(place.id);
+                    }}
+                    onMouseEnter={() => setHoveredMarkerId(place.id)}
+                    onMouseLeave={() =>
+                      setHoveredMarkerId((prev) => (prev === place.id ? null : prev))
+                    }
+                  >
+                    {isSelected && <circle r={isCompactJourney ? 13 : 11} fill={meta.ring} />}
+                    <circle
+                      r={isCompactJourney ? (isSelected ? 9 : 7.5) : isSelected ? 7.5 : 5.5}
+                      fill={meta.color}
+                      stroke="#fdfbf5"
+                      strokeWidth={isSelected ? '2.2' : '1.8'}
                     />
-                    <text
-                      x="4"
-                      y="3"
-                      className={styles.markerText}
-                      fill={isSelected ? '#fbf8f0' : '#2c2620'}
-                    >
-                      {place.ancientName}
-                    </text>
+                    {isCompactJourney && (
+                      <text
+                        x="0"
+                        y="3.2"
+                        textAnchor="middle"
+                        className={styles.markerStepNum}
+                      >
+                        {index + 1}
+                      </text>
+                    )}
+
+                    {isProminent ? (
+                      <g transform={`translate(${isCompactJourney ? 13 : 11}, ${labelOffsetY})`}>
+                        <rect
+                          x="-4"
+                          y="-11"
+                          rx="5"
+                          width={Math.max(52, place.ancientName.length * 13 + 16)}
+                          height="21"
+                          fill={isSelected ? '#23322c' : 'rgba(253, 250, 243, 0.96)'}
+                          stroke={isSelected ? '#23322c' : 'rgba(62, 54, 42, 0.28)'}
+                          strokeWidth="0.9"
+                        />
+                        <text
+                          x="4"
+                          y="3"
+                          className={styles.markerText}
+                          fill={isSelected ? '#fbf8f0' : '#2c2620'}
+                        >
+                          {place.ancientName}
+                        </text>
+                      </g>
+                    ) : (
+                      <text
+                        x="11"
+                        y={hasClosePrev ? 13 : 3.5}
+                        className={styles.markerTextCompact}
+                      >
+                        {compactName}
+                      </text>
+                    )}
+                    <title>{place.ancientName}</title>
                   </g>
-                </g>
-              );
-            })}
+                );
+              });
+            })()}
           </g>
         </g>
       </svg>

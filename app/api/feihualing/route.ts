@@ -1,10 +1,5 @@
 import { applyTurnAsync } from '@/lib/poetry/feihualing';
-import {
-  answerLimit,
-  parseCommand,
-  roundLimit,
-  type TurnRequest,
-} from '@/lib/poetry/feihualing-shared';
+import { answerLimit, parseCommand, type TurnRequest } from '@/lib/poetry/feihualing-shared';
 import { dbFeihualingResolver } from '@/lib/server/feihualing-db';
 
 export const runtime = 'nodejs';
@@ -13,9 +8,8 @@ function isTurnRequest(value: unknown): value is TurnRequest {
   if (typeof value !== 'object' || value === null) return false;
   const { action, command, round, used, input, level } = value as Partial<TurnRequest>;
   if (!parseCommand(command)) return false;
-  if (typeof round !== 'number' || !Number.isInteger(round) || round < 0 || round >= roundLimit)
-    return false;
-  if (!Array.isArray(used) || used.length > roundLimit * 2) return false;
+  if (typeof round !== 'number' || !Number.isSafeInteger(round) || round < 0) return false;
+  if (!Array.isArray(used)) return false;
   if (!used.every((line) => typeof line === 'string' && line.length <= answerLimit)) return false;
   switch (action) {
     case 'start':

@@ -9,9 +9,12 @@ import {
   ChevronLeft,
   ChevronRight,
   Compass,
+  Footprints,
   LoaderCircle,
   MapPin,
   Mountain,
+  Pause,
+  Play,
   Search,
   Sparkles,
   Wind,
@@ -28,6 +31,13 @@ import {
   type GeoPlaceResult,
   type PoetryGeographyAnalysis,
 } from '@/lib/poetry/geo-gazetteer';
+import {
+  findPoetItinerary,
+  itineraryToGeographyAnalysis,
+  POET_ITINERARIES,
+  POET_STAGE_META,
+  type PoetItinerary,
+} from '@/lib/poetry/poet-itineraries';
 import type { RelatedPoemSummary } from '@/lib/server/poetry-geography';
 import { PHOTO_POLICY_VERSION } from '@/lib/poetry/geo-photo-policy';
 import styles from './poetry-map.module.css';
@@ -49,16 +59,42 @@ export function PoetryMapStudio() {
   const searchParams = useSearchParams();
   const initialPlaceParam = searchParams.get('place')?.trim() || '';
   const initialQueryParam = searchParams.get('q')?.trim() || '';
+  const initialModeParam = searchParams.get('mode')?.trim() || '';
+  const initialPoetParam = searchParams.get('poet')?.trim() || '';
   const rawFromParam = searchParams.get('from')?.trim() || '';
   const backHref = rawFromParam.startsWith('/') ? rawFromParam : '/';
-  const backLabel = rawFromParam.startsWith('/classroom/') ? '返回课堂' : '返回诗境';
+  const backLabel = rawFromParam.startsWith('/classroom/')
+    ? '返回课堂'
+    : rawFromParam.startsWith('/poets')
+      ? '返回诗人列传'
+      : '返回诗境';
   const deepLinkAppliedRef = useRef(false);
 
-  const [queryInput, setQueryInput] = useState(initialQueryParam || FEATURED_GEO_POEMS[0].query);
-  const [analysis, setAnalysis] = useState<PoetryGeographyAnalysis>(FEATURED_GEO_POEMS[0]);
-  const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(
-    FEATURED_GEO_POEMS[0].places[0]?.id ?? null,
+  const [mapMode, setMapMode] = useState<'poem' | 'poet'>(
+    initialModeParam === 'poet' || Boolean(initialPoetParam) ? 'poet' : 'poem',
   );
+  const [activeItinerary, setActiveItinerary] = useState<PoetItinerary>(
+    () => findPoetItinerary(initialPoetParam) ?? POET_ITINERARIES[0],
+  );
+  const [poetSearchInput, setPoetSearchInput] = useState(initialPoetParam);
+  const [loadingItinerary, setLoadingItinerary] = useState(false);
+  const [tourPlaying, setTourPlaying] = useState(false);
+
+  const [queryInput, setQueryInput] = useState(initialQueryParam || FEATURED_GEO_POEMS[0].query);
+  const [analysis, setAnalysis] = useState<PoetryGeographyAnalysis>(() => {
+    if (initialModeParam === 'poet' || initialPoetParam) {
+      const target = findPoetItinerary(initialPoetParam) ?? POET_ITINERARIES[0];
+      return itineraryToGeographyAnalysis(target);
+    }
+    return FEATURED_GEO_POEMS[0];
+  });
+  const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(() => {
+    if (initialModeParam === 'poet' || initialPoetParam) {
+      const target = findPoetItinerary(initialPoetParam) ?? POET_ITINERARIES[0];
+      return target.stops[0]?.id ?? null;
+    }
+    return FEATURED_GEO_POEMS[0].places[0]?.id ?? null;
+  });
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -96,8 +132,9 @@ export function PoetryMapStudio() {
     setPhotoLoading(true);
     setPhotoIndex(0);
     setFailedPhotos([]);
+    const cleanPlaceName = selectedPlace.ancientName.replace(/^\d+\.\s*/, '').trim();
     const params = new URLSearchParams({
-      place: selectedPlace.ancientName,
+      place: cleanPlaceName,
       modernName: selectedPlace.modernName,
       ...(selectedPlace.scenicQuery ? { scenicQuery: selectedPlace.scenicQuery } : {}),
       v: PHOTO_POLICY_VERSION,
@@ -155,9 +192,10 @@ export function PoetryMapStudio() {
   // Load reverse-lookup poems whenever the active place changes
   useEffect(() => {
     if (!selectedPlace) return;
-    const lookupKey = selectedPlace.ancientName.split(/[·\s]/)[0] || selectedPlace.province;
+    const stripped = selectedPlace.ancientName.replace(/^\d+\.\s*/, '').trim();
+    const lookupKey = stripped.split(/[·\s]/)[0] || selectedPlace.province;
     if (lookupKey) {
-      void fetchRelatedForPlace(lookupKey, `${selectedPlace.ancientName}相关诗词`);
+      void fetchRelatedForPlace(lookupKey, `${stripped}相关诗词`);
     }
   }, [selectedPlace, fetchRelatedForPlace]);
 
@@ -203,11 +241,110 @@ export function PoetryMapStudio() {
   };
 
   const handleSelectFeatured = (item: PoetryGeographyAnalysis) => {
+    setTourPlaying(false);
+    setMapMode('poem');
     setError(null);
     setQueryInput(item.query);
     setAnalysis(item);
     setSelectedPlaceId(item.places[0]?.id ?? null);
   };
+
+  const handleSelectItinerary = useCallback((itinerary: PoetItinerary) => {
+    setTourPlaying(false);
+    setMapMode('poet');
+    setError(null);
+    setPoetSearchInput(itinerary.name);
+    setActiveItinerary(itinerary);
+    const nextAnalysis = itineraryToGeographyAnalysis(itinerary);
+    setAnalysis(nextAnalysis);
+    setSelectedPlaceId(nextAnalysis.places[0]?.id ?? null);
+  }, []);
+
+  const loadPoetItinerary = useCallback(
+    async (rawPoetName: string) => {
+      const name = rawPoetName.trim();
+      if (!name) return;
+      const curated = findPoetItinerary(name);
+      if (curated) {
+        handleSelectItinerary(curated);
+        return;
+      }
+      setTourPlaying(false);
+      setMapMode('poet');
+      setPoetSearchInput(name);
+      setError(null);
+      setLoadingItinerary(true);
+      try {
+        const res = await fetch(`/api/poetry/itinerary?poet=${encodeURIComponent(name)}`, {
+          cache: 'no-store',
+        });
+        const payload = (await res.json().catch(() => null)) as {
+          itinerary?: PoetItinerary;
+          analysis?: PoetryGeographyAnalysis;
+          error?: string;
+        } | null;
+        if (!res.ok || !payload?.itinerary || !payload?.analysis) {
+          throw new Error(payload?.error || `未能整理「${name}」的生平行迹，请稍后重试。`);
+        }
+        setActiveItinerary(payload.itinerary);
+        setAnalysis(payload.analysis);
+        setSelectedPlaceId(payload.analysis.places[0]?.id ?? null);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '未能整理该诗人的生平行迹。';
+        setError(msg);
+        toast.error(msg);
+      } finally {
+        setLoadingItinerary(false);
+      }
+    },
+    [handleSelectItinerary],
+  );
+
+  const handlePoetSearchSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void loadPoetItinerary(poetSearchInput);
+  };
+
+  const switchMapMode = useCallback(
+    (nextMode: 'poem' | 'poet') => {
+      if (nextMode === mapMode) return;
+      setTourPlaying(false);
+      setError(null);
+      setMapMode(nextMode);
+      if (nextMode === 'poet') {
+        const nextAnalysis = itineraryToGeographyAnalysis(activeItinerary);
+        setAnalysis(nextAnalysis);
+        setSelectedPlaceId(nextAnalysis.places[0]?.id ?? null);
+      } else {
+        setQueryInput(FEATURED_GEO_POEMS[0].query);
+        setAnalysis(FEATURED_GEO_POEMS[0]);
+        setSelectedPlaceId(FEATURED_GEO_POEMS[0].places[0]?.id ?? null);
+      }
+    },
+    [mapMode, activeItinerary],
+  );
+
+  // Auto-play life journey tour across stops
+  useEffect(() => {
+    if (!tourPlaying || mapMode !== 'poet' || analysis.places.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setSelectedPlaceId((currentId) => {
+        const idx = analysis.places.findIndex((p) => p.id === currentId);
+        const nextIdx = idx < 0 || idx >= analysis.places.length - 1 ? 0 : idx + 1;
+        return analysis.places[nextIdx]?.id ?? null;
+      });
+    }, 3500);
+    return () => window.clearInterval(timer);
+  }, [tourPlaying, mapMode, analysis.places]);
+
+  const activeItineraryStop = useMemo(() => {
+    if (mapMode !== 'poet') return null;
+    return (
+      activeItinerary.stops.find((stop) => stop.id === selectedPlace?.id) ??
+      activeItinerary.stops[0] ??
+      null
+    );
+  }, [mapMode, activeItinerary, selectedPlace]);
 
   const jumpToMapSpot = useCallback(
     async (spot: {
@@ -366,12 +503,18 @@ export function PoetryMapStudio() {
     [jumpToMapSpot],
   );
 
-  // Honor deep links from Yunjian Companion / classroom (e.g. /map?place=hanshan-temple&q=枫桥夜泊)
+  // Honor deep links from Yunjian Companion / classroom / Poet Biography
   useEffect(() => {
     if (deepLinkAppliedRef.current) return;
-    if (!initialPlaceParam && !initialQueryParam) return;
+    if (!initialPlaceParam && !initialQueryParam && !initialPoetParam) return;
     deepLinkAppliedRef.current = true;
 
+    if (initialModeParam === 'poet' || initialPoetParam) {
+      if (initialPoetParam && !findPoetItinerary(initialPoetParam)) {
+        void loadPoetItinerary(initialPoetParam);
+      }
+      return;
+    }
     if (initialQueryParam) {
       void runAnalysis(initialQueryParam, initialPlaceParam || undefined);
       return;
@@ -382,7 +525,15 @@ export function PoetryMapStudio() {
         handleSelectStarLandmark(landmark);
       }
     }
-  }, [initialPlaceParam, initialQueryParam, handleSelectStarLandmark, runAnalysis]);
+  }, [
+    initialModeParam,
+    initialPoetParam,
+    initialPlaceParam,
+    initialQueryParam,
+    handleSelectStarLandmark,
+    loadPoetItinerary,
+    runAnalysis,
+  ]);
 
   const activePhotos = realPhotos?.placeKey === activePlaceKey ? realPhotos.items.filter(p => !failedPhotos.includes(p.url)) : [];
   const activePhoto = activePhotos[Math.min(photoIndex, Math.max(0, activePhotos.length - 1))] ?? null;
@@ -404,34 +555,93 @@ export function PoetryMapStudio() {
             <span className={styles.seal}>舆</span>
             <div>
               <h1>诗境舆图</h1>
-              <p>以诗寻地 · 赏景读史</p>
+              <p>{mapMode === 'poet' ? '诗人行迹 · 漫游一生' : '以诗寻地 · 赏景读史'}</p>
             </div>
+          </div>
+          <div className={styles.modeSwitch} role="tablist" aria-label="舆图模式切换">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mapMode === 'poem'}
+              className={styles.modeBtn}
+              data-active={mapMode === 'poem' ? 'true' : 'false'}
+              onClick={() => switchMapMode('poem')}
+            >
+              <Compass size={14} />
+              以诗寻地
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mapMode === 'poet'}
+              className={styles.modeBtn}
+              data-active={mapMode === 'poet' ? 'true' : 'false'}
+              onClick={() => switchMapMode('poet')}
+            >
+              <Footprints size={14} />
+              诗人行迹
+            </button>
           </div>
         </div>
 
-        <form className={styles.searchForm} onSubmit={handleSubmit}>
-          <Search size={16} className={styles.searchIcon} aria-hidden="true" />
-          <input
-            type="text"
-            value={queryInput}
-            onChange={(e) => setQueryInput(e.target.value)}
-            placeholder="输入任意一句古诗或诗名，如：孤帆远影碧空尽 / 登鹳雀楼…"
-            aria-label="输入诗句或诗名查找地理"
-          />
-          <button type="submit" disabled={analyzing}>
-            {analyzing ? (
-              <>
-                <LoaderCircle size={15} className={styles.spin} />
-                寻迹中…
-              </>
-            ) : (
-              <>
-                <Compass size={15} />
-                寻迹定位
-              </>
-            )}
-          </button>
-        </form>
+        {mapMode === 'poem' ? (
+          <form className={styles.searchForm} onSubmit={handleSubmit}>
+            <Search size={16} className={styles.searchIcon} aria-hidden="true" />
+            <input
+              type="text"
+              value={queryInput}
+              onChange={(e) => setQueryInput(e.target.value)}
+              placeholder="输入任意一句古诗或诗名，如：孤帆远影碧空尽 / 登鹳雀楼…"
+              aria-label="输入诗句或诗名查找地理"
+            />
+            <button type="submit" disabled={analyzing}>
+              {analyzing ? (
+                <>
+                  <LoaderCircle size={15} className={styles.spin} />
+                  寻迹中…
+                </>
+              ) : (
+                <>
+                  <Compass size={15} />
+                  寻迹定位
+                </>
+              )}
+            </button>
+          </form>
+        ) : (
+          <div className={styles.poetHeaderBar}>
+            <form className={styles.poetSearchForm} onSubmit={handlePoetSearchSubmit}>
+              <Search size={14} className={styles.searchIcon} aria-hidden="true" />
+              <input
+                type="text"
+                value={poetSearchInput}
+                onChange={(e) => setPoetSearchInput(e.target.value)}
+                placeholder="输入任意诗人姓名，如：韦应物、刘禹锡…"
+                aria-label="输入诗人姓名查看一生行迹"
+              />
+              <button type="submit" disabled={loadingItinerary}>
+                {loadingItinerary ? (
+                  <>
+                    <LoaderCircle size={13} className={styles.spin} />
+                    梳理中…
+                  </>
+                ) : (
+                  '查行迹'
+                )}
+              </button>
+            </form>
+            <button
+              type="button"
+              className={styles.tourPlayBtn}
+              disabled={loadingItinerary}
+              data-playing={tourPlaying ? 'true' : 'false'}
+              onClick={() => setTourPlaying((prev) => !prev)}
+            >
+              {tourPlaying ? <Pause size={14} /> : <Play size={14} fill="currentColor" />}
+              {tourPlaying ? '暂停漫游' : '漫游一生'}
+            </button>
+          </div>
+        )}
 
       </header>
 
@@ -457,25 +667,86 @@ export function PoetryMapStudio() {
             onSelectMountain={handleSelectMountain}
           />
 
-          <div className={styles.quickPickBar} aria-label="名句快选">
-            <span className={styles.quickLabel}>名句快览</span>
-            <div className={styles.quickPills}>
-              {FEATURED_GEO_POEMS.map((item) => {
-                const active = item.poem.title === analysis.poem.title;
-                return (
-                  <button
-                    key={item.poem.title}
-                    type="button"
-                    className={styles.quickPill}
-                    data-active={active ? 'true' : 'false'}
-                    onClick={() => handleSelectFeatured(item)}
-                  >
-                    《{item.poem.title}》
-                  </button>
-                );
-              })}
+          {mapMode === 'poem' ? (
+            <div className={styles.quickPickBar} aria-label="名句快选">
+              <span className={styles.quickLabel}>名句快览</span>
+              <div className={styles.quickPills}>
+                {FEATURED_GEO_POEMS.map((item) => {
+                  const active = item.poem.title === analysis.poem.title;
+                  return (
+                    <button
+                      key={item.poem.title}
+                      type="button"
+                      className={styles.quickPill}
+                      data-active={active ? 'true' : 'false'}
+                      onClick={() => handleSelectFeatured(item)}
+                    >
+                      《{item.poem.title}》
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className={styles.itineraryDock} aria-label="诗人行迹选择与生平时间轴">
+              <div className={styles.poetStrip}>
+                <span className={styles.quickLabel}>选择诗人</span>
+                <div className={styles.quickPills}>
+                  {POET_ITINERARIES.map((item) => {
+                    const active = item.id === activeItinerary.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={styles.quickPill}
+                        data-active={active ? 'true' : 'false'}
+                        onClick={() => handleSelectItinerary(item)}
+                      >
+                        {item.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className={styles.timelineTrack} role="tablist" aria-label="生平行迹时间轴">
+                {activeItinerary.stops.map((stop, idx) => {
+                  const place = analysis.places[idx];
+                  const active = stop.id === selectedPlace?.id;
+                  const stageMeta = POET_STAGE_META[stop.stage];
+                  return (
+                    <button
+                      key={stop.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      className={styles.timelineNode}
+                      data-active={active ? 'true' : 'false'}
+                      onClick={() => {
+                        setTourPlaying(false);
+                        setSelectedPlaceId(stop.id);
+                      }}
+                    >
+                      <span className={styles.timelineStep}>
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <span className={styles.timelineBody}>
+                        <span className={styles.timelinePlace}>
+                          {place?.ancientName.replace(/^\d+\.\s*/, '') ?? stop.landmarkId}
+                        </span>
+                        <span className={styles.timelineYear}>{stop.yearLabel}</span>
+                      </span>
+                      <span
+                        className={styles.timelineStageTag}
+                        style={{ color: stageMeta.color, background: stageMeta.bg }}
+                      >
+                        {stageMeta.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Right: Scenery Painting + Geo Dossier + Verse Explanation */}
@@ -483,11 +754,11 @@ export function PoetryMapStudio() {
           {/* Place switcher tabs when poem mentions multiple places */}
           {analysis.places.length > 1 && (
             <div className={styles.placeTabs} role="tablist" aria-label="诗中涉及地点">
-              {analysis.places.map((p) => {
+              {analysis.places.map((p, idx) => {
                 const active = p.id === selectedPlace?.id;
                 return (
                   <button
-                    key={p.id}
+                    key={`${p.id}-${idx}`}
                     type="button"
                     role="tab"
                     aria-selected={active}
@@ -616,11 +887,63 @@ export function PoetryMapStudio() {
             )}
           </div>
 
-          {/* Poem Header + Highlighted Verses */}
-          <div className={styles.poemBox}>
-            <div className={styles.poemHeader}>
-              <div>
-                <h2>《{analysis.poem.title}》</h2>
+          {/* Poet Journey Stop Dossier OR Poem Header + Highlighted Verses */}
+          {mapMode === 'poet' && activeItineraryStop ? (
+            <div className={styles.stopDossierCard}>
+              <div className={styles.stopDossierHead}>
+                <div>
+                  <div className={styles.stopDossierTags}>
+                    <span
+                      className={styles.timelineStageTag}
+                      style={{
+                        color: POET_STAGE_META[activeItineraryStop.stage].color,
+                        background: POET_STAGE_META[activeItineraryStop.stage].bg,
+                      }}
+                    >
+                      {POET_STAGE_META[activeItineraryStop.stage].label}
+                    </span>
+                    <span className={styles.stopYear}>{activeItineraryStop.yearLabel}</span>
+                  </div>
+                  <h2>{activeItineraryStop.stageNote}</h2>
+                </div>
+                {(() => {
+                  const bioHref = poetBioHref(activeItinerary.name, activeItinerary.dynasty);
+                  return bioHref ? (
+                    <Link href={bioHref} className={styles.bioLinkBtn}>
+                      查看传记 →
+                    </Link>
+                  ) : null;
+                })()}
+              </div>
+              <p className={styles.stopEventText}>{activeItineraryStop.event}</p>
+              {activeItineraryStop.poems.length > 0 && (
+                <div className={styles.stopPoemsBlock}>
+                  <span className={styles.stopPoemsLabel}>此时此地代表作</span>
+                  <div className={styles.stopPoemsList}>
+                    {activeItineraryStop.poems.map((poem) => (
+                      <div key={poem.title} className={styles.stopPoemItem}>
+                        <div>
+                          <strong>《{poem.title}》</strong>
+                          <p>{poem.verse}</p>
+                        </div>
+                        <Link
+                          href={`/poems?q=${encodeURIComponent(`${activeItinerary.name} ${poem.title}`)}`}
+                          className={styles.stopPoemCta}
+                        >
+                          生成课堂
+                          <ArrowRight size={12} />
+                        </Link>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className={styles.poemBox}>
+              <div className={styles.poemHeader}>
+                <div>
+                  <h2>《{analysis.poem.title}》</h2>
                 <span className={styles.poemMeta}>
                   {analysis.poem.dynasty ? `${analysis.poem.dynasty} · ` : ''}
                   {(() => {
@@ -661,6 +984,7 @@ export function PoetryMapStudio() {
             </div>
             <p className={styles.summary}>{analysis.summary}</p>
           </div>
+          )}
 
           {/* Selected Place Geo Dossier */}
           {selectedPlace && (

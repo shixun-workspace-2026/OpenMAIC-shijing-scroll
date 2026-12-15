@@ -7,6 +7,7 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  ExternalLink,
   Eye,
   KeyRound,
   LoaderCircle,
@@ -144,22 +145,24 @@ function PreviewMedia({
   kind,
   reference,
   baseUrl,
+  compact = false,
 }: {
   kind: 'image' | 'video' | 'audio';
   reference: string;
   baseUrl: string;
+  compact?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
   const direct = /^(https?:\/\/|\/(?:poetry|classroom-media)\/)/.test(reference);
   const url = direct ? reference : `${baseUrl}/media?ref=${encodeURIComponent(reference)}`;
-  if (failed) return <p className={styles.muted}>媒体暂未就绪</p>;
+  if (failed) return <p className={styles.mediaFallback}>媒体暂未就绪</p>;
   if (kind === 'video')
     return (
       <video
         src={url}
         controls
-        preload="none"
-        className={styles.media}
+        preload="metadata"
+        className={compact ? styles.visualMedia : styles.media}
         onError={() => setFailed(true)}
       />
     );
@@ -169,7 +172,7 @@ function PreviewMedia({
         src={url}
         controls
         preload="none"
-        className={styles.media}
+        className={compact ? styles.speechAudio : styles.media}
         onError={() => setFailed(true)}
       />
     );
@@ -178,7 +181,7 @@ function PreviewMedia({
       src={url}
       alt="用户创作画面"
       loading="lazy"
-      className={styles.media}
+      className={compact ? styles.visualMedia : styles.media}
       onError={() => setFailed(true)}
     />
   );
@@ -837,33 +840,165 @@ function UserManagementContent() {
                 previewRequest.current++;
               }}
             >
-              <p className={styles.muted}>作品阅览 · {preview.data.work.sceneCount} 幕课件</p>
+              <div className={styles.previewHeaderBar}>
+                <div className={styles.previewMeta}>
+                  {preview.data.work.description && (
+                    <span className={styles.previewAuthor}>{preview.data.work.description}</span>
+                  )}
+                  <span
+                    className={
+                      preview.data.work.generationComplete
+                        ? styles.previewTagDone
+                        : styles.previewTagDraft
+                    }
+                  >
+                    {preview.data.work.generationComplete ? '已成卷' : '创作中'}
+                  </span>
+                  <span className={styles.previewTag}>
+                    {preview.data.work.isPublic ? '已公开广场' : '仅个人可见'}
+                  </span>
+                  <span className={styles.previewTag}>
+                    {preview.data.work.sceneCount} 幕课件
+                  </span>
+                </div>
+                <a
+                  href={`/classroom/${encodeURIComponent(preview.data.work.id)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={styles.openClassroomBtn}
+                >
+                  打开完整课堂
+                  <ExternalLink size={14} />
+                </a>
+              </div>
+
               {!preview.data.scenes.length && (
                 <p className={styles.empty}>作品尚未生成课件内容。</p>
               )}
-              {preview.data.scenes.map((scene, index) => (
-                <article className={styles.scene} key={scene.id}>
-                  <h3>
-                    <span>{String(index + 1).padStart(2, '0')}</span>
-                    {scene.title}
-                  </h3>
-                  {scene.texts.map((text, line) => (
-                    <p key={line}>{text}</p>
-                  ))}
-                  {scene.media.map((media, index) => (
-                    <PreviewMedia
-                      key={`${media.ref}:${index}`}
-                      kind={media.kind}
-                      reference={media.ref}
-                      baseUrl={`/api/admin/users/${encodeURIComponent(selected!.id)}/works/${encodeURIComponent(preview.data.work.id)}`}
-                    />
-                  ))}
-                  {!scene.texts.length && !scene.media.length && (
-                    <p className={styles.muted}>此页暂无可展示的文字或媒体。</p>
-                  )}
-                </article>
-              ))}
+
+              {preview.data.scenes.map((scene, index) => {
+                const mediaBaseUrl = `/api/admin/users/${encodeURIComponent(selected!.id)}/works/${encodeURIComponent(preview.data.work.id)}`;
+                const visuals = scene.media.filter(
+                  (item): item is { kind: 'image' | 'video'; ref: string } =>
+                    item.kind === 'image' || item.kind === 'video',
+                );
+                const slideLines = scene.slideTexts ?? scene.texts;
+                const speeches = scene.speeches ?? [];
+                const standaloneAudios =
+                  speeches.length === 0
+                    ? scene.media.filter((item) => item.kind === 'audio')
+                    : [];
+                const speechAudioCount =
+                  speeches.filter((item) => Boolean(item.audioRef)).length +
+                  standaloneAudios.length;
+
+                return (
+                  <article className={styles.scene} key={scene.id}>
+                    <div className={styles.sceneHeader}>
+                      <h3>
+                        <span>{String(index + 1).padStart(2, '0')}</span>
+                        {scene.title}
+                      </h3>
+                      {visuals.length > 0 && (
+                        <span className={styles.sceneBadge}>
+                          {visuals.filter((v) => v.kind === 'video').length > 0
+                            ? `${visuals.filter((v) => v.kind === 'video').length} 段分镜视频`
+                            : `${visuals.length} 张分镜画面`}
+                        </span>
+                      )}
+                    </div>
+
+                    {visuals.length > 0 && (
+                      <div
+                        className={styles.visualGrid}
+                        data-single={visuals.length === 1 ? 'true' : 'false'}
+                      >
+                        {visuals.map((media, mediaIdx) => (
+                          <div className={styles.visualCard} key={`${media.ref}:${mediaIdx}`}>
+                            <span className={styles.visualKind}>
+                              {media.kind === 'video' ? '分镜视频' : '分镜图'}
+                            </span>
+                            <PreviewMedia
+                              kind={media.kind}
+                              reference={media.ref}
+                              baseUrl={mediaBaseUrl}
+                              compact
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {slideLines.length > 0 && (
+                      <div className={styles.slideSummary}>
+                        {slideLines.slice(0, 5).map((text, line) => (
+                          <p key={line}>{text}</p>
+                        ))}
+                      </div>
+                    )}
+
+                    {(speeches.length > 0 || standaloneAudios.length > 0) && (
+                      <details className={styles.speechDetails}>
+                        <summary>
+                          展开讲解词与原始音频（{speeches.length} 条讲解
+                          {speechAudioCount > 0 ? ` · ${speechAudioCount} 段配音` : ''}）
+                        </summary>
+                        <div className={styles.speechList}>
+                          {speeches.map((speech, sIdx) => (
+                            <div className={styles.speechItem} key={sIdx}>
+                              {speech.text && (
+                                <p>
+                                  <span className={styles.speechIndex}>
+                                    {String(sIdx + 1).padStart(2, '0')}
+                                  </span>
+                                  {speech.text}
+                                </p>
+                              )}
+                              {speech.audioRef && (
+                                <PreviewMedia
+                                  kind="audio"
+                                  reference={speech.audioRef}
+                                  baseUrl={mediaBaseUrl}
+                                  compact
+                                />
+                              )}
+                            </div>
+                          ))}
+                          {standaloneAudios.map((audio, aIdx) => (
+                            <div className={styles.speechItem} key={`audio-${aIdx}`}>
+                              <PreviewMedia
+                                kind="audio"
+                                reference={audio.ref}
+                                baseUrl={mediaBaseUrl}
+                                compact
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </details>
+                    )}
+
+                    {!slideLines.length &&
+                      !visuals.length &&
+                      !speeches.length &&
+                      !standaloneAudios.length && (
+                        <p className={styles.muted}>此页暂无可展示的文字或媒体。</p>
+                      )}
+                  </article>
+                );
+              })}
+
               <div className={styles.dialogActions}>
+                <a
+                  href={`/classroom/${encodeURIComponent(preview.data.work.id)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={styles.secondary}
+                  style={{ textDecoration: 'none' }}
+                >
+                  打开完整课堂
+                  <ExternalLink size={14} />
+                </a>
                 <button className={styles.primary} onClick={() => setPreview(null)}>
                   关闭阅览
                 </button>

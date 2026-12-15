@@ -137,6 +137,18 @@
   background: var(--paper-light);
 }
 
+.lessonActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.art figcaption {
+  padding: 0.7rem 0.4rem 0.15rem;
+  color: var(--muted-ink);
+  font-size: 0.85rem;
+}
+
 .art video {
   display: block;
   width: 100%;

@@ -885,9 +885,9 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
   );
 
   return (
-    <section className={styles.hero} aria-label="诗境十人长卷">
-      <h1 className={styles.visuallyHidden}>诗境十人长卷</h1>
-      <a className={styles.skip} href="#discover">
+    <section id="long-scroll" className={styles.hero} aria-label="诗境十人长卷">
+      <h2 className={styles.visuallyHidden}>诗境十人长卷</h2>
+      <a className={styles.skip} href="#study">
         跳到诗词入口
       </a>
       <audio ref={audioRef} preload="none" data-poetry-audio="recitation" hidden />

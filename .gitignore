@@ -79,6 +79,10 @@ next-env.d.ts
 /docs/*
 !/docs/feihualing-corpus.md
 !/docs/agent-boundaries.md
+!/docs/classical-gallery-sources.md
+!/docs/credits-collection-a.md
+!/docs/poets-catalog-review.md
+!/docs/shijing-frontend-system.md
 # Eval results
 eval/whiteboard-shapes/results/
 eval/whiteboard-layout/results/

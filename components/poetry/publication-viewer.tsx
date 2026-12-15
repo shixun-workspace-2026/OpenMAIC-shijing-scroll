@@ -1,9 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SlideCanvas } from '@openmaic/renderer';
-import type { Slide } from '@openmaic/dsl';
+import type { PPTVideoElement, Slide } from '@openmaic/dsl';
 import {
   BookOpen,
   ChevronLeft,
@@ -12,13 +12,114 @@ import {
   Headphones,
   LoaderCircle,
 } from 'lucide-react';
+import { poems as catalogPoems } from '@/lib/poetry/catalog';
+import {
+  FILM_DEFAULT_SHOT_MS,
+  type PoetryFilmManifest,
+  type PoetryFilmShot,
+} from '@/lib/poetry/film';
+import { useModelCapabilities } from '@/lib/model-settings/use-model-settings';
 import type { PublicPublication, PublicScene } from '@/lib/poetry/publication-types';
 import {
   publicationDate,
   publicationRequest,
   publicMediaUrl,
 } from '@/lib/poetry/publication-client';
+import { PoetryRecitationStage } from './poetry-recitation-stage';
 import styles from './publication-styles.module.css';
+
+const NON_VERSE_LINE_RE = /^(?:朗读|镜头|影片|想一想|核心|对仗|赏析|注释|译文|作者|诗题|第\s*\d)/;
+
+function extractVerseLinesFromPublishedScene(scene: PublicScene): string[] {
+  const candidates: string[] = [];
+  for (const raw of scene.texts) {
+    const pieces = raw
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    for (const line of pieces) {
+      if (line === scene.title) continue;
+      if (line.length < 4 || line.length > 42) continue;
+      if (NON_VERSE_LINE_RE.test(line)) continue;
+      if (/[：:→｜|《》]/.test(line)) continue;
+      if (!/[，。！？；]/.test(line)) continue;
+      const hanCount = line.match(/\p{Script=Han}/gu)?.length ?? 0;
+      if (hanCount >= 4 && !candidates.includes(line)) {
+        candidates.push(line);
+      }
+    }
+  }
+  return candidates;
+}
+
+function buildPublishedFilmManifest(work: PublicPublication): PoetryFilmManifest | null {
+  const cleanTitle = work.title.trim();
+  const bareTitle = cleanTitle.replace(/[《》]/g, '').trim();
+  const matchedCurated = catalogPoems.find(
+    (poem) => poem.title === bareTitle || cleanTitle.includes(poem.title),
+  );
+  const title = cleanTitle.includes('《') ? cleanTitle : `《${cleanTitle}》`;
+  const desc = (work.description ?? '').trim();
+  const subtitle =
+    matchedCurated?.author ||
+    (desc && desc.length <= 24 ? desc : '') ||
+    '诗境声画成片';
+
+  const shots: PoetryFilmShot[] = [];
+  for (const scene of work.scenes) {
+    const sceneVideos = scene.media.filter((media) => media.kind === 'video');
+    if (sceneVideos.length === 0) continue;
+    const verses = extractVerseLinesFromPublishedScene(scene);
+    const narrationText = scene.narration.map((item) => item.text).join('\n');
+
+    sceneVideos.forEach((video, vIdx) => {
+      let verseText = '';
+      if (verses.length > 0) {
+        if (sceneVideos.length === 1) {
+          verseText = verses.join('');
+        } else {
+          const perShot = Math.max(1, Math.ceil(verses.length / sceneVideos.length));
+          verseText = verses.slice(vIdx * perShot, (vIdx + 1) * perShot).join('');
+        }
+      }
+      shots.push({
+        id: `pub:${work.id}:${scene.id}:${vIdx}`,
+        index: shots.length + 1,
+        sceneId: scene.id,
+        sceneTitle: scene.title,
+        videoRef: publicMediaUrl(work.id, video.ref, work.revision),
+        verseText,
+        caption: scene.title,
+        narrationText,
+        audioIds: [],
+        defaultDurationMs: FILM_DEFAULT_SHOT_MS,
+      });
+    });
+  }
+
+  if (shots.length === 0) return null;
+
+  // Fill any empty shot verses from curated poem verses when available
+  if (matchedCurated && shots.every((s) => !s.verseText)) {
+    const perShot = Math.max(1, Math.ceil(matchedCurated.verses.length / shots.length));
+    return {
+      stageId: work.id,
+      title,
+      subtitle,
+      shots: shots.map((shot, idx) => ({
+        ...shot,
+        verseText: matchedCurated.verses.slice(idx * perShot, (idx + 1) * perShot).join(''),
+      })),
+    };
+  }
+
+  return {
+    stageId: work.id,
+    title,
+    subtitle,
+    shots,
+  };
+}
 
 function PublishedScene({ work, scene }: { work: PublicPublication; scene: PublicScene }) {
   const audio = useRef<HTMLAudioElement>(null);
@@ -43,11 +144,39 @@ function PublishedScene({ work, scene }: { work: PublicPublication; scene: Publi
   useEffect(() => {
     if (voiceIndex > 0) void audio.current?.play().catch(() => {});
   }, [voiceIndex]);
+  const renderStaticVideo = useCallback((element: PPTVideoElement) => {
+    if (element.poster) {
+      return (
+        <img
+          src={element.poster}
+          alt="诗境分镜画面"
+          style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 4 }}
+          draggable={false}
+        />
+      );
+    }
+    return (
+      <video
+        src={element.src || undefined}
+        preload="metadata"
+        muted
+        playsInline
+        disablePictureInPicture
+        style={{
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          borderRadius: 4,
+          pointerEvents: 'none',
+        }}
+      />
+    );
+  }, []);
   return (
     <>
       {slide ? (
         <div className={styles.slideFrame} style={{ aspectRatio: `1 / ${slide.viewportRatio}` }}>
-          <SlideCanvas slide={slide} videoInteractive chrome={false} />
+          <SlideCanvas slide={slide} renderVideo={renderStaticVideo} chrome={false} />
         </div>
       ) : (
         <div className={styles.textScene}>
@@ -116,7 +245,9 @@ export function PublicationViewer({ id }: { id: string }) {
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   const [index, setIndex] = useState(0);
-  const [tab, setTab] = useState<'lesson' | 'film'>('lesson');
+  const [tab, setTab] = useState<'lesson' | 'film'>('film');
+  const capabilities = useModelCapabilities();
+  const ttsCapability = capabilities?.tts;
   const work = result?.id === id ? result.work : null;
   useEffect(() => {
     const controller = new AbortController();
@@ -126,6 +257,8 @@ export function PublicationViewer({ id }: { id: string }) {
       .then((work) => {
         if (!controller.signal.aborted) {
           setResult({ id, work });
+          const hasVideo = work.scenes.some((s) => s.media.some((m) => m.kind === 'video'));
+          setTab(hasVideo ? 'film' : 'lesson');
           setError('');
         }
       })
@@ -136,12 +269,9 @@ export function PublicationViewer({ id }: { id: string }) {
     return () => controller.abort();
   }, [id, revision]);
   const scene = work?.scenes[Math.min(index, (work?.scenes.length ?? 1) - 1)];
-  const videos =
-    work?.scenes.flatMap((scene) =>
-      scene.media
-        .filter((media) => media.kind === 'video')
-        .map((media) => ({ ...media, title: scene.title })),
-    ) ?? [];
+  const filmManifest = useMemo(() => (work ? buildPublishedFilmManifest(work) : null), [work]);
+  const videoCount = filmManifest?.shots.length ?? 0;
+  const noop = useCallback(() => {}, []);
   return (
     <main className={`${styles.page} shijingTokens`} lang="zh-CN">
       {!work ? (
@@ -176,16 +306,43 @@ export function PublicationViewer({ id }: { id: string }) {
             {work.description && <p className={styles.description}>{work.description}</p>}
           </section>
           <div className={styles.tabs} role="tablist" aria-label="作品观看方式">
+            <button role="tab" aria-selected={tab === 'film'} onClick={() => setTab('film')}>
+              <Film size={17} />
+              完整朗诵 {videoCount > 0 && <small>{videoCount} 镜</small>}
+            </button>
             <button role="tab" aria-selected={tab === 'lesson'} onClick={() => setTab('lesson')}>
               <BookOpen size={17} />
               课件精讲
             </button>
-            <button role="tab" aria-selected={tab === 'film'} onClick={() => setTab('film')}>
-              <Film size={17} />
-              诗境影像 {videos.length > 0 && <small>{videos.length}</small>}
-            </button>
           </div>
-          {tab === 'lesson' ? (
+          <section
+            className={styles.recitationSection}
+            aria-label="全诗完整朗诵"
+            style={tab === 'film' ? undefined : { display: 'none' }}
+          >
+            {filmManifest ? (
+              <PoetryRecitationStage
+                key={`plaza-recite-${work.id}-${work.revision}`}
+                manifest={filmManifest}
+                active={tab === 'film'}
+                ttsEnabled={capabilities?.known ? !!ttsCapability : true}
+                ttsProviderId={ttsCapability?.providerId ?? 'qwen-tts'}
+                pauseRequest={0}
+                onPlayingChange={noop}
+                onContextChange={noop}
+                onSwitchToLecture={() => setTab('lesson')}
+              />
+            ) : (
+              <div className={styles.empty}>
+                <Film size={32} />
+                <p>这份作品暂无动态分镜影像，可前往「课件精讲」欣赏。</p>
+                <button className={styles.secondary} onClick={() => setTab('lesson')}>
+                  阅读课件
+                </button>
+              </div>
+            )}
+          </section>
+          {tab === 'lesson' && (
             <section className={styles.readerLayout}>
               <aside className={styles.chapters} aria-label="课件目录">
                 <p>诗卷目录</p>
@@ -225,30 +382,6 @@ export function PublicationViewer({ id }: { id: string }) {
                   </button>
                 </div>
               </div>
-            </section>
-          ) : (
-            <section className={styles.films}>
-              {videos.length ? (
-                videos.map((video, index) => (
-                  <article key={`${video.ref}:${index}`}>
-                    <h2>{video.title}</h2>
-                    <video
-                      controls
-                      playsInline
-                      preload="none"
-                      src={publicMediaUrl(work.id, video.ref, work.revision)}
-                    />
-                  </article>
-                ))
-              ) : (
-                <div className={styles.empty}>
-                  <Film size={32} />
-                  <p>这份作品以课件和朗诵呈现，前往「课件精讲」欣赏。</p>
-                  <button className={styles.secondary} onClick={() => setTab('lesson')}>
-                    阅读课件
-                  </button>
-                </div>
-              )}
             </section>
           )}
         </>

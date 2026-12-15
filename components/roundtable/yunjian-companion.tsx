@@ -50,9 +50,12 @@ function writeDockedPreference(docked: boolean): void {
 }
 
 function currentLessonReference(): string {
-  const { stage, getCurrentScene } = useStageStore.getState();
+  const { stage, poetryPlan, getCurrentScene } = useStageStore.getState();
   const scene = getCurrentScene();
-  if (!scene) return stage?.name.slice(0, 4200) ?? '';
+  const authorLine = stage?.description?.trim() ? `作者：${stage.description.trim()}` : '';
+  const poemText = poetryPlan?.verses.map((verse) => verse.text).join('');
+  const source = [stage?.name, authorLine, poemText ? '原诗：' + poemText : ''];
+  if (!scene) return source.filter(Boolean).join('\n').slice(0, 4200);
   const slide = scene.content.type === 'slide' ? scene.content.canvas : undefined;
   const slideText = slide?.elements
     .flatMap((element) =>
@@ -62,7 +65,10 @@ function currentLessonReference(): string {
   const narration = scene.actions
     ?.flatMap((action) => (action.type === 'speech' ? [action.text] : []))
     .join('\n');
-  return [stage?.name, scene.title, slideText, narration].filter(Boolean).join('\n').slice(0, 4200);
+  return [...source, scene.title, slideText, narration]
+    .filter(Boolean)
+    .join('\n')
+    .slice(0, 4200);
 }
 
 function textOf(message: Message): string {
@@ -112,6 +118,9 @@ export function YunjianCompanion({
   );
   const classroomBackPath = `/classroom/${encodeURIComponent(classroomId)}`;
   const lessonMapQuery = cleanPoemQuery(stageContext?.focusLabel) || cleanPoemQuery(stageName);
+  const quickPrompts = cleanPoemQuery(stageName) === '枫桥夜泊'
+    ? ['结尾为什么要写「夜半钟声到客船」？', ...YUNJIAN_QUICK_PROMPTS.slice(0, 2)]
+    : YUNJIAN_QUICK_PROMPTS;
 
   // Detect any classical/modern geographic place mentioned in the current lesson or paused verse
   const lessonGeoLandmarks = useMemo(() => {
@@ -565,7 +574,7 @@ export function YunjianCompanion({
                   这一节的诗句里，若有想细品的意象、典故或朗读节奏，随时写下来问我即可。
                 </p>
                 <div className={styles.quickPrompts}>
-                  {YUNJIAN_QUICK_PROMPTS.map((prompt) => (
+                  {quickPrompts.map((prompt) => (
                     <button
                       key={prompt}
                       type="button"
@@ -611,23 +620,19 @@ export function YunjianCompanion({
                   )}
                   {msgLandmarks.length > 0 && (
                     <div className={styles.msgGeoBar} aria-label="前往诗境舆图查看地理实景">
-                      {msgLandmarks.map((landmark) => {
-                        const msgQuery = cleanPoemQuery(contentText) || lessonMapQuery;
-                        return (
-                          <Link
-                            key={landmark.id}
-                            href={buildPoetryMapHref({
-                              placeId: landmark.id,
-                              query: msgQuery || undefined,
-                              from: classroomBackPath,
-                            })}
-                            className={styles.geoChip}
-                          >
-                            <Compass size={12} aria-hidden="true" />
-                            舆图实景 · {landmark.name} →
-                          </Link>
-                        );
-                      })}
+                      {msgLandmarks.map((landmark) => (
+                        <Link
+                          key={landmark.id}
+                          href={buildPoetryMapHref({
+                            placeId: landmark.id,
+                            from: classroomBackPath,
+                          })}
+                          className={styles.geoChip}
+                        >
+                          <Compass size={12} aria-hidden="true" />
+                          舆图实景 · {landmark.name} →
+                        </Link>
+                      ))}
                     </div>
                   )}
                 </div>

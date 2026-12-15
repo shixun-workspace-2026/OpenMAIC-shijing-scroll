@@ -615,3 +615,8 @@ body[data-maic-editor='true'] .editable-element-text li,
     font-size: max(16px, 0.9em) !important;
   }
 }
+
+/* Hide Next.js dev overlay pill during local demonstrations. */
+nextjs-portal {
+  display: none !important;
+}

@@ -86,9 +86,7 @@ function Workspace({
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [epoch, setEpoch] = useState(0),
-    [confirmDelete, setConfirmDelete] = useState(false),
-    [confirmReload, setConfirmReload] = useState(false),
-    [conflicted, setConflicted] = useState(false);
+    [confirmDelete, setConfirmDelete] = useState(false);
   const key = notebookDraftKey(owner),
     [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const draftRef = useRef(drafts);
@@ -144,8 +142,6 @@ function Workspace({
     setBusy(true);
     setError('');
     setConfirmDelete(false);
-    setConfirmReload(false);
-    setConflicted(false);
     try {
       const local = draftRef.current[id];
       if (local && !cloud) {
@@ -188,9 +184,7 @@ function Workspace({
     setEpoch((n) => n + 1);
     setError('');
     setConfirmDelete(false);
-    setConfirmReload(false);
     setNotice('给札记起个名字，再写下第一段感悟。');
-    setConflicted(false);
   };
   const save = async () => {
     if (!book || busyRef.current) return;
@@ -211,15 +205,13 @@ function Workspace({
       if (studyIdentity() !== identity) return;
       setBook({ ...result.notebook, dirty: false });
       remember(null, book.id);
-      setConflicted(false);
       setNotice('已保存到我的书斋');
       notesChanged();
     } catch (e) {
       if (studyIdentity() === identity) {
         setError(e instanceof Error ? e.message : '保存失败，草稿仍保留。');
         if (e instanceof StudyNoteRequestError && e.status === 409) {
-          setConflicted(true);
-          setNotice('可先导出当前草稿，再载入云端版本进行核对。');
+          setNotice('云端已有更新版本，可先导出当前草稿再刷新页面核对。');
         }
       }
     } finally {
@@ -320,26 +312,10 @@ function Workspace({
           <p className={styles.hint} role="status" aria-live="polite">
             {notice || (book.dirty ? '未保存' : '已保存')}
           </p>
-          {(book.revision > 0 || conflicted) && (
+          {book.revision > 0 && (
             <div className={styles.actions}>
-              <button type="button" disabled={busy} onClick={() => setConfirmReload(true)}>
-                载入云端版本
-              </button>
-              {book.revision > 0 && (
-                <button type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>
-                  删除札记
-                </button>
-              )}
-            </div>
-          )}
-          {confirmReload && (
-            <div className={styles.pending}>
-              <p>载入云端版本会替换当前草稿。可以先导出保留。</p>
-              <button type="button" disabled={busy} onClick={() => void open(book.id, true)}>
-                确认替换当前草稿
-              </button>
-              <button type="button" onClick={() => setConfirmReload(false)}>
-                取消
+              <button type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>
+                删除札记
               </button>
             </div>
           )}

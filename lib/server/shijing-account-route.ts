@@ -1,3 +1,4 @@
+import { isSameOriginRequest } from '@/lib/persistence/owner-claim-http';
 import {
   authTransaction,
   hashSessionToken,
@@ -22,8 +23,7 @@ export function validateAccountWrite(
   request: Request,
   options: { multipart?: boolean } = {},
 ): void {
-  const origin = request.headers.get('origin');
-  if (origin && origin !== new URL(request.url).origin) {
+  if (!isSameOriginRequest(request)) {
     throw new AccountRequestError(403, '请从诗境站内提交操作。');
   }
   const type = request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();

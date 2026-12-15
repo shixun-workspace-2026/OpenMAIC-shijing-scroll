@@ -11,10 +11,16 @@ export function ShijingLink({
   return (
     <Link
       {...rest}
+      data-poetry-turn=""
       href={href}
       prefetch={false}
       onClick={(event) => {
         if (
+          event.defaultPrevented ||
+          (event.currentTarget.target && event.currentTarget.target !== '_self') ||
+          event.currentTarget.hasAttribute('download') ||
+          !href.startsWith('/') ||
+          href.startsWith('//') ||
           event.button ||
           event.metaKey ||
           event.ctrlKey ||

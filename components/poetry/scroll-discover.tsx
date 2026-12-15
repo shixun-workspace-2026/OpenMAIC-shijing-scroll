@@ -61,7 +61,7 @@ const features = [
     title: '诗词课堂',
     description: '看意境样片，用一首诗生成课堂。',
     href: '/classrooms',
-    image: '/poetry/fengqiao-night.webp',
+    image: '/poetry/scroll/ink/panel-05.webp',
     position: '50% 30%',
     preview: <span className={styles.filmPreview}>枫桥夜泊 · 意境样片</span>,
   },
@@ -170,3 +170,4 @@ export function ScrollDiscover({ onNavigate }: { readonly onNavigate: (href: str
     </section>
   );
 }
+

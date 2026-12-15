@@ -778,4 +778,24 @@ export const GEO_PHOTO_CATALOG: Readonly<Record<string, readonly Omit<GeoPhoto, 
       review: 'human',
     },
   ],
+  'liuzhou-liujiang': [
+    {
+      imageUrl: 'https://imagepphcloud.thepaper.cn/pph/image/221/255/116.jpg',
+      source: 'news',
+      caption: '柳江碧水 · 文惠桥与两岸青山',
+      pageUrl: 'https://m.thepaper.cn/baijiahao_20363835',
+      poiName: '柳州柳江文惠桥',
+      review: 'human',
+    },
+  ],
+  'yongzhou-xiaoshui': [
+    {
+      imageUrl: 'https://n.sinaimg.cn/sinacn22/67/w1001h666/20180523/75b5-haysvix4400262.jpg',
+      source: 'news',
+      caption: '永州潇水 · 蘋岛绿洲与潇湘合流',
+      pageUrl: 'https://k.sina.cn/article_2419343741_p9034417d02700ah5f.html',
+      poiName: '永州零陵蘋岛',
+      review: 'human',
+    },
+  ],
 };

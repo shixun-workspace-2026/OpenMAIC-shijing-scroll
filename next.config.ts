@@ -74,6 +74,8 @@ const nextConfig: NextConfig = {
   ],
   experimental: {
     proxyClientMaxBodySize: '200mb',
+    // This portable Windows demo compiles large classroom routes on demand.
+    turbopackMemoryEviction: 'full',
   },
   async headers() {
     const extraAncestors = process.env.ALLOWED_FRAME_ANCESTORS?.trim();

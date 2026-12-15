@@ -15,6 +15,10 @@ import {
   FILM_MIN_SHOT_MS,
   FILM_TITLE_CARD_MS,
 } from '@/lib/poetry/film';
+import {
+  computeTitleCardDurationMs,
+  TITLE_RECITATION_LEAD_IN_MS,
+} from '@/lib/poetry/recitation-prosody';
 
 const execFileAsync = promisify(execFile);
 
@@ -28,6 +32,7 @@ const SUB_FONT = '"KaiTi", "Source Han Serif SC", "Noto Serif SC", "Microsoft Ya
 export interface RenderPoetryFilmShotInput {
   readonly verseText: string;
   readonly caption: string;
+  readonly mediaKind?: 'video' | 'image';
   readonly clipBytes: Buffer;
   readonly clipExt: string;
   readonly audioFiles: readonly { readonly bytes: Buffer; readonly ext: string }[];
@@ -39,6 +44,7 @@ export interface RenderPoetryFilmInput {
   readonly subtitle: string;
   readonly burnSubtitles: boolean;
   readonly includeAudio: boolean;
+  readonly titleAudio?: { readonly bytes: Buffer; readonly ext: string };
   readonly shots: readonly RenderPoetryFilmShotInput[];
 }
 
@@ -295,13 +301,28 @@ export async function renderPoetryFilmMp4(
 
   const workDir = await mkdtemp(path.join(os.tmpdir(), 'shijing-film-'));
   try {
-    // 1. Write title & end cards
+    // 1. Write title & end cards (+ optional title-card recitation audio)
     const titlePath = path.join(workDir, 'title.png');
     const endPath = path.join(workDir, 'end.png');
     await Promise.all([
       writeFile(titlePath, renderTitleCardPng(input.title, input.subtitle)),
       writeFile(endPath, renderEndCardPng(input.title, input.subtitle)),
     ]);
+
+    let titleAudioPath: string | null = null;
+    let titleCardMs = FILM_TITLE_CARD_MS;
+    if (input.includeAudio && input.titleAudio && input.titleAudio.bytes.byteLength > 0) {
+      const candidatePath = path.join(
+        workDir,
+        `title_audio.${safeExt(input.titleAudio.ext, 'mp3')}`,
+      );
+      await writeFile(candidatePath, input.titleAudio.bytes);
+      const durMs = await probeMediaDurationMs(ffmpegPath, candidatePath);
+      if (durMs && durMs > 0) {
+        titleAudioPath = candidatePath;
+        titleCardMs = computeTitleCardDurationMs(durMs, FILM_TITLE_CARD_MS);
+      }
+    }
 
     // 2. Write clips, audio files, and subtitle PNGs + probe actual durations
     const clipPaths: string[] = [];
@@ -311,14 +332,16 @@ export async function renderPoetryFilmMp4(
 
     for (let i = 0; i < input.shots.length; i++) {
       const shot = input.shots[i];
-      const clipPath = path.join(workDir, `clip_${i}.${safeExt(shot.clipExt, 'mp4')}`);
+      const isImage = shot.mediaKind === 'image';
+      const clipPath = path.join(workDir, `clip_${i}.${safeExt(shot.clipExt, isImage ? 'jpg' : 'mp4')}`);
       await writeFile(clipPath, shot.clipBytes);
       clipPaths.push(clipPath);
 
-      const probedVideoMs =
-        (await probeMediaDurationMs(ffmpegPath, clipPath)) ??
-        shot.durationHintMs ??
-        FILM_DEFAULT_SHOT_MS;
+      const probedVideoMs = isImage
+        ? (shot.durationHintMs ?? FILM_DEFAULT_SHOT_MS)
+        : ((await probeMediaDurationMs(ffmpegPath, clipPath)) ??
+          shot.durationHintMs ??
+          FILM_DEFAULT_SHOT_MS);
 
       let totalAudioMs = 0;
       const audioPathsForShot: string[] = [];
@@ -351,7 +374,7 @@ export async function renderPoetryFilmMp4(
     }
 
     const timeline = computePoetryFilmTimeline(shotDurationsMs, {
-      titleCardMs: FILM_TITLE_CARD_MS,
+      titleCardMs,
       endCardMs: FILM_END_CARD_MS,
       crossfadeMs: FILM_CROSSFADE_MS,
     });
@@ -364,7 +387,7 @@ export async function renderPoetryFilmMp4(
     let inputIndex = 0;
 
     // Input 0: Title card
-    const titleDurSec = (FILM_TITLE_CARD_MS / 1000).toFixed(3);
+    const titleDurSec = (titleCardMs / 1000).toFixed(3);
     args.push('-loop', '1', '-t', titleDurSec, '-framerate', String(FPS), '-i', titlePath);
     const titleInputIdx = inputIndex++;
     filterParts.push(
@@ -375,7 +398,11 @@ export async function renderPoetryFilmMp4(
     const videoSegLabels: string[] = ['[vseg0]'];
     for (let i = 0; i < clipPaths.length; i++) {
       const segDurSec = (shotDurationsMs[i] / 1000).toFixed(3);
-      args.push('-stream_loop', '-1', '-t', segDurSec, '-i', clipPaths[i]);
+      if (input.shots[i]?.mediaKind === 'image') {
+        args.push('-loop', '1', '-t', segDurSec, '-framerate', String(FPS), '-i', clipPaths[i]);
+      } else {
+        args.push('-stream_loop', '-1', '-t', segDurSec, '-i', clipPaths[i]);
+      }
       const clipIdx = inputIndex++;
 
       const baseLabel = `vbase${i}`;
@@ -438,6 +465,18 @@ export async function renderPoetryFilmMp4(
     );
     const silentAudioIdx = inputIndex++;
     const audioMixLabels: string[] = [`[${silentAudioIdx}:a]`];
+
+    // Optional title-card recitation audio (title & author announcement)
+    if (titleAudioPath) {
+      args.push('-i', titleAudioPath);
+      const titleAudioIdx = inputIndex++;
+      const maxTitleAudioSec = Math.max(0.5, (titleCardMs - TITLE_RECITATION_LEAD_IN_MS) / 1000).toFixed(3);
+      const titleAudioLabel = '[atitle]';
+      filterParts.push(
+        `[${titleAudioIdx}:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${maxTitleAudioSec},asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.08,adelay=${TITLE_RECITATION_LEAD_IN_MS}|${TITLE_RECITATION_LEAD_IN_MS}${titleAudioLabel}`,
+      );
+      audioMixLabels.push(titleAudioLabel);
+    }
 
     // Add narration tracks aligned to each shot's timeline window
     for (let i = 0; i < shotAudioPaths.length; i++) {

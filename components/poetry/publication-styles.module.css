@@ -1,3 +1,5 @@
+.plazaActions { display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: center; }
+
 .page {
   min-height: 100dvh;
   padding: 0 max(24px, calc((100% - 1180px) / 2)) 24px;
@@ -510,6 +512,13 @@
 }
 .films > .empty {
   grid-column: 1/-1;
+}
+.recitationSection {
+  margin-top: 20px;
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--color-paper);
 }
 .spin {
   animation: turn 1s linear infinite;

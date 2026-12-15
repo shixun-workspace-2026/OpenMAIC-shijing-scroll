@@ -1,7 +1,8 @@
-import type { PPTElement, PPTTextElement, PPTVideoElement } from '@openmaic/dsl';
+import type { PPTElement, PPTImageElement, PPTTextElement, PPTVideoElement } from '@openmaic/dsl';
 import type { Scene, Stage } from '@/lib/types/stage';
 import type { RunView } from '@/lib/generation-run-client/types';
 import {
+  resolveMediaTaskForElement,
   resolveVideoMediaForElement,
   type MediaTaskLookupEntry,
 } from '@/lib/media/media-task-resolution';
@@ -23,6 +24,7 @@ export interface PoetryFilmShot {
   readonly index: number;
   readonly sceneId: string;
   readonly sceneTitle: string;
+  readonly mediaKind?: 'video' | 'image';
   readonly videoRef: string;
   readonly posterRef?: string;
   readonly verseText: string;
@@ -86,9 +88,49 @@ function splitMeaningfulLines(text: string): string[] {
     .filter((line) => line.length > 0);
 }
 
+const DYNASTY_AUTHOR_LINE_RE =
+  /^(?:作者[：:]\s*)?(?:[\[【〔(])?(先秦|两汉|汉|魏晋|晋|南北朝|隋|唐|五代|宋|北宋|南宋|金|元|明|清|近代|现代|当代)(?:代|朝)?(?:[\]】〕)])?\s*[·•・\-—\s　]\s*([\p{Script=Han}]{2,6})$/u;
+
+const AUTHOR_ONLY_LINE_RE = /^作者[：:]\s*([\p{Script=Han}]{2,6})$/u;
+const TITLE_THEN_AUTHOR_RE = /^《[^》]{1,30}》\s*[·•・\-—\s　]+\s*([\p{Script=Han}]{2,5})$/u;
+const AUTHOR_THEN_TITLE_RE = /^([\p{Script=Han}]{2,5})\s*《[^》]{1,30}》/u;
+const PURE_AUTHOR_DESC_RE = /^[\p{Script=Han}]{2,5}$/u;
+
+function normalizeAuthorSubtitle(raw: string | undefined): string | null {
+  const line = (raw ?? '').trim();
+  if (!line || line.length > 24) return null;
+  const dynastyMatch = line.match(DYNASTY_AUTHOR_LINE_RE);
+  if (dynastyMatch) {
+    return `${dynastyMatch[1]} · ${dynastyMatch[2]}`;
+  }
+  const authorOnly = line.match(AUTHOR_ONLY_LINE_RE);
+  if (authorOnly) {
+    return authorOnly[1];
+  }
+  if (PURE_AUTHOR_DESC_RE.test(line)) {
+    return line;
+  }
+  return null;
+}
+
+function extractAuthorSubtitleFromLines(allTextLines: readonly string[]): string | null {
+  for (const rawLine of allTextLines) {
+    const line = rawLine.trim();
+    if (!line || line.length > 32) continue;
+    const direct = normalizeAuthorSubtitle(line);
+    if (direct) return direct;
+    const titleThenAuthor = line.match(TITLE_THEN_AUTHOR_RE);
+    if (titleThenAuthor) return titleThenAuthor[1];
+    const authorThenTitle = line.match(AUTHOR_THEN_TITLE_RE);
+    if (authorThenTitle) return authorThenTitle[1];
+  }
+  return null;
+}
+
 function extractPoemTitleAndSubtitle(
   stageName: string,
   allTextLines: readonly string[],
+  stageDescription?: string,
 ): { title: string; subtitle: string } {
   const trimmed = stageName.trim();
   const matchedCurated = poems.find(
@@ -102,6 +144,8 @@ function extractPoemTitleAndSubtitle(
     };
   }
 
+  const descAuthor = normalizeAuthorSubtitle(stageDescription);
+  const slideAuthor = extractAuthorSubtitleFromLines(allTextLines);
   const bracketMatch = trimmed.match(/《([^》]+)》/);
   if (bracketMatch) {
     const cleanTitle = `《${bracketMatch[1]}》`;
@@ -110,18 +154,23 @@ function extractPoemTitleAndSubtitle(
       .replace(/^[\s·—\-:：]+|[\s·—\-:：]+$/g, '');
     return {
       title: cleanTitle,
-      subtitle: remainder && remainder.length <= 24 ? remainder : '诗境声画成片',
+      subtitle:
+        remainder && remainder.length <= 24
+          ? remainder
+          : (descAuthor ?? slideAuthor ?? '诗境声画成片'),
     };
   }
 
   return {
     title: trimmed || '诗境微电影',
-    subtitle: '诗境声画成片',
+    subtitle: descAuthor ?? slideAuthor ?? '诗境声画成片',
   };
 }
 
-function sortVideoElementsInReadingOrder(videos: readonly PPTVideoElement[]): PPTVideoElement[] {
-  return [...videos].sort((a, b) => {
+function sortVisualElementsInReadingOrder<T extends PPTVideoElement | PPTImageElement>(
+  elements: readonly T[],
+): T[] {
+  return [...elements].sort((a, b) => {
     const rowDiff = (a.top ?? 0) - (b.top ?? 0);
     if (Math.abs(rowDiff) > 48) return rowDiff;
     return (a.left ?? 0) - (b.left ?? 0);
@@ -129,7 +178,7 @@ function sortVideoElementsInReadingOrder(videos: readonly PPTVideoElement[]): PP
 }
 
 function findCaptionForVideo(
-  video: PPTVideoElement,
+  video: PPTVideoElement | PPTImageElement,
   textElements: readonly { el: PPTTextElement; text: string }[],
 ): string {
   const vLeft = video.left ?? 0;
@@ -251,7 +300,7 @@ export function hasClassroomVideoClips(scenes: readonly Scene[]): boolean {
  * slides, video elements, poem verses, shot captions, and TTS speech actions.
  */
 export function extractPoetryFilmFromScenes(
-  stage: Pick<Stage, 'id' | 'name'> | null | undefined,
+  stage: (Pick<Stage, 'id' | 'name'> & { description?: string }) | null | undefined,
   scenes: readonly Scene[],
   mediaTasks: Readonly<Record<string, MediaTaskLookupEntry>> = {},
   poetryPlan?: PoetryPlan | null,
@@ -271,8 +320,11 @@ export function extractPoetryFilmFromScenes(
   for (const [sceneIndex, scene] of orderedScenes.entries()) {
     if (scene?.content?.type !== 'slide') continue;
     const elements: readonly PPTElement[] = scene.content.canvas?.elements ?? [];
-    const videoElements = sortVideoElementsInReadingOrder(
+    const videoElements = sortVisualElementsInReadingOrder(
       elements.filter((el): el is PPTVideoElement => el.type === 'video'),
+    );
+    const imageElements = sortVisualElementsInReadingOrder(
+      elements.filter((el): el is PPTImageElement => el.type === 'image'),
     );
     const textElements = elements
       .filter((el): el is PPTTextElement => el.type === 'text' && typeof el.content === 'string')
@@ -282,8 +334,6 @@ export function extractPoetryFilmFromScenes(
     for (const item of textElements) {
       allTextLines.push(...splitMeaningfulLines(item.text));
     }
-
-    if (videoElements.length === 0) continue;
 
     const outline = outlines.find((item) => item.order === scene.order);
     const lesson =
@@ -299,6 +349,14 @@ export function extractPoetryFilmFromScenes(
     const plannedVideos =
       poetryPlan?.shots.filter((shot) => shot.method !== 'still' && lessonShotIds.has(shot.id)) ??
       [];
+    const plannedStills =
+      poetryPlan?.shots.filter((shot) => shot.method === 'still' && lessonShotIds.has(shot.id)) ??
+      [];
+    const includeSceneImages =
+      imageElements.length > 0 && (plannedStills.length > 0 || videoElements.length === 0);
+
+    if (videoElements.length === 0 && !includeSceneImages) continue;
+
     const requestedVideos = (outline?.mediaGenerations ?? [])
       .filter((request) => request.type === 'video' && !request.referenceOnly)
       .map((request) =>
@@ -313,7 +371,31 @@ export function extractPoetryFilmFromScenes(
           ? plannedVideos
           : [];
 
-    const resolvedVideos = videoElements
+    const requestedStills = (outline?.mediaGenerations ?? [])
+      .filter((request) => request.type === 'image' && !request.referenceOnly)
+      .map((request) =>
+        poetryPlan?.shots.find(
+          (shot) =>
+            shot.method === 'still' &&
+            poetryShotElementId(poetryPlan, shot.id) === request.elementId,
+        ),
+      );
+    const stillBindings =
+      requestedStills.length === imageElements.length && requestedStills.every(Boolean)
+        ? requestedStills
+        : plannedStills.length === imageElements.length
+          ? plannedStills
+          : [];
+
+    type ResolvedVisual = {
+      el: PPTVideoElement | PPTImageElement;
+      mediaKind: 'video' | 'image';
+      videoRef: string;
+      posterRef?: string;
+      planShot?: PoetryPlan['shots'][number];
+    };
+
+    const resolvedVideos: ResolvedVisual[] = videoElements
       .map((el, videoIndex) => {
         const binding = resolveVideoMediaForElement(mediaTasks, el, stageId, elements);
         const videoRef = binding.sourceRef || el.src || '';
@@ -328,7 +410,13 @@ export function extractPoetryFilmFromScenes(
               allocatedMediaReference(stageId, logicalRef)?.assetId === videoRef
             );
           }) ?? sceneBindings[videoIndex];
-        return { el, videoRef, posterRef: binding.posterRef, planShot };
+        return {
+          el,
+          mediaKind: 'video' as const,
+          videoRef,
+          posterRef: binding.posterRef,
+          planShot,
+        };
       })
       .filter((item) => {
         if (!item.videoRef || seenRefs.has(item.videoRef)) return false;
@@ -336,25 +424,64 @@ export function extractPoetryFilmFromScenes(
         return true;
       });
 
-    if (resolvedVideos.length === 0) continue;
+    const resolvedStills: ResolvedVisual[] = includeSceneImages
+      ? imageElements
+          .map((el, imgIndex) => {
+            const task = resolveMediaTaskForElement(mediaTasks, el, stageId);
+            const rawSrc =
+              typeof el.src === 'string' && el.src.trim()
+                ? el.src.trim()
+                : typeof (el as { mediaRef?: string }).mediaRef === 'string'
+                  ? ((el as { mediaRef?: string }).mediaRef?.trim() ?? '')
+                  : '';
+            const imageRef = task?.objectUrl || rawSrc;
+            const planShot =
+              poetryPlan?.shots.find((shot) => {
+                if (shot.method !== 'still') return false;
+                const logicalRef = poetryShotElementId(poetryPlan, shot.id);
+                const shotTask = mediaTasks[logicalRef];
+                return (
+                  logicalRef === el.id ||
+                  logicalRef === rawSrc ||
+                  (shotTask?.stageId === stageId && shotTask.objectUrl === imageRef) ||
+                  allocatedMediaReference(stageId, logicalRef)?.assetId === imageRef
+                );
+              }) ?? stillBindings[imgIndex];
+            return {
+              el,
+              mediaKind: 'image' as const,
+              videoRef: imageRef,
+              planShot,
+            };
+          })
+          .filter((item) => {
+            if (!item.videoRef || seenRefs.has(item.videoRef)) return false;
+            if (poetryPlan && plannedStills.length > 0 && !item.planShot) return false;
+            seenRefs.add(item.videoRef);
+            return true;
+          })
+      : [];
 
-    const captions = resolvedVideos.map((item) => findCaptionForVideo(item.el, textElements));
+    const resolvedVisuals: ResolvedVisual[] = [...resolvedStills, ...resolvedVideos];
+    if (resolvedVisuals.length === 0) continue;
+
+    const captions = resolvedVisuals.map((item) => findCaptionForVideo(item.el, textElements));
     // Planned courses use cue IDs only. Classroom explanations never supply recitation text.
     const slideVerses = poetryPlan ? [] : extractVerseLinesFromSlide(textElements, originalVerses);
-    const unboundVideos = resolvedVideos.filter((item) => !item.planShot);
-    const verseBuckets = distributeItems(slideVerses, unboundVideos.length);
+    const unboundVisuals = resolvedVisuals.filter((item) => !item.planShot);
+    const verseBuckets = distributeItems(slideVerses, unboundVisuals.length);
 
     const speechActions = (scene.actions ?? []).filter(
       (action): action is Extract<NonNullable<Scene['actions']>[number], { type: 'speech' }> =>
         action.type === 'speech',
     );
-    const speechBuckets = distributeItems(speechActions, resolvedVideos.length);
+    const speechBuckets = distributeItems(speechActions, resolvedVisuals.length);
 
-    resolvedVideos.forEach((item, idx) => {
+    resolvedVisuals.forEach((item, idx) => {
       const verseText =
         item.planShot && poetryPlan
           ? versesForShot(poetryPlan, item.planShot.id, spokenVerseIds)
-          : (verseBuckets[unboundVideos.indexOf(item)] ?? []).join(' ');
+          : (verseBuckets[unboundVisuals.indexOf(item)] ?? []).join(' ');
       const bucketSpeech = speechBuckets[idx];
       const audioIds = bucketSpeech
         .map((action) => action.audioId)
@@ -384,6 +511,7 @@ export function extractPoetryFilmFromScenes(
         index: shots.length + 1,
         sceneId: scene.id,
         sceneTitle: scene.title || `第 ${scene.order + 1} 幕`,
+        mediaKind: item.mediaKind,
         videoRef: item.videoRef,
         ...(item.posterRef ? { posterRef: item.posterRef } : {}),
         verseText,
@@ -398,7 +526,11 @@ export function extractPoetryFilmFromScenes(
     });
   }
 
-  const { title, subtitle } = extractPoemTitleAndSubtitle(stage?.name ?? '', allTextLines);
+  const { title, subtitle } = extractPoemTitleAndSubtitle(
+    stage?.name ?? '',
+    allTextLines,
+    stage?.description,
+  );
   const recitationDirection = poetryPlan?.recitationDirection?.trim() || undefined;
   return {
     stageId,
@@ -446,16 +578,17 @@ export function extractPoetryFilmFromRun(view: RunView): PoetryFilmManifest {
   const spokenVerseIds = new Set<string>();
 
   if (plan) {
-    const seenVideoAssetIds = new Set<string>();
+    const seenAssetIds = new Set<string>();
     for (const shot of plan.shots) {
-      if (shot.method === 'still') continue;
+      const isStill = shot.method === 'still';
       const elementId = poetryShotElementId(plan, shot.id);
       const media = view.media[elementId];
-      if (!media || media.status !== 'done' || media.mediaType !== 'video' || !media.assetId) {
+      const expectedType = isStill ? 'image' : 'video';
+      if (!media || media.status !== 'done' || media.mediaType !== expectedType || !media.assetId) {
         continue;
       }
-      if (seenVideoAssetIds.has(media.assetId)) continue;
-      seenVideoAssetIds.add(media.assetId);
+      if (seenAssetIds.has(media.assetId)) continue;
+      seenAssetIds.add(media.assetId);
       usedElementIds.add(elementId);
 
       const verseText = versesForShot(plan, shot.id, spokenVerseIds);
@@ -467,6 +600,7 @@ export function extractPoetryFilmFromRun(view: RunView): PoetryFilmManifest {
         index: shots.length + 1,
         sceneId: shot.id,
         sceneTitle: shot.narrativeRole,
+        mediaKind: expectedType,
         videoRef: media.assetId,
         ...(media.posterAssetId ? { posterRef: media.posterAssetId } : {}),
         verseText,

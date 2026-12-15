@@ -3,32 +3,53 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { BookOpen, Menu, X } from 'lucide-react';
-import { useRef, type MouseEvent } from 'react';
+import { useEffect, useRef, type MouseEvent } from 'react';
 import { ShijingAuthMenu } from '@/components/poetry/auth-menu';
 import { ShijingBgmControl } from '@/components/poetry/shijing-bgm-control';
 import styles from './shijing-navigation.module.css';
 
 const entries = [
-  ['/', '长卷'],
-  ['/classrooms', '诗词课堂'],
-  ['/reading', '诗词导读'],
-  ['/feihualing', '飞花令'],
-  ['/poets/chat', '诗人对话'],
-  ['/plaza', '作品广场'],
+  ['/', '寻诗'],
+  ['/poems', '选诗'],
   ['/poets', '诗人列传'],
+  ['/classrooms', '诗词课堂'],
+  ['/poets/chat', '诗人对话'],
+  ['/feihualing', '飞花令'],
   ['/map', '诗境舆图'],
+  ['/plaza', '作品广场'],
   ['/mine', '我的书斋'],
 ] as const;
-
 export function ShijingNavigation({ onNavigate }: { onNavigate: (href: string) => void }) {
   const path = usePathname();
   const directory = useRef<HTMLDetailsElement>(null);
   const home = path === '/';
   const classroom = /^\/classroom\/[^/]+/.test(path);
-  const activeSection = /^\/(poems|classroom|generation-preview)(\/|$)/.test(path)
+  const header = useRef<HTMLElement>(null);
+  const activeSection = /^\/(classroom|generation-preview)(\/|$)/.test(path)
     ? '/classrooms'
-    : entries.find(([href]) => path === href || (href !== '/' && path.startsWith(href + '/')))?.[0];
+    : entries.filter(([href]) => path === href || (href !== '/' && path.startsWith(href + '/')))
+        .sort(([a], [b]) => b.length - a.length)[0]?.[0];
 
+  useEffect(() => {
+    function dismiss(event: Event) {
+      if (directory.current?.open && !header.current?.contains(event.target as Node))
+        directory.current.open = false;
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === 'Escape' && directory.current?.open) {
+        directory.current.open = false;
+        directory.current.querySelector('summary')?.focus();
+      }
+    }
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+      document.removeEventListener('keydown', escape);
+    };
+  }, []);
   if (!activeSection) return null;
 
   function navigate(event: MouseEvent<HTMLAnchorElement>, href: string) {
@@ -61,7 +82,7 @@ export function ShijingNavigation({ onNavigate }: { onNavigate: (href: string) =
     <nav aria-label="诗境导航" className={`${styles.links} ${className}`}>
       {entries.map(([href, label]) => (
         <Link
-          key={href}
+          key={href} data-start={href === '/poets/chat' || href === '/plaza' ? '' : undefined}
           href={href}
           prefetch={false}
           aria-current={href === activeSection ? 'page' : undefined}
@@ -74,7 +95,15 @@ export function ShijingNavigation({ onNavigate }: { onNavigate: (href: string) =
   );
 
   return (
-    <header className={styles.header} data-home={home} data-classroom={classroom}>
+    <header ref={header} className={styles.header} data-home={home} data-classroom={classroom}>
+      <button type="button" className={styles.skip} onClick={() => {
+        const content = document.querySelector<HTMLElement>('main, [role="main"]');
+        if (!content) return;
+        if (!content.hasAttribute('tabindex')) content.tabIndex = -1;
+        content.focus({ preventScroll: true });
+        content.scrollIntoView({ block: 'start' });
+        window.scrollBy(0, -(header.current?.offsetHeight ?? 0));
+      }}>跳至正文</button>
       <div className={styles.bar}>
         <Link
           href="/"
@@ -85,7 +114,7 @@ export function ShijingNavigation({ onNavigate }: { onNavigate: (href: string) =
           <span className={styles.brandMark} aria-hidden="true">
             <BookOpen size={17} />
           </span>
-          诗境
+          诗境{!home && <span className={styles.context}>{entries.find(([href]) => href === activeSection)?.[1]}</span>}
         </Link>
         {navigation(styles.desktopNav)}
         <details ref={directory} className={styles.directory} key={path} suppressHydrationWarning>
@@ -96,11 +125,14 @@ export function ShijingNavigation({ onNavigate }: { onNavigate: (href: string) =
           </summary>
           {navigation(styles.mobileNav)}
         </details>
-        <div className={styles.tools}>
+        <div className={styles.music}>
           <ShijingBgmControl compact showInitialHint={home} />
+        </div>
+        <div className={styles.tools}>
           <ShijingAuthMenu compact />
         </div>
       </div>
     </header>
   );
 }
+

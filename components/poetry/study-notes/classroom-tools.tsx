@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { ChevronLeft, ChevronRight, NotebookPen } from 'lucide-react';
 import { ClassroomPoemDrawer, type ClassroomPoemDrawerProps } from '../classroom-poem-drawer';
@@ -94,6 +95,9 @@ export function ClassroomNotesDock({
             </div>
           )}
           <NotebookWorkspace pending={queue[0] ?? null} onInserted={inserted} />
+          {controller.signedIn && (
+            <Link href="/mine?tab=notes" className={styles.excerptButton}>回书斋复习</Link>
+          )}
         </div>
       </section>
     </aside>

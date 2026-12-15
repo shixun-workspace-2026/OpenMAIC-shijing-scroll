@@ -53,6 +53,10 @@ export interface AdminUserDetail {
   works: PageResult<AdminWork>;
   runs: PageResult<AdminRun>;
 }
+export interface AdminWorkPreviewSpeech {
+  text: string;
+  audioRef?: string;
+}
 export interface AdminWorkPreview {
   work: AdminWork;
   scenes: {
@@ -60,6 +64,8 @@ export interface AdminWorkPreview {
     title: string;
     type: string;
     texts: string[];
+    slideTexts?: string[];
+    speeches?: AdminWorkPreviewSpeech[];
     media: { kind: 'image' | 'video' | 'audio'; ref: string }[];
   }[];
 }

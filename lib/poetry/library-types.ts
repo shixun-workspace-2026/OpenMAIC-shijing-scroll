@@ -6,6 +6,8 @@ export interface LibraryPoemSummary {
   genre: string;
   collection: string;
   preview: string;
+  sourcePath?: string;
+  matchedLine?: string;
 }
 
 export interface LibraryPoem extends LibraryPoemSummary {

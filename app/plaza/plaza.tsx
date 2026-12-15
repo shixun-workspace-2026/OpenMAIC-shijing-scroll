@@ -1,7 +1,10 @@
 'use client';
+import plaza from './plaza-ink.module.css';
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
-import { BookOpen, ChevronLeft, ChevronRight, LoaderCircle, Search } from 'lucide-react';
+import { ShijingState } from '@/components/poetry/shijing-state';
+import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { ShijingLink } from '@/components/poetry/shijing-link';
 import { PublicationCard } from '@/components/poetry/publication-card';
 import { publicationRequest } from '@/lib/poetry/publication-client';
 import type { PublicationPage, PublicationSummary } from '@/lib/poetry/publication-types';
@@ -41,33 +44,37 @@ export function Plaza() {
     setQuery({ q: input.trim(), page: 1 });
   };
   return (
-    <main className={`${styles.page} shijingTokens`} lang="zh-CN">
-      <section className={styles.hero}>
+    <main className={`${styles.page} ${plaza.surface} shijingTokens`} lang="zh-CN">
+      <section className={[styles.hero, plaza.banner].join(' ')}>
         <div>
-          <p className={styles.eyebrow}>一诗一境 · 与你共赏</p>
           <h1>
-            作品广场<span className={styles.titleSeal}>赏</span>
+            作品广场
+            <span aria-hidden="true" className={styles.titleSeal}>
+              赏
+            </span>
           </h1>
-          <p>有人把诗写成风景，有人循着风景，走进诗里。</p>
+          <p>海内存知己，天涯若比邻。</p>
         </div>
-        <Link href="/mine" className={styles.primary}>
-          发布我的作品
-          <ChevronRight size={17} />
-        </Link>
+        <div className={styles.plazaActions}>
+          <ShijingLink href="/plaza/chat" className={styles.primary}>
+            广场群聊 · 找好友 <ChevronRight size={17} />
+          </ShijingLink>
+          <ShijingLink href="/mine" className={styles.secondary}>
+            发布我的作品
+          </ShijingLink>
+        </div>
       </section>
       <section className={styles.discovery} aria-label="作品浏览">
-        <div className={styles.searchRow}>
+        <div className={[styles.searchRow, plaza.toolbar].join(' ')}>
           <div>
-            <h2>共赏诗境</h2>
-            <p className={styles.muted}>
-              {data ? `${data.total} 份创作 · 按最新发布排列` : '每一份创作，都是一次与诗的重逢。'}
-            </p>
+            <h2>{query.q ? '搜索结果' : '新近发布'}</h2>
+            <p className={styles.muted}>{data ? `${data.total} 份作品` : ''}</p>
           </div>
           <form className={styles.search} onSubmit={search}>
             <Search size={17} />
             <input
               type="search"
-              placeholder="搜索诗名、作者或作品"
+              placeholder="诗名、作者或作品"
               aria-label="搜索公开作品"
               maxLength={100}
               value={input}
@@ -77,73 +84,85 @@ export function Plaza() {
           </form>
         </div>
         {error?.key === key ? (
-          <div className={styles.empty} role="alert">
-            <p>{error.message}</p>
-            <button className={styles.secondary} onClick={() => setRetry(retry + 1)}>
-              重新加载
-            </button>
-          </div>
+          <ShijingState
+            kind="error"
+            title="作品暂时无法加载"
+            detail={error.message}
+            action={
+              <button
+                className={styles.secondary}
+                onClick={() => {
+                  setError(null);
+                  setRetry((n) => n + 1);
+                }}
+              >
+                重新加载
+              </button>
+            }
+          />
         ) : !data ? (
-          <div className={styles.empty}>
-            <LoaderCircle className={styles.spin} />
-            正在收集诗意…
-          </div>
+          <ShijingState kind="loading" title="正在加载公开作品…" />
         ) : data.items.length ? (
           <>
-            <div className={styles.grid}>
+            <div className={[styles.grid, plaza.gallery].join(' ')}>
               {data.items.map((work, index) => (
                 <PublicationCard key={work.id} work={work} index={index} />
               ))}
             </div>
-            <div className={styles.pagination}>
-              <button
-                disabled={query.page === 1}
-                onClick={() => setQuery({ ...query, page: query.page - 1 })}
-              >
-                <ChevronLeft size={16} />
-                上一页
-              </button>
-              <span>
-                第 {data.page} / {Math.max(1, Math.ceil(data.total / data.pageSize))} 页
-              </span>
-              <button
-                disabled={query.page * data.pageSize >= data.total}
-                onClick={() => setQuery({ ...query, page: query.page + 1 })}
-              >
-                下一页
-                <ChevronRight size={16} />
-              </button>
-            </div>
+            {data.total > data.pageSize && (
+              <div className={styles.pagination}>
+                <button
+                  disabled={query.page === 1}
+                  onClick={() => setQuery({ ...query, page: query.page - 1 })}
+                >
+                  <ChevronLeft size={16} />
+                  上一页
+                </button>
+                <span>
+                  第 {data.page} / {Math.max(1, Math.ceil(data.total / data.pageSize))} 页
+                </span>
+                <button
+                  disabled={query.page * data.pageSize >= data.total}
+                  onClick={() => setQuery({ ...query, page: query.page + 1 })}
+                >
+                  下一页
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            )}
           </>
         ) : (
-          <div className={styles.empty}>
-            <BookOpen size={40} />
-            <h3>{query.q ? '没有找到相关作品' : '广场初开，静候第一份诗意'}</h3>
-            <p>
-              {query.q
-                ? '换个诗名或作者，再寻一程。'
-                : '从我的书斋发布作品，让更多人看见你的诗境。'}
-            </p>
-            {query.q ? (
-              <button
-                className={styles.secondary}
-                onClick={() => {
-                  setInput('');
-                  setQuery({ q: '', page: 1 });
-                }}
-              >
-                查看全部作品
-              </button>
-            ) : (
-              <Link href="/mine" className={styles.primary}>
-                前往我的书斋
-              </Link>
-            )}
-          </div>
+          <ShijingState
+            kind="empty"
+            title={query.q ? '没有找到相关作品' : '还没有公开作品'}
+            detail={query.q ? '换个诗名或作者试试。' : '在书斋里选择作品，发布后就能在这里看到。'}
+            action={
+              query.q ? (
+                <button
+                  className={styles.secondary}
+                  onClick={() => {
+                    setInput('');
+                    setQuery({ q: '', page: 1 });
+                  }}
+                >
+                  查看全部作品
+                </button>
+              ) : (
+                <Link className={styles.primary} href="/mine">
+                  前往我的书斋
+                </Link>
+              )
+            }
+          />
         )}
       </section>
-      <footer className={styles.footer}>
-        一诗一画，声画成片入画境；随卷寻踪，舆图万里赏山河。
+      <footer className={[styles.footer, plaza.journeys].join(' ')}>
+        <ShijingLink href="/poems">
+          选诗创作 <ChevronRight size={15} />
+        </ShijingLink>
+        <ShijingLink href="/mine?tab=notes">
+          我的札记 <ChevronRight size={15} />
+        </ShijingLink>
       </footer>
     </main>
   );

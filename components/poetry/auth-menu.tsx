@@ -52,6 +52,16 @@ export function ShijingAuthMenu({ compact = false, triggerLabel }: ShijingAuthMe
   const [error, setError] = useState('');
 
   const wrapRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const opener = wrapRef.current?.querySelector('button');
+    const element = dialogRef.current;
+    const target = element?.querySelector('input') ?? element?.querySelector('button');
+    target?.focus({ preventScroll: true });
+    return () => opener?.focus({ preventScroll: true });
+  }, [modalOpen]);
 
   useEffect(() => {
     if (!loaded) {
@@ -312,6 +322,24 @@ export function ShijingAuthMenu({ compact = false, triggerLabel }: ShijingAuthMe
             }}
           >
             <section
+              ref={dialogRef}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === 'Escape' && !submitting && !claiming) {
+                  event.stopPropagation();
+                  setModalOpen(false);
+                }
+                if (event.key !== 'Tab') return;
+                const nodes = event.currentTarget.querySelectorAll<HTMLElement>(
+                  'input:not(:disabled), button:not(:disabled), a[href]',
+                );
+                const first = nodes[0];
+                const last = nodes[nodes.length - 1];
+                if (event.target === (event.shiftKey ? first : last)) {
+                  event.preventDefault();
+                  (event.shiftKey ? last : first)?.focus();
+                }
+              }}
               className={styles.modal}
               role="dialog"
               aria-modal="true"
@@ -471,3 +499,4 @@ export function ShijingAuthMenu({ compact = false, triggerLabel }: ShijingAuthMe
     </div>
   );
 }
+

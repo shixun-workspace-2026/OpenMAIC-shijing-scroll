@@ -8,15 +8,26 @@ import {
   useRef,
   useState,
   useTransition,
+  type ReactNode,
 } from 'react';
-import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { usePathname, useRouter } from 'next/navigation';
+import { advancePaperWindow, PaperWindow, WindowCover } from './paper-window';
 import { ShijingNavigation } from './shijing-navigation';
 import './shijing-type.css';
 import styles from './scroll-transition.module.css';
 
 type TurnPage = (href: string, verse?: string) => void;
+type Turn = {
+  id: number;
+  from: string;
+  finished: boolean;
+  controlled: boolean;
+  dismissed?: boolean;
+};
 const TurnPageContext = createContext<TurnPage | null>(null);
+const motion = '(prefers-reduced-motion: reduce)';
+const publicRoute = /^\/(?:$|(?:poems|poets|plaza|classrooms|map|feihualing|mine)(?:\/|$))/;
 
 export function usePoetryTurnPage(): TurnPage {
   const turn = useContext(TurnPageContext);
@@ -24,96 +35,151 @@ export function usePoetryTurnPage(): TurnPage {
   return turn ?? ((href) => router.push(href));
 }
 
-const DEFAULT_VERSE = '行到水穷处，坐看云起时。';
-
 export function PoetryPageTransition({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const pathname = usePathname();
+  const path = usePathname();
   const [navigating, startNavigation] = useTransition();
-  const [windowStage, setWindowStage] = useState<'closed' | 'opening' | null>(null);
-  const [verse, setVerse] = useState(DEFAULT_VERSE);
-  const pending = useRef<{ from: string; started: number } | null>(null);
-  const timers = useRef<number[]>([]);
+  const [turn, setTurn] = useState<Turn | null>(null);
+  const serial = useRef(0);
 
-  const reset = useCallback(() => {
-    timers.current.forEach((timer) => window.clearTimeout(timer));
-    timers.current = [];
-    pending.current = null;
-    setWindowStage(null);
+  const begin = useCallback((target: string, controlled = false) => {
+    const from = window.location.pathname;
+    if (
+      from === target ||
+      !publicRoute.test(from) ||
+      (!publicRoute.test(target) && !target.startsWith('/classroom/'))
+    )
+      return;
+    advancePaperWindow();
+    setTurn({
+      from,
+      controlled,
+      id: ++serial.current,
+      finished: window.matchMedia(motion).matches,
+    });
   }, []);
 
-  const openWindow = useCallback(() => {
-    if (!pending.current) return;
-    pending.current = null;
-    setWindowStage('opening');
-    timers.current.push(window.setTimeout(reset, 385));
-  }, [reset]);
-
   const turnPage = useCallback<TurnPage>(
-    (href, poemLine) => {
-      if (!href.startsWith('/') || href.startsWith('//') || pending.current?.from === pathname)
-        return;
-      reset();
-      if (
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
-        href.split(/[?#]/)[0] === pathname
-      ) {
-        startNavigation(() => router.push(href));
-        return;
-      }
-      pending.current = { from: pathname, started: performance.now() };
-      setVerse(poemLine || DEFAULT_VERSE);
-      setWindowStage('closed');
-      timers.current.push(window.setTimeout(() => startNavigation(() => router.push(href)), 180));
-      timers.current.push(window.setTimeout(openWindow, 950));
+    (href) => {
+      if (!href.startsWith('/') || href.startsWith('//') || href.includes('\\')) return;
+      begin(new URL(href, location.origin).pathname, true);
+      startNavigation(() => router.push(href));
     },
-    [openWindow, pathname, reset, router, startNavigation],
+    [begin, router],
   );
 
   useEffect(() => {
-    const pageTurn = pending.current;
-    if (!pageTurn || pageTurn.from === pathname) return;
-    const wait = Math.max(0, 280 - (performance.now() - pageTurn.started));
-    timers.current.push(window.setTimeout(openWindow, wait));
-  }, [openWindow, pathname]);
+    // Observe plain Next links after React handles the click. Do not replace or
+    // repeat Next's navigation, intercept form actions, or watch private tools.
+    function onLink(event: MouseEvent) {
+      if (
+        event.button ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        !(event.target instanceof Element)
+      )
+        return;
+      const link = event.target.closest<HTMLAnchorElement>('main a[href]');
+      if (
+        location.pathname === '/' ||
+        !link ||
+        !event.defaultPrevented ||
+        link.hasAttribute('data-poetry-turn') ||
+        link.hasAttribute('download') ||
+        link.closest('[role="dialog"], [contenteditable="true"]') ||
+        (link.target && link.target !== '_self') ||
+        link.origin !== location.origin ||
+        !publicRoute.test(link.pathname)
+      )
+        return;
+      begin(link.pathname);
+    }
+    document.addEventListener('click', onLink);
+    return () => document.removeEventListener('click', onLink);
+  }, [begin]);
+
+  const id = turn?.id;
+  const finish = useCallback(() => {
+    setTurn((live) =>
+      live && live.id === id && !live.finished ? { ...live, finished: true } : live,
+    );
+  }, [id]);
 
   useEffect(() => {
-    window.addEventListener('popstate', reset);
-    return () => {
-      window.removeEventListener('popstate', reset);
-      timers.current.forEach((timer) => window.clearTimeout(timer));
+    if (id === undefined) return;
+    const dismiss = () => setTurn((live) => (live?.id === id ? null : live));
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setTurn((live) => (live?.id === id ? { ...live, finished: true, dismissed: true } : live));
+      }
     };
-  }, [reset]);
+    const preference = window.matchMedia(motion);
+    const updateMotion = () => {
+      if (preference.matches) finish();
+    };
+    // A disabled animation or lost animationend must not strand the cover.
+    const fallback = window.setTimeout(finish, 1650);
+    const deadline = window.setTimeout(dismiss, 30000);
+    window.addEventListener('keydown', escape);
+    window.addEventListener('popstate', dismiss);
+    window.addEventListener('pagehide', dismiss);
+    preference.addEventListener('change', updateMotion);
+    return () => {
+      window.clearTimeout(fallback);
+      window.clearTimeout(deadline);
+      window.removeEventListener('keydown', escape);
+      window.removeEventListener('popstate', dismiss);
+      window.removeEventListener('pagehide', dismiss);
+      preference.removeEventListener('change', updateMotion);
+    };
+  }, [id, finish]);
+
+  useEffect(() => {
+    if (!turn?.finished || navigating) return;
+    if (path === turn.from) {
+      // A controlled push has settled back on its source (for example, a
+      // redirect). A plain Next link owns a separate transition, so its
+      // pending state is unknown until the pathname actually changes.
+      if (!turn.controlled) return;
+      const retry = window.setTimeout(() => {
+        if (window.location.pathname === turn.from) {
+          setTurn((live) => (live?.id === turn.id ? null : live));
+        }
+      }, 500);
+      return () => window.clearTimeout(retry);
+    }
+    // A committed pathname can still be showing the route's streamed fallback.
+    const check = () => {
+      if (document.querySelector('[data-paper-boundary]')) return;
+      setTurn((live) => (live?.id === turn.id ? null : live));
+    };
+    const observer = new MutationObserver(check);
+    observer.observe(document.body, { childList: true, subtree: true });
+    const frame = requestAnimationFrame(check);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [path, navigating, turn]);
 
   return (
     <TurnPageContext.Provider value={turnPage}>
       <ShijingNavigation onNavigate={turnPage} />
-      {children}
-      {!windowStage && navigating && (
-        <p className={styles.pending} role="status">
-          页面正在加载…
-        </p>
-      )}
-      {windowStage && (
-        <div className={styles.overlay} data-stage={windowStage} role="status" aria-live="polite">
-          <div className={styles.wall} aria-hidden="true" />
-          <div className={styles.frame} aria-hidden="true">
-            <div className={styles.inside}>
-              <div className={`${styles.shutter} ${styles.left}`}>
-                <span />
-                <i />
-              </div>
-              <div className={`${styles.shutter} ${styles.right}`}>
-                <span />
-                <i />
-              </div>
-            </div>
-          </div>
-          <p className={styles.verse} lang="zh-CN">
-            {verse}
-          </p>
-        </div>
-      )}
+      <WindowCover.Provider value={turn ? (turn.dismissed ? 'dismissed' : 'covered') : null}>
+        {children}
+      </WindowCover.Provider>
+      {turn &&
+        !turn.dismissed &&
+        createPortal(
+          <div className={styles.pending} data-paper-transition="" key={turn.id}>
+            <PaperWindow paused onEntryEnd={finish} entryDone={turn.finished} />
+            <p role="status">正在翻页…</p>
+          </div>,
+          document.body,
+        )}
     </TurnPageContext.Provider>
   );
 }
+

@@ -3,9 +3,9 @@
   --au-surface: #fffdf8;
   --au-ink: #28352f;
   --au-muted: #69746e;
-  --au-rule: #dedfd7;
-  --au-accent: #974e40;
-  --au-green: #315246;
+  --au-rule: var(--shijing-rule);
+  --au-accent: var(--shijing-seal);
+  --au-green: var(--shijing-moss);
   --au-green-hover: #223f34;
   --au-selected: #edf1ea;
   --au-font-display: var(--shijing-serif);
@@ -234,16 +234,17 @@
   --au-surface: #fffdf8;
   --au-ink: #28352f;
   --au-muted: #69746e;
-  --au-rule: #dedfd7;
-  --au-accent: #974e40;
-  --au-green: #315246;
+  --au-rule: var(--shijing-rule);
+  --au-accent: var(--shijing-seal);
+  --au-green: var(--shijing-moss);
   --au-green-hover: #223f34;
   --au-selected: #edf1ea;
   --au-font-display: var(--shijing-serif);
   --au-font-body: var(--shijing-sans);
   width: min(410px, 100%);
+  max-height: calc(100dvh - 2rem);
   border: 1px solid var(--au-rule);
-  border-radius: 18px;
+  border-radius: var(--shijing-radius);
   overflow: hidden;
   background: var(--au-surface);
   color: var(--au-ink);
@@ -467,3 +468,7 @@
   line-height: 1.6;
   color: var(--au-ink);
 }
+
+.backdrop .modal { overflow-y: auto; overscroll-behavior: contain; }
+.modal :is(input, button, a):focus-visible { outline: 2px solid var(--au-accent); outline-offset: 2px; }
+

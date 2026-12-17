@@ -23,28 +23,32 @@ import {
   scrollPoets,
   type ScrollPoet,
 } from '@/lib/poetry/scroll-poets';
-import generatedMotionAnchors from '@/lib/poetry/gestures-v6.json';
-import layeredScrollManifest from '@/lib/poetry/layered-scroll-scenes.json';
+import sceneClips from '@/lib/poetry/scroll-scene-clips.json';
 import { localRecitationSource, recitationReferences } from '@/lib/poetry/scroll-audio';
 import { useShijingBgm, useShijingBgmDuck } from './shijing-bgm-provider';
 import styles from './scroll-hero.module.css';
 
 const SCROLL_KEY = 'shijing:scroll:ink:source-x';
+const sceneArtwork = '/poetry/scroll/ink/restored-scenes';
+const redrawnScenes = new Set(['nalan-xingde', 'qu-yuan']);
+const panelSuffixes: Partial<Record<number, string>> = {
+  2: '-qu-redrawn',
+  3: '-qu-redrawn',
+  7: '-nalan-redrawn',
+};
 const panelCount = SCROLL_WIDTH / SCROLL_PANEL_WIDTH;
 const panels = Array.from(
   { length: panelCount },
-  (_, index) => `/poetry/scroll/ink/panel-${String(index + 1).padStart(2, '0')}.webp`,
+  (_, index) => {
+    const panel = String(index + 1).padStart(2, '0');
+    const suffix = panelSuffixes[index + 1] ?? '';
+    return `${sceneArtwork}/panel-${panel}${suffix}.webp`;
+  },
 );
 const artworkStyle = {
   '--scroll-aspect': SCROLL_WIDTH / SCROLL_HEIGHT,
   '--scroll-panel-share': `${100 / panelCount}%`,
 } as CSSProperties;
-
-const COMPACT_CALLIGRAPHY = '(max-width: 900px), (max-aspect-ratio: 4/5)';
-
-function calligraphyImage(slug: string, compact = false) {
-  return `/poetry/scroll/ink/calligraphy/${slug}-${compact ? 'compact' : 'wide'}.webp`;
-}
 
 function verseLines(poet: ScrollPoet) {
   return poet.slug === 'li-qingzhao'
@@ -52,209 +56,22 @@ function verseLines(poet: ScrollPoet) {
     : poet.verse.split(/(?<=[，。！？；])/u).filter(Boolean);
 }
 
-function PoemCalligraphy({ poet }: { poet: ScrollPoet }) {
-  const { slug } = poet;
-  const [panels, setPanels] = useState<{ front: string | null; back: string | null }>(() => ({
-    front: slug,
-    back: null,
-  }));
-
-  useEffect(() => {
-    let superseded = false;
-    const incoming = new window.Image();
-    incoming.src = calligraphyImage(slug, window.matchMedia(COMPACT_CALLIGRAPHY).matches);
-    void incoming.decode().then(
-      () => {
-        if (superseded) return;
-        setPanels((shown) => (shown.front === slug ? shown : { front: slug, back: shown.front }));
-      },
-      () => {
-        if (!superseded) setPanels({ front: null, back: null });
-      },
-    );
-    return () => {
-      superseded = true;
-    };
-  }, [slug]);
-
-  return (
-    <figure className={styles.poemBand} data-scroll-hanging data-poet={slug}>
-      <div className={styles.poemSheets} aria-hidden="true">
-        {[panels.back, panels.front].map(
-          (panel, index) =>
-            panel && (
-              <picture
-                key={panel}
-                className={styles.poemPanel}
-                data-entering={index === 1 && panels.back !== null}
-              >
-                <source media={COMPACT_CALLIGRAPHY} srcSet={calligraphyImage(panel, true)} />
-                <Image
-                  src={calligraphyImage(panel)}
-                  alt=""
-                  width={2160}
-                  height={228}
-                  unoptimized
-                  loading="eager"
-                  className={styles.poemPicture}
-                  data-poem-panel={panel}
-                  onError={() => {
-                    if (index === 1) {
-                      setPanels((shown) =>
-                        shown.front === panel ? { front: null, back: null } : shown,
-                      );
-                    }
-                  }}
-                />
-              </picture>
-            ),
-        )}
-      </div>
-      <figcaption className={panels.front ? styles.visuallyHidden : styles.verseFallback}>
-        {verseLines(poet).map((line, index) => (
-          <span key={index}>{line}</span>
-        ))}
-      </figcaption>
-    </figure>
-  );
-}
-
-interface MotionCrop {
+interface SceneCrop {
   x: number;
   y: number;
   width: number;
   height: number;
-  frames: number;
-  columns: number;
-  ms: number;
-  replaceBase?: boolean;
 }
 
-const motionAnchors: Partial<Record<string, MotionCrop>> = generatedMotionAnchors;
+const scenes: Partial<Record<string, SceneCrop>> = sceneClips;
 
-interface SeparatedActorCrop extends MotionCrop {
-  foreground?: boolean;
-}
-
-interface SeparatedScrollAssets {
-  panels: Partial<Record<number, HTMLImageElement>>;
-  actors: Partial<Record<string, { idle: HTMLImageElement; foreground?: HTMLImageElement }>>;
-}
-
-const separatedPanelNumbers: readonly number[] = layeredScrollManifest.panels;
-const separatedActors: Partial<Record<string, SeparatedActorCrop>> = layeredScrollManifest.actors;
-const separatedArtwork = '/poetry/scroll/ink/separated';
-
-async function decodeBitmap(src: string, width: number, height: number, signal: AbortSignal) {
-  signal.throwIfAborted();
-  const bitmap = new window.Image();
-  const cancel = () => bitmap.removeAttribute('src');
-  signal.addEventListener('abort', cancel, { once: true });
-  try {
-    bitmap.src = src;
-    await bitmap.decode();
-    signal.throwIfAborted();
-    if (bitmap.naturalWidth !== width || bitmap.naturalHeight !== height) {
-      throw new Error(`Unexpected bitmap size for ${src}`);
-    }
-    return bitmap;
-  } finally {
-    signal.removeEventListener('abort', cancel);
-  }
-}
-
-function useSeparatedScrollAssets() {
-  const [assets, setAssets] = useState<SeparatedScrollAssets | null>(null);
-
-  useEffect(() => {
-    if (!separatedPanelNumbers.length) return;
-    const request = new AbortController();
-    const { signal } = request;
-    const panelAssets = separatedPanelNumbers.map(async (number) => {
-      const filename = `panel-${String(number).padStart(2, '0')}.webp`;
-      return [
-        number,
-        await decodeBitmap(
-          `${separatedArtwork}/${filename}`,
-          SCROLL_PANEL_WIDTH,
-          SCROLL_HEIGHT,
-          signal,
-        ),
-      ] as const;
-    });
-    const actorAssets = Object.entries(layeredScrollManifest.actors).map(async ([slug, crop]) => {
-      const { width, height, foreground } = crop as SeparatedActorCrop;
-      const prefix = `${separatedArtwork}/${slug}`;
-      const [idle, front] = await Promise.all([
-        decodeBitmap(`${prefix}-idle.webp`, width, height, signal),
-        foreground ? decodeBitmap(`${prefix}-front.webp`, width, height, signal) : undefined,
-      ]);
-      return [slug, { idle, foreground: front }] as const;
-    });
-    // Present the clean tiles and their complete idle figures in the same commit.
-    void Promise.all([Promise.all(panelAssets), Promise.all(actorAssets)]).then(
-      ([panels, actors]) => {
-        if (!signal.aborted) {
-          setAssets({ panels: Object.fromEntries(panels), actors: Object.fromEntries(actors) });
-        }
-      },
-      () => request.abort(),
-    );
-
-    return () => request.abort();
-  }, []);
-
-  return assets;
-}
-
-function cropStyle({ x, y, width, height }: MotionCrop): CSSProperties {
+function cropStyle({ x, y, width, height }: SceneCrop): CSSProperties {
   return {
     left: `${(100 * x) / SCROLL_WIDTH}%`,
     top: `${(100 * y) / SCROLL_HEIGHT}%`,
     width: `${(100 * width) / SCROLL_WIDTH}%`,
     height: `${(100 * height) / SCROLL_HEIGHT}%`,
   };
-}
-
-function drawStill(
-  painter: CanvasRenderingContext2D,
-  bitmap: HTMLImageElement,
-  width: number,
-  height: number,
-) {
-  painter.clearRect(0, 0, width, height);
-  painter.drawImage(bitmap, 0, 0, width, height);
-}
-
-function PreparedScrollBitmap({
-  bitmap,
-  panel,
-  foreground,
-}: {
-  bitmap: HTMLImageElement;
-  panel?: number;
-  foreground?: { slug: string; crop: MotionCrop };
-}) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const { naturalWidth: width, naturalHeight: height } = bitmap;
-  useLayoutEffect(() => {
-    const painter = canvas.current?.getContext('2d');
-    if (painter) drawStill(painter, bitmap, width, height);
-  }, [bitmap, width, height]);
-
-  return (
-    <canvas
-      ref={canvas}
-      className={foreground ? styles.motion : styles.panel}
-      style={foreground ? cropStyle(foreground.crop) : undefined}
-      width={width}
-      height={height}
-      data-scroll-panel={panel}
-      data-layer-source={panel ? 'clean' : undefined}
-      data-poet-foreground={foreground?.slug}
-      aria-hidden="true"
-    />
-  );
 }
 
 function useReducedMotion() {
@@ -269,163 +86,76 @@ function useReducedMotion() {
   return reduced;
 }
 
-function PoetMotion({
-  poet,
+function PoetScene({
+  slug,
   crop,
-  index,
   reduced,
-  idleFrame,
 }: {
-  poet: ScrollPoet;
-  crop: MotionCrop;
-  index: number;
+  slug: string;
+  crop: SceneCrop;
   reduced: boolean;
-  idleFrame?: HTMLImageElement;
 }) {
-  const overlay = useRef<HTMLCanvasElement>(null);
-  const hasMoved = useRef(false);
-  const [ready, setReady] = useState(false);
-  const [running, setRunning] = useState(false);
-
-  useLayoutEffect(() => {
-    const painter = overlay.current?.getContext('2d');
-    if (painter && idleFrame) drawStill(painter, idleFrame, crop.width, crop.height);
-  }, [idleFrame, crop.width, crop.height, reduced]);
+  const layer = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    const node = overlay.current;
-    const context = node?.getContext('2d');
-    if (!node || !context || (reduced && (!crop.replaceBase || idleFrame))) return;
+    const node = layer.current;
+    if (!node) return;
 
-    const request = new AbortController();
-    let visible = false;
-    let requested = false;
-    let active = false;
-    let timer = 0;
-    let frameId = 0;
-    let previousFrame = -1;
-    let sprite: HTMLImageElement | null = null;
-    const { width, height, columns, frames, ms } = crop;
-
-    const draw = (frame: number) => {
-      if (!sprite || frame === previousFrame) return;
-      previousFrame = frame;
-      context.clearRect(0, 0, width, height);
-      context.drawImage(
-        sprite,
-        (frame % columns) * width,
-        Math.floor(frame / columns) * height,
-        width,
-        height,
-        0,
-        0,
-        width,
-        height,
-      );
-    };
-
-    const drawIdle = () => {
-      if (idleFrame) {
-        previousFrame = -1;
-        drawStill(context, idleFrame, width, height);
-      } else {
-        draw(0);
-      }
-    };
-
-    const clear = () => {
-      window.clearTimeout(timer);
-      window.cancelAnimationFrame(frameId);
-      timer = 0;
-      active = false;
-      setRunning(false);
-      drawIdle();
-    };
-
-    const schedule = () => {
-      if (reduced || !visible || !sprite || document.hidden || active || timer) return;
-      const delay = hasMoved.current ? 3000 + Math.random() * 2000 : 550 * (1 + (index % 4));
-      timer = window.setTimeout(() => {
-        timer = 0;
-        active = true;
-        hasMoved.current = true;
-        setRunning(true);
-        const start = performance.now();
-        const tick = (now: number) => {
-          const progress = Math.max(0, (now - start) / ms);
-          if (progress >= 1) {
-            drawIdle();
-            active = false;
-            setRunning(false);
-            schedule();
-            return;
-          }
-          draw(Math.min(frames - 1, Math.floor(progress * frames)));
-          frameId = window.requestAnimationFrame(tick);
-        };
-        frameId = window.requestAnimationFrame(tick);
-      }, delay);
-    };
-
+    let intersects = false;
     const sync = () => {
-      if (visible && !document.hidden) {
-        if (sprite) {
-          schedule();
-        } else if (!requested) {
-          requested = true;
-          const src = idleFrame
-            ? `${separatedArtwork}/${poet.slug}-motion.webp`
-            : `/poetry/scroll/ink/gestures-v6/${poet.slug}.webp?v=3`;
-          void decodeBitmap(
-            src,
-            columns * width,
-            Math.ceil(frames / columns) * height,
-            request.signal,
-          ).then(
-            (atlas) => {
-              if (request.signal.aborted) return;
-              sprite = atlas;
-              drawIdle();
-              setReady(true);
-              schedule();
-            },
-            () => {},
-          );
-        }
-      } else clear();
+      const onScreen = intersects && !document.hidden;
+      setVisible(onScreen);
+      if (!onScreen) setLoaded(false);
     };
-
     const observer = new IntersectionObserver(
       ([entry]) => {
-        visible = entry.isIntersecting;
+        intersects = entry.isIntersecting;
         sync();
       },
-      { threshold: 0.01 },
+      { threshold: 0.02 },
     );
     observer.observe(node);
     document.addEventListener('visibilitychange', sync);
     return () => {
-      clear();
       observer.disconnect();
       document.removeEventListener('visibilitychange', sync);
-      request.abort();
     };
-  }, [crop, idleFrame, index, poet.slug, reduced]);
+  }, []);
+
+  const playing = !reduced && visible;
+  const showingClip = playing && loaded;
+  const width = crop.width * 2;
+  const height = crop.height * 2;
+  const clipName = redrawnScenes.has(slug) ? `${slug}-redrawn` : slug;
+  const prefix = `${sceneArtwork}/${clipName}`;
 
   return (
-    <canvas
-      ref={overlay}
-      className={styles.motion}
-      width={crop.width}
-      height={crop.height}
+    <div
+      ref={layer}
+      className={styles.scene}
       style={cropStyle(crop)}
-      data-poet-motion={poet.slug}
-      data-frame-count={crop.frames}
-      data-action={running && !reduced ? 'gesture' : 'idle'}
-      data-ready={!!idleFrame || (ready && (!reduced || !!crop.replaceBase))}
-      data-layer-source={idleFrame ? 'separated' : 'legacy'}
+      data-poet-motion={slug}
+      data-motion-engine="scene"
+      data-action={showingClip ? 'gesture' : 'idle'}
       aria-hidden="true"
-    />
+    >
+      {playing && (
+        <Image
+          src={prefix + '.webp'}
+          alt=""
+          width={width}
+          height={height}
+          className={styles.sceneImage}
+          style={{ visibility: loaded ? 'visible' : 'hidden' }}
+          draggable={false}
+          unoptimized
+          onLoad={() => setLoaded(true)}
+          onError={() => setLoaded(false)}
+        />
+      )}
+    </div>
   );
 }
 
@@ -539,7 +269,6 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const reduced = useReducedMotion();
-  const separatedAssets = useSeparatedScrollAssets();
   const { audioRef, voiceStatus, playVoice, clearVoice } = usePoetRecitation();
   const { setEnabled: setGlobalMusicEnabled } = useShijingBgm();
   useShijingBgmDuck('scroll-recitation', voiceStatus === 'playing');
@@ -757,17 +486,6 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
         ? relativeX - bubbleWidth - 45
         : centeredBubbleLeft);
   const bubbleVisible = activePoet && relativeX >= -12 && relativeX < view.width + 12;
-  let versePoet: ScrollPoet = scrollPoets[0];
-  if (selected && bubbleVisible) {
-    versePoet = activePoet;
-  } else if (view.left > 1 && scale > 0) {
-    const centerX = (view.left + view.width / 2) / scale;
-    versePoet = scrollPoets.reduce<ScrollPoet>(
-      (nearest, poet) =>
-        Math.abs(poet.x - centerX) < Math.abs(nearest.x - centerX) ? poet : nearest,
-      versePoet,
-    );
-  }
   const anchorY = activePoet ? activePoet.y * scale : 0;
   const activeReference = activePoet && recitationReferences[activePoet.slug];
   const pinnedBubbleHeight = activeReference ? 250 : 210;
@@ -891,11 +609,6 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
         跳到诗词入口
       </a>
       <audio ref={audioRef} preload="none" data-poetry-audio="recitation" hidden />
-      <div className={styles.captionRow}>
-        <p className={styles.verseBand} data-scroll-caption data-poet={versePoet.slug}>
-          {versePoet.dynasty} · {versePoet.name}《{versePoet.work}》
-        </p>
-      </div>
       <div
         className={styles.viewport}
         ref={scroller}
@@ -917,61 +630,31 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
           saveTimeout.current = window.setTimeout(savePosition, 120);
         }}
       >
-        <div
-          className={styles.artwork}
-          style={artworkStyle}
-          data-layered-scroll={separatedAssets ? 'ready' : 'fallback'}
-        >
+        <div className={styles.artwork} style={artworkStyle} data-scroll-motion="scenes">
           <div className={styles.panels} aria-hidden="true">
-            {panels.map((src, index) => {
-              const panel = index + 1;
-              const clean = separatedAssets?.panels[panel];
-              return clean ? (
-                <PreparedScrollBitmap key={src} bitmap={clean} panel={panel} />
-              ) : (
-                <Image
-                  key={src}
-                  src={src}
-                  alt=""
-                  className={styles.panel}
-                  width={SCROLL_PANEL_WIDTH}
-                  height={SCROLL_HEIGHT}
-                  unoptimized
-                  draggable={false}
-                  loading={index < 2 ? 'eager' : 'lazy'}
-                  fetchPriority={index === 0 ? 'high' : 'auto'}
-                  data-scroll-panel={panel}
-                  data-layer-source="original"
-                />
-              );
-            })}
+            {panels.map((src, index) => (
+              <Image
+                key={src}
+                src={src}
+                alt=""
+                className={styles.panel}
+                width={SCROLL_PANEL_WIDTH * 2}
+                height={SCROLL_HEIGHT * 2}
+                unoptimized
+                draggable={false}
+                loading="lazy"
+                onError={(event) => {
+                  const panel = event.currentTarget;
+                  const original = `/poetry/scroll/ink/panel-${String(index + 1).padStart(2, '0')}.webp`;
+                  if (panel.getAttribute('src') !== original) panel.src = original;
+                }}
+                data-scroll-panel={index + 1}
+              />
+            ))}
           </div>
-          {scrollPoets.map((poet, index) => {
-            const separatedCrop = separatedActors[poet.slug];
-            if (separatedCrop) {
-              const actor = separatedAssets?.actors[poet.slug];
-              return actor ? (
-                <Fragment key={poet.slug}>
-                  <PoetMotion
-                    poet={poet}
-                    crop={separatedCrop}
-                    index={index}
-                    reduced={reduced}
-                    idleFrame={actor.idle}
-                  />
-                  {actor.foreground && (
-                    <PreparedScrollBitmap
-                      bitmap={actor.foreground}
-                      foreground={{ slug: poet.slug, crop: separatedCrop }}
-                    />
-                  )}
-                </Fragment>
-              ) : null;
-            }
-            const crop = motionAnchors[poet.slug];
-            return crop ? (
-              <PoetMotion key={poet.slug} poet={poet} crop={crop} index={index} reduced={reduced} />
-            ) : null;
+          {scrollPoets.map(({ slug }) => {
+            const crop = scenes[slug];
+            return crop ? <PoetScene key={slug} slug={slug} crop={crop} reduced={reduced} /> : null;
           })}
           {scrollPoets.map((poet) => (
             <Fragment key={poet.slug}>
@@ -1001,7 +684,6 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
           ))}
         </div>
       </div>
-      <PoemCalligraphy poet={versePoet} />
       {([-1, 1] as const).map((direction) => {
         const left = direction === -1;
         const Icon = left ? ChevronLeft : ChevronRight;

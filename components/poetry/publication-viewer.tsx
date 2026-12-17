@@ -1,17 +1,10 @@
 'use client';
 
-import Link from 'next/link';
+import { ShijingLink as Link } from './shijing-link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SlideCanvas } from '@openmaic/renderer';
 import type { PPTVideoElement, Slide } from '@openmaic/dsl';
-import {
-  BookOpen,
-  ChevronLeft,
-  ChevronRight,
-  Film,
-  Headphones,
-  LoaderCircle,
-} from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, Film, Headphones, LoaderCircle } from 'lucide-react';
 import { poems as catalogPoems } from '@/lib/poetry/catalog';
 import {
   FILM_DEFAULT_SHOT_MS,
@@ -61,9 +54,7 @@ function buildPublishedFilmManifest(work: PublicPublication): PoetryFilmManifest
   const title = cleanTitle.includes('《') ? cleanTitle : `《${cleanTitle}》`;
   const desc = (work.description ?? '').trim();
   const subtitle =
-    matchedCurated?.author ||
-    (desc && desc.length <= 24 ? desc : '') ||
-    '诗境声画成片';
+    matchedCurated?.author || (desc && desc.length <= 24 ? desc : '') || '诗境声画成片';
 
   const shots: PoetryFilmShot[] = [];
   for (const scene of work.scenes) {
@@ -240,7 +231,7 @@ function PublishedScene({ work, scene }: { work: PublicPublication; scene: Publi
   );
 }
 
-export function PublicationViewer({ id }: { id: string }) {
+export function PublicationViewer({ id, back = '/plaza' }: { id: string; back?: string }) {
   const [result, setResult] = useState<{ id: string; work: PublicPublication } | null>(null);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
@@ -283,7 +274,7 @@ export function PublicationViewer({ id }: { id: string }) {
             <button className={styles.secondary} onClick={() => setRevision(revision + 1)}>
               重新加载
             </button>
-            <Link href="/plaza">逛逛作品广场</Link>
+            <Link href={back}>返回作品广场</Link>
           </section>
         ) : (
           <section className={styles.empty}>
@@ -294,7 +285,12 @@ export function PublicationViewer({ id }: { id: string }) {
       ) : (
         <>
           <section className={styles.readerIntro}>
-            <p className={styles.eyebrow}>诗境作品 · 公开珍藏</p>
+            <p className={styles.eyebrow}>
+              <Link href={back}>← 返回作品广场</Link>　·　
+              <Link href={'/plaza/chat?work=' + encodeURIComponent(work.id)}>
+                与诗友聊这份作品 →
+              </Link>
+            </p>
             <h1>{work.title}</h1>
             <div className={styles.readerByline}>
               <span>{work.authorName}</span>

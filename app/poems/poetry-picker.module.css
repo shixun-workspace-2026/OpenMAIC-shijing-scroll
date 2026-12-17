@@ -712,7 +712,8 @@
   background:
     linear-gradient(90deg, #f7f3e9 20%, #f7f3e9ed 42%, #f7f3e95c 75%, #f7f3e9 100%),
     linear-gradient(#f7f3e9, transparent 36%, transparent 72%, #f7f3e9),
-    url('/poetry/scroll/ink/panel-03.webp') right 60% / 64% auto no-repeat;
+    var(--shijing-art-catalogue, url('/poetry/classical-gallery/qianli.webp')) right 60% / 64% auto
+      no-repeat;
 }
 .intro h1 {
   font: 600 clamp(2rem, 4vw, 3.25rem)/1.35 var(--shijing-serif);

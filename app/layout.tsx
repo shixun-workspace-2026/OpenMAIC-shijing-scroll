@@ -81,6 +81,7 @@ export default async function RootLayout({
       </head>
       <body
         className={`${GeistSans.variable} ${GeistMono.variable} antialiased`}
+        data-shijing={/^(true|1)$/.test(process.env.OPENMAIC_POETRY_HOME?.trim() ?? '') || undefined}
         suppressHydrationWarning
       >
         <AdaptiveProvider initialMobileLayout={initialMobileLayout}>

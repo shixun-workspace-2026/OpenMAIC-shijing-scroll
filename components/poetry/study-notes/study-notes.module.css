@@ -187,7 +187,7 @@
   font-size: 13.5px;
   line-height: 1.55;
   color: var(--sn-ink);
-  font-family: 'Noto Serif SC', 'Songti SC', serif;
+  font-family: var(--shijing-calligraphy);
   cursor: text;
 }
 .richDocument figure textarea {
@@ -200,7 +200,7 @@
   border-radius: 5px;
   background: var(--sn-paper);
   color: var(--sn-ink);
-  font-family: 'Noto Serif SC', 'Songti SC', serif;
+  font-family: var(--shijing-calligraphy);
   font-size: 13.5px;
   line-height: 1.55;
   resize: vertical;
@@ -293,7 +293,7 @@
 }
 .notebookTabLabel {
   writing-mode: vertical-rl;
-  font-family: 'Noto Serif SC', 'Songti SC', serif;
+  font-family: var(--shijing-calligraphy);
   letter-spacing: 0.16em;
   font-weight: 600;
 }
@@ -361,7 +361,7 @@
 }
 .scope h2 {
   margin: 0;
-  font-family: 'Noto Serif SC', 'Songti SC', serif;
+  font-family: var(--shijing-calligraphy);
   font-size: 22px;
 }
 .hint {
@@ -420,7 +420,7 @@
   padding: 4px 0 4px 10px;
   margin: 6px 0;
   overflow-wrap: anywhere;
-  font-family: 'Noto Serif SC', 'Songti SC', serif;
+  font-family: var(--shijing-calligraphy);
 }
 .tags {
   display: flex;

@@ -705,7 +705,7 @@
   border-radius: 0.35rem;
   background:
     linear-gradient(90deg, #fcf7ecfa, #fbf4e5df 35%, #faf2e545 80%),
-    url('/poetry/scroll/ink/panel-06.webp') center 46% / cover;
+    var(--shijing-art-study, url('/poetry/classical-gallery/qianli.webp')) center 46% / cover;
 }
 .intro h1 {
   font-family: var(--shijing-serif);
@@ -894,5 +894,31 @@
   .page .studyActions a {
     gap: 0.25rem;
     padding-inline: 0.4rem;
+  }
+}
+
+.page .studyNav {
+  scroll-margin-top: 5.6rem;
+  gap: clamp(0.1rem, 1.4vw, 1rem);
+}
+.page .studyNav button {
+  padding-inline: clamp(0.25rem, 2vw, 1.1rem);
+  font: 600 clamp(0.92rem, 2vw, 1.1rem)/1.6 var(--shijing-serif);
+  white-space: nowrap;
+}
+@media (max-width: 38rem) {
+  .page .studyNav button {
+    flex: 1;
+    padding-inline: 0.1rem;
+  }
+}
+
+@media (max-width: 24rem) {
+  .page .profile .stats dt {
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+  .page .profile .stats > div {
+    padding-inline: 0;
   }
 }

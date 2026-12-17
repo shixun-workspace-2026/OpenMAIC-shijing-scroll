@@ -1,9 +1,17 @@
 'use client';
 import plaza from './plaza-ink.module.css';
-import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ShijingState } from '@/components/poetry/shijing-state';
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Search,
+  MessagesSquare,
+  UserRoundPlus,
+  Upload,
+  X,
+} from 'lucide-react';
 import { ShijingLink } from '@/components/poetry/shijing-link';
 import { PublicationCard } from '@/components/poetry/publication-card';
 import { publicationRequest } from '@/lib/poetry/publication-client';
@@ -11,8 +19,30 @@ import type { PublicationPage, PublicationSummary } from '@/lib/poetry/publicati
 import styles from '@/components/poetry/publication-styles.module.css';
 
 export function Plaza() {
-  const [input, setInput] = useState('');
-  const [query, setQuery] = useState({ q: '', page: 1 });
+  const params = useSearchParams();
+  const page = Number(params.get('page'));
+  const query = {
+    q: (params.get('q') ?? '').trim().slice(0, 100),
+    page: Number.isInteger(page) && page > 0 && page <= 100000 ? page : 1,
+  };
+  const [input, setInput] = useState(query.q);
+  useEffect(() => {
+    const onBack = () =>
+      setInput((new URLSearchParams(location.search).get('q') ?? '').slice(0, 100));
+    window.addEventListener('popstate', onBack);
+    return () => window.removeEventListener('popstate', onBack);
+  }, []);
+  function setQuery(next: typeof query) {
+    const entries = new URLSearchParams();
+    if (next.q) entries.set('q', next.q);
+    if (next.page > 1) entries.set('page', String(next.page));
+    const url = '/plaza' + (entries.size ? '?' + entries.toString() : '');
+    if (url !== location.pathname + location.search) history.pushState(null, '', url);
+    else setRetry((n) => n + 1);
+    setInput(next.q);
+    document.getElementById('plaza-results')?.focus({ preventScroll: true });
+    document.getElementById('plaza-results')?.scrollIntoView({ block: 'start' });
+  }
   const [retry, setRetry] = useState(0);
   const key = JSON.stringify(query);
   const [result, setResult] = useState<{
@@ -55,20 +85,27 @@ export function Plaza() {
           </h1>
           <p>海内存知己，天涯若比邻。</p>
         </div>
-        <div className={styles.plazaActions}>
-          <ShijingLink href="/plaza/chat" className={styles.primary}>
-            广场群聊 · 找好友 <ChevronRight size={17} />
+        <nav className={plaza.invitations} aria-label="广场与诗友">
+          <ShijingLink href="/plaza/chat?view=group">
+            <MessagesSquare size={18} /> 广场群聊
           </ShijingLink>
-          <ShijingLink href="/mine" className={styles.secondary}>
-            发布我的作品
+          <ShijingLink href="/plaza/chat?view=friends">
+            <UserRoundPlus size={17} /> 找好友
           </ShijingLink>
-        </div>
+          <ShijingLink href="/mine">
+            <Upload size={17} /> 发布我的作品
+          </ShijingLink>
+        </nav>
       </section>
       <section className={styles.discovery} aria-label="作品浏览">
         <div className={[styles.searchRow, plaza.toolbar].join(' ')}>
           <div>
-            <h2>{query.q ? '搜索结果' : '新近发布'}</h2>
-            <p className={styles.muted}>{data ? `${data.total} 份作品` : ''}</p>
+            <h2 id="plaza-results" tabIndex={-1}>
+              {query.q ? '搜索结果' : '新近发布'}
+            </h2>
+            <p className={styles.muted} role="status">
+              {data ? `${data.total} 份作品` : '检索中'}
+            </p>
           </div>
           <form className={styles.search} onSubmit={search}>
             <Search size={17} />
@@ -80,6 +117,15 @@ export function Plaza() {
               value={input}
               onChange={(event) => setInput(event.target.value)}
             />
+            {(input || query.q) && (
+              <button
+                type="button"
+                aria-label="清除搜索，查看所有作品"
+                onClick={() => setQuery({ q: '', page: 1 })}
+              >
+                <X size={17} />
+              </button>
+            )}
             <button type="submit">搜索</button>
           </form>
         </div>
@@ -106,7 +152,7 @@ export function Plaza() {
           <>
             <div className={[styles.grid, plaza.gallery].join(' ')}>
               {data.items.map((work, index) => (
-                <PublicationCard key={work.id} work={work} index={index} />
+                <PublicationCard key={work.id} work={work} index={index} returnQuery={query} />
               ))}
             </div>
             {data.total > data.pageSize && (
@@ -134,23 +180,51 @@ export function Plaza() {
         ) : (
           <ShijingState
             kind="empty"
-            title={query.q ? '没有找到相关作品' : '还没有公开作品'}
-            detail={query.q ? '换个诗名或作者试试。' : '在书斋里选择作品，发布后就能在这里看到。'}
+            title={
+              query.page > 1 ? '本页已没有作品' : query.q ? '没有找到相关作品' : '还没有公开作品'
+            }
+            detail={
+              query.page > 1
+                ? '有作品已撤回，回到第一页继续浏览。'
+                : query.q
+                  ? '可以换个作者，或去诗库查找这首诗的原文。'
+                  : '可以先去选一首诗，在书斋里发布作品，或与诗友聊聊喜欢的诗句。'
+            }
             action={
-              query.q ? (
+              query.page > 1 ? (
                 <button
                   className={styles.secondary}
-                  onClick={() => {
-                    setInput('');
-                    setQuery({ q: '', page: 1 });
-                  }}
+                  onClick={() => setQuery({ q: query.q, page: 1 })}
                 >
-                  查看全部作品
+                  回到第一页
                 </button>
+              ) : query.q ? (
+                <div className={plaza.fallback}>
+                  <button
+                    className={styles.secondary}
+                    onClick={() => {
+                      setInput('');
+                      setQuery({ q: '', page: 1 });
+                    }}
+                  >
+                    查看全部作品
+                  </button>
+                  <ShijingLink
+                    className={styles.primary}
+                    href={'/poems?q=' + encodeURIComponent(query.q)}
+                  >
+                    去诗库找原文
+                  </ShijingLink>
+                </div>
               ) : (
-                <Link className={styles.primary} href="/mine">
-                  前往我的书斋
-                </Link>
+                <div className={plaza.fallback}>
+                  <ShijingLink className={styles.primary} href="/poems">
+                    选诗创作
+                  </ShijingLink>
+                  <ShijingLink className={styles.secondary} href="/mine">
+                    前往我的书斋
+                  </ShijingLink>
+                </div>
               )
             }
           />

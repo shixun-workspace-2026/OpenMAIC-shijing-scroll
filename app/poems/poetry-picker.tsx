@@ -70,7 +70,18 @@ export function PoetryPicker({
   const [detailLoading, setDetailLoading] = useState<string | null>(null);
   const [original, setOriginal] = useState(false);
   const [manual, setManual] = useState(initialManual);
-  const [custom, setCustom] = useState<CustomPoemInput>({ title: '', author: '', text: '' });
+  const [custom, setCustom] = useState<CustomPoemInput>({
+    title: initialManual ? initialQuery.slice(0, 70) : '',
+    author: '',
+    text: '',
+  });
+  const titleRef = useRef<HTMLInputElement>(null);
+  function openManual() {
+    if (!custom.title && !custom.text && !custom.author)
+      setCustom({ ...custom, title: (query || missedQuery).trim().slice(0, 70) });
+    setManual(true);
+    requestAnimationFrame(() => titleRef.current?.focus());
+  }
   const [excerpt, setExcerpt] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -302,7 +313,8 @@ export function PoetryPicker({
               onClick={() => {
                 detailRequest.current?.abort();
                 setDetailLoading(null);
-                setManual(!manual);
+                if (manual) setManual(false);
+                else openManual();
                 setError(null);
               }}
             >
@@ -317,6 +329,7 @@ export function PoetryPicker({
                   {t('poetry.poemTitle')}
                   <input
                     maxLength={70}
+                    ref={titleRef}
                     value={custom.title}
                     disabled={pending}
                     onChange={(event) => setCustom({ ...custom, title: event.target.value })}
@@ -471,7 +484,7 @@ export function PoetryPicker({
                     type="button"
                     onClick={() => {
                       clearSelection();
-                      setManual(true);
+                      openManual();
                     }}
                   >
                     手动录入

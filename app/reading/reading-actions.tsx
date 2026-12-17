@@ -8,21 +8,36 @@ export function ReadExcerpt({ slug }: { slug: string }) {
   const audio = useRef<HTMLAudioElement>(null);
   const request = useRef(0);
   const [status, setStatus] = useState('');
+  const [playbackState, setPlaybackState] = useState<'idle' | 'loading' | 'playing' | 'paused'>(
+    'idle',
+  );
   const reference = recitationReferences[slug];
   const { setEnabled: setGlobalMusicEnabled } = useShijingBgm();
-  useShijingBgmDuck('reading-recitation', status === '正在朗读本地短句');
+  useShijingBgmDuck('reading-recitation', playbackState === 'playing');
 
   const playExcerpt = () => {
     const player = audio.current;
     if (!player) return;
     const playback = ++request.current;
-    player.currentTime = 0;
+    if (playbackState === 'playing') {
+      player.pause();
+      setPlaybackState('paused');
+      setStatus('已暂停朗读');
+      return;
+    }
+    if (playbackState === 'idle') player.currentTime = 0;
+    setPlaybackState('loading');
+    setStatus('正在加载朗读…');
     void player.play().then(
       () => {
-        if (request.current === playback) setStatus('正在朗读本地短句');
+        if (request.current !== playback) return;
+        setPlaybackState('playing');
+        setStatus('正在朗读本地短句');
       },
       () => {
-        if (request.current === playback) setStatus('短句暂时无法播放，请重试。');
+        if (request.current !== playback) return;
+        setPlaybackState('idle');
+        setStatus('短句暂时无法播放，请重试。');
       },
     );
   };
@@ -33,7 +48,10 @@ export function ReadExcerpt({ slug }: { slug: string }) {
         ref={audio}
         src={localRecitationSource(slug)}
         preload="none"
-        onEnded={() => setStatus('')}
+        onEnded={() => {
+          setPlaybackState('idle');
+          setStatus('朗读结束');
+        }}
       />
       {reference && (
         <a
@@ -44,6 +62,7 @@ export function ReadExcerpt({ slug }: { slug: string }) {
           onClick={() => {
             request.current += 1;
             audio.current?.pause();
+            setPlaybackState('idle');
             setStatus('');
             setGlobalMusicEnabled(false);
           }}
@@ -52,8 +71,17 @@ export function ReadExcerpt({ slug }: { slug: string }) {
           {reference.format ?? '朗诵'} ↗
         </a>
       )}
-      <button type="button" className={styles.chip} onClick={playExcerpt}>
-        听本地短句
+      <button
+        type="button"
+        className={styles.chip}
+        onClick={playExcerpt}
+        disabled={playbackState === 'loading'}
+      >
+        {playbackState === 'playing'
+          ? '暂停朗读'
+          : playbackState === 'paused'
+            ? '继续朗读'
+            : '听本地短句'}
       </button>
       <span className={styles.note} role="status">
         {status}

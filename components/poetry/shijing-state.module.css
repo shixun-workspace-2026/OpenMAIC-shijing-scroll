@@ -27,3 +27,11 @@
 
 .scene[data-kind='loading'][data-page='true'] { padding: 1.25svh .45rem; gap: .5rem; }
 
+.scene[data-page='true']:not([data-kind='loading']) {
+  background:
+    linear-gradient(180deg, #fcfaf4fd, #fcfaf4ed 55%, #f8f2e3ab),
+    var(--shijing-art) center bottom / cover, var(--shijing-paper);
+}
+.scene[data-page='true']:not([data-kind='loading']) :is(h1, p) { text-wrap: balance; }
+.scene[data-page='true'] .actions :is(a,button) { font-size: var(--shijing-ui-size); }
+

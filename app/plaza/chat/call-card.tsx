@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Phone, PhoneOff, Video } from 'lucide-react';
+import { Mic, MicOff, Phone, PhoneOff, Video, VideoOff } from 'lucide-react';
 import type { ChatCall } from '@/lib/poetry/social-types';
 import type { usePeerCall } from './use-peer-call';
 import styles from './chat.module.css';
@@ -91,13 +91,15 @@ export function CallCard({
   const connected = controls.connection === 'connected';
   const status = incoming
     ? '邀请你接听'
-    : connected
-      ? '通话中'
-      : call.status === 'ringing'
-        ? '等待好友接听'
-        : controls.local
-          ? '正在连接媒体'
-          : '通话已在另一页面接听';
+    : controls.connection === 'disconnected'
+      ? '网络不稳，正在恢复连接'
+      : connected
+        ? '通话中'
+        : call.status === 'ringing'
+          ? '等待好友接听'
+          : controls.local
+            ? '正在连接媒体'
+            : '通话已在另一页面接听';
   return (
     <section className={styles.call} aria-label="实时通话">
       <header>
@@ -119,7 +121,7 @@ export function CallCard({
           {controls.local && (
             <figure>
               <MediaView stream={controls.local} local video />
-              <figcaption>我的画面</figcaption>
+              <figcaption>{controls.cameraOff ? '画面已暂停' : '我的画面'}</figcaption>
             </figure>
           )}
         </div>
@@ -141,6 +143,12 @@ export function CallCard({
           <button type="button" onClick={controls.toggleMute} aria-pressed={controls.muted}>
             {controls.muted ? <MicOff size={16} /> : <Mic size={16} />}
             {controls.muted ? '打开麦克风' : '静音'}
+          </button>
+        )}
+        {video && controls.local && (
+          <button type="button" onClick={controls.toggleCamera} aria-pressed={controls.cameraOff}>
+            {controls.cameraOff ? <VideoOff size={16} /> : <Video size={16} />}
+            {controls.cameraOff ? '恢复画面' : '暂停画面'}
           </button>
         )}
         <button

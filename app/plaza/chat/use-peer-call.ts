@@ -46,6 +46,7 @@ export function usePeerCall(
   const [busy, setBusy] = useState(false);
   const [connection, setConnection] = useState<RTCPeerConnectionState>('new');
   const [muted, setMuted] = useState(false);
+  const [cameraOff, setCameraOff] = useState(false);
 
   const stop = useCallback(() => {
     const current = run.current;
@@ -58,6 +59,7 @@ export function usePeerCall(
     setLocal(null);
     setRemote(null);
     setMuted(false);
+    setCameraOff(false);
     setConnection('new');
   }, []);
 
@@ -142,6 +144,10 @@ export function usePeerCall(
     return current;
   }
 
+  // A media prompt or ICE gathering can outlive the owning workspace. Re-read
+  // the current ref rather than narrowing it to null across an await.
+  const owns = (candidate: CallRun) => run.current === candidate;
+
   async function open(mode: CallMode, target: string, incoming?: ChatCall) {
     if (operation.current || run.current) return;
     operation.current = true;
@@ -160,7 +166,7 @@ export function usePeerCall(
         const result = await socialPost<{ id: string }>({ action: 'call', target, mode, offer });
         current.id = result.id;
       }
-      if (run.current !== current) {
+      if (!owns(current)) {
         void socialPost({ action: 'end', callId: current.id }).catch(() => {});
         return;
       }
@@ -169,10 +175,10 @@ export function usePeerCall(
       // A rejection can arrive before the first snapshot. Confirm the same call
       // once more before releasing the device, never close a newer call.
       window.setTimeout(async () => {
-        if (run.current !== current || current.seen) return;
+        if (!owns(current) || current.seen) return;
         try {
           const data = await socialRequest('/api/poetry/social');
-          if (run.current === current && !current.seen && data.call?.id !== current.id) stop();
+          if (owns(current) && !current.seen && data.call?.id !== current.id) stop();
         } catch {
           /* network recovery will retry via SSE */
         }
@@ -212,6 +218,16 @@ export function usePeerCall(
     busy,
     connection,
     muted,
+    cameraOff,
+    toggleCamera: () => {
+      const stream = run.current?.stream;
+      if (!stream?.getVideoTracks().length) return;
+      const next = !cameraOff;
+      stream.getVideoTracks().forEach((track) => {
+        track.enabled = !next;
+      });
+      setCameraOff(next);
+    },
     dial: (target: string, mode: CallMode) => open(mode, target),
     answer: (incoming: ChatCall) => open(incoming.mode, incoming.person.id, incoming),
     hangUp,

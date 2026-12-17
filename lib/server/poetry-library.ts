@@ -96,7 +96,8 @@ export async function searchPoetryLibrary(
       CASE WHEN normalized_title=ANY($1) AND normalized_author=ANY($1) THEN 0
         WHEN normalized_author=ANY($1) OR normalized_title=ANY($1) THEN 1 ELSE 2 END ELSE 0 END,
       CASE
-      WHEN $3<>'' AND normalized_title=$3 THEN 0
+      WHEN $8='all' AND $3<>'' AND normalized_author=$3 THEN 0
+      WHEN $3<>'' AND normalized_title=$3 THEN 1
       WHEN $3<>'' AND normalized_author=$3 THEN 1
       WHEN $3<>'' AND strpos(normalized_title,$3)=1 THEN 2
       WHEN $3<>'' AND strpos(normalized_title,$3)>0 THEN 3

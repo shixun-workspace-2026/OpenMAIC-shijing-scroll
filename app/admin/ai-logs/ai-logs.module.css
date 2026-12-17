@@ -444,7 +444,7 @@
   font-size: 12.5px;
   line-height: 1.6;
   white-space: pre-wrap;
-  font-family: 'STSong', 'Songti SC', 'Noto Serif SC', serif;
+  font-family: var(--shijing-calligraphy);
 }
 
 @media (max-width: 780px) {

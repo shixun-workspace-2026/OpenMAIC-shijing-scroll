@@ -1,8 +1,10 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
+import { readings } from '@/lib/poetry/shijing-readings';
 import { readLibraryPoem } from '@/lib/server/poetry-library';
 import { poetBioHref } from '@/lib/poetry/author-types';
 import { ShijingLink } from '@/components/poetry/shijing-link';
+import { ReadingTools } from '../reading-tools';
 import styles from '../reading.module.css';
 
 export default async function PoemReading({
@@ -13,6 +15,7 @@ export default async function PoemReading({
   searchParams: Promise<{ catalog?: string; neighbors?: string }>;
 }) {
   const { catalog, neighbors } = await searchParams;
+  const fromShelf = catalog === '/mine?tab=shelf';
   const back =
     typeof catalog === 'string' &&
     /^\/(?:poets(?:\/[^/?#\\]+)?|poems)\?/.test(catalog) &&
@@ -20,9 +23,19 @@ export default async function PoemReading({
       ? catalog
       : '';
   const { id } = await params;
+  const guided = readings.find(
+    (entry) => entry.sourceId === id && catalog === '/reading/' + entry.id,
+  );
   const poem = await readLibraryPoem(id);
+  if (!poem && guided)
+    redirect('/poems?' + new URLSearchParams({ q: guided.title.replace('（节选）', '') }));
   if (!poem) notFound();
-  const author = poetBioHref(poem.author, poem.dynasty);
+  // Some anthology records put the period in the byline instead of the dynasty column.
+  const guideSource = readings.find((entry) => entry.sourceId === id);
+  const normalized = guideSource?.author.split(' · ');
+  const authorName = normalized?.[1] || poem.author;
+  const dynasty = normalized?.[0] || poem.dynasty;
+  const author = poetBioHref(authorName, dynasty);
   const list =
     typeof neighbors === 'string'
       ? neighbors
@@ -49,14 +62,21 @@ export default async function PoemReading({
 
   return (
     <main className={styles.page}>
-      <article className={styles.paper} aria-label="读原诗">
+      <article className={styles.paper} id="reading-leaf" aria-label="读原诗">
         <nav className={styles.path}>
           <ShijingLink
             href={
-              back ? back + (back.startsWith('/poets?') ? '#matches' : '') : '/poets?mode=works'
+              guided
+                ? '/reading/' + guided.id
+                : fromShelf
+                  ? '/mine?tab=shelf#study-tabs'
+                  : back
+                    ? back + (back.startsWith('/poets?') ? '#matches' : '')
+                    : '/poets?mode=works'
             }
           >
-            ← {back ? '返回检索结果' : '查阅诗作'}
+            ←{' '}
+            {guided ? '返回导读' : fromShelf ? '返回我的诗藏' : back ? '返回检索结果' : '查阅诗作'}
           </ShijingLink>
           <ShijingLink href={sameTitle}>同题与不同收录</ShijingLink>
         </nav>
@@ -67,11 +87,11 @@ export default async function PoemReading({
           </p>
           <h1 className={poem.title.length > 12 ? styles.longTitle : undefined}>{poem.title}</h1>
           <p>
-            {poem.dynasty && `${poem.dynasty} · `}
-            {authorHref ? <ShijingLink href={authorHref}>{poem.author}</ShijingLink> : poem.author}
+            {dynasty && `${dynasty} · `}
+            {authorHref ? <ShijingLink href={authorHref}>{authorName}</ShijingLink> : authorName}
           </p>
         </header>
-        <div className={styles.lines}>
+        <div id="poem-body" className={styles.lines}>
           {poem.paragraphs.map((line, index) => (
             <p key={index}>
               {/^(.{5}|.{7})，(.{5}|.{7})[。！？]$/u.test(line)
@@ -85,6 +105,17 @@ export default async function PoemReading({
           poem.paragraphs.some((line) => line.includes('江枫渔父对愁眠')) && (
             <aside className={styles.variant}>异文　此处作「渔父」，诗境样课作「渔火」。</aside>
           )}
+        <ReadingTools
+          key={poem.id}
+          poem={{
+            id: poem.id,
+            title: poem.title,
+            author: authorName,
+            dynasty,
+            collection: poem.collection,
+            preview: (poem.paragraphs[0] || '').slice(0, 120),
+          }}
+        />
         {hasOriginal && (
           <details className={styles.source}>
             <summary>对照底本文字</summary>
@@ -122,9 +153,9 @@ export default async function PoemReading({
             用这首诗开课
           </ShijingLink>
           <ShijingLink
-            href={'/poets?' + new URLSearchParams({ mode: 'works', author: poem.author })}
+            href={'/poets?' + new URLSearchParams({ mode: 'works', author: authorName })}
           >
-            再读一首 · {poem.author}
+            再读一首 · {authorName}
           </ShijingLink>
           <Link href={poem.sourceUrl} target="_blank" rel="noreferrer">
             查看原文来源

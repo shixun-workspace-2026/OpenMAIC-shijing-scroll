@@ -20,6 +20,7 @@ import {
   Wind,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { ShijingLink } from '@/components/poetry/shijing-link';
 import { ChinaScrollMap, type MapMountainItem } from '@/components/poetry/china-scroll-map';
 import { poetBioHref } from '@/lib/poetry/author-types';
 import {
@@ -62,13 +63,23 @@ export function PoetryMapStudio() {
   const initialModeParam = searchParams.get('mode')?.trim() || '';
   const initialPoetParam = searchParams.get('poet')?.trim() || '';
   const rawFromParam = searchParams.get('from')?.trim() || '';
-  const backHref = rawFromParam.startsWith('/') ? rawFromParam : '/';
-  const backLabel = rawFromParam.startsWith('/classroom/')
-    ? '返回课堂'
-    : rawFromParam.startsWith('/poets')
-      ? '返回诗人列传'
-      : '返回诗境';
-  const deepLinkAppliedRef = useRef(false);
+  // URLSearchParams decodes literal Chinese names as well as nested encoded paths.
+  const validFrom =
+    /^\/(?:reading|classroom|poets|poems)(?:\/(?:[\p{L}\p{N}_·（）-]|%[a-f\d]{2})+)*(?:\?[^#\\\r\n]*)?$/iu.test(
+      rawFromParam,
+    );
+  const backHref = validFrom ? rawFromParam : '/';
+  const backLabel =
+    validFrom && rawFromParam.startsWith('/classroom/')
+      ? '返回课堂'
+      : validFrom && rawFromParam.startsWith('/poets')
+        ? '返回诗人列传'
+        : validFrom && rawFromParam.startsWith('/reading')
+          ? '返回导读'
+          : validFrom && rawFromParam.startsWith('/poems')
+            ? '返回诗库'
+            : '返回诗境';
+  const initialFeatured = FEATURED_GEO_POEMS.find((item) => item.query === initialQueryParam);
 
   const [mapMode, setMapMode] = useState<'poem' | 'poet'>(
     initialModeParam === 'poet' || Boolean(initialPoetParam) ? 'poet' : 'poem',
@@ -86,14 +97,14 @@ export function PoetryMapStudio() {
       const target = findPoetItinerary(initialPoetParam) ?? POET_ITINERARIES[0];
       return itineraryToGeographyAnalysis(target);
     }
-    return FEATURED_GEO_POEMS[0];
+    return initialFeatured ?? FEATURED_GEO_POEMS[0];
   });
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(() => {
     if (initialModeParam === 'poet' || initialPoetParam) {
       const target = findPoetItinerary(initialPoetParam) ?? POET_ITINERARIES[0];
       return target.stops[0]?.id ?? null;
     }
-    return FEATURED_GEO_POEMS[0].places[0]?.id ?? null;
+    return (initialFeatured ?? FEATURED_GEO_POEMS[0]).places[0]?.id ?? null;
   });
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -113,6 +124,21 @@ export function PoetryMapStudio() {
   const [relatedTitle, setRelatedTitle] = useState<string>('');
   const [relatedPoems, setRelatedPoems] = useState<RelatedPoemSummary[]>([]);
   const [relatedLoading, setRelatedLoading] = useState(false);
+  const analysisRequest = useRef<AbortController | null>(null);
+  const relatedRequest = useRef<AbortController | null>(null);
+  const resetAnalysisRequest = useCallback(() => {
+    analysisRequest.current?.abort();
+    analysisRequest.current = null;
+    setAnalyzing(false);
+    setLoadingItinerary(false);
+  }, []);
+  useEffect(
+    () => () => {
+      analysisRequest.current?.abort();
+      relatedRequest.current?.abort();
+    },
+    [],
+  );
 
   const selectedPlace = useMemo(() => {
     if (!analysis.places.length) return null;
@@ -139,11 +165,19 @@ export function PoetryMapStudio() {
       ...(selectedPlace.scenicQuery ? { scenicQuery: selectedPlace.scenicQuery } : {}),
       v: PHOTO_POLICY_VERSION,
     });
-    void fetch(`/api/poetry/geography/photo?${params}`, { cache: 'no-store', signal: controller.signal })
+    void fetch(`/api/poetry/geography/photo?${params}`, {
+      cache: 'no-store',
+      signal: controller.signal,
+    })
       .then((res) =>
         res.ok
           ? (res.json() as Promise<{
-              photos?: Array<{ url: string; sourceLabel: string; caption: string; pageUrl: string }>;
+              photos?: Array<{
+                url: string;
+                sourceLabel: string;
+                caption: string;
+                pageUrl: string;
+              }>;
             }>)
           : null,
       )
@@ -170,22 +204,28 @@ export function PoetryMapStudio() {
   const fetchRelatedForPlace = useCallback(async (keyword: string, label?: string) => {
     const clean = keyword.trim();
     if (!clean) return;
+    relatedRequest.current?.abort();
+    const request = new AbortController();
+    relatedRequest.current = request;
+    setRelatedPoems([]);
     setRelatedTitle(label || clean);
     setRelatedLoading(true);
     try {
       const res = await fetch(`/api/poetry/geography?place=${encodeURIComponent(clean)}`, {
         cache: 'no-store',
+        signal: request.signal,
       });
+      if (request.signal.aborted) return;
       if (!res.ok) {
         setRelatedPoems([]);
         return;
       }
       const data = (await res.json()) as { poems?: RelatedPoemSummary[] };
-      setRelatedPoems(data.poems ?? []);
+      if (!request.signal.aborted) setRelatedPoems(data.poems ?? []);
     } catch {
-      setRelatedPoems([]);
+      if (!request.signal.aborted) setRelatedPoems([]);
     } finally {
-      setRelatedLoading(false);
+      if (!request.signal.aborted) setRelatedLoading(false);
     }
   }, []);
 
@@ -199,41 +239,50 @@ export function PoetryMapStudio() {
     }
   }, [selectedPlace, fetchRelatedForPlace]);
 
-  const runAnalysis = useCallback(async (rawQuery: string, preferredPlaceId?: string) => {
-    const trimmed = rawQuery.trim();
-    if (trimmed.length < 2) {
-      setError('请输入至少 2 个字的诗句或诗名。');
-      return;
-    }
-    setQueryInput(trimmed);
-    setError(null);
-    setAnalyzing(true);
-    try {
-      const res = await fetch('/api/poetry/geography', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ query: trimmed }),
-      });
-      const payload = (await res.json().catch(() => null)) as {
-        analysis?: PoetryGeographyAnalysis;
-        error?: string;
-      } | null;
-      if (!res.ok || !payload?.analysis) {
-        throw new Error(payload?.error || '未能解析该诗句的地理信息，请稍后重试。');
+  const runAnalysis = useCallback(
+    async (rawQuery: string, preferredPlaceId?: string) => {
+      const trimmed = rawQuery.trim();
+      if (trimmed.length < 2) {
+        setError('请输入至少 2 个字的诗句或诗名。');
+        return;
       }
-      setAnalysis(payload.analysis);
-      const matchedPreferred = preferredPlaceId
-        ? payload.analysis.places.find((p) => p.id === preferredPlaceId)
-        : undefined;
-      setSelectedPlaceId(matchedPreferred?.id ?? payload.analysis.places[0]?.id ?? null);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '解析失败，请稍后重试。';
-      setError(msg);
-      toast.error(msg);
-    } finally {
-      setAnalyzing(false);
-    }
-  }, []);
+      resetAnalysisRequest();
+      const request = new AbortController();
+      analysisRequest.current = request;
+      setQueryInput(trimmed);
+      setError(null);
+      setAnalyzing(true);
+      try {
+        const res = await fetch('/api/poetry/geography', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ query: trimmed }),
+          signal: request.signal,
+        });
+        const payload = (await res.json().catch(() => null)) as {
+          analysis?: PoetryGeographyAnalysis;
+          error?: string;
+        } | null;
+        if (request.signal.aborted) return;
+        if (!res.ok || !payload?.analysis) {
+          throw new Error(payload?.error || '未能解析该诗句的地理信息，请稍后重试。');
+        }
+        setAnalysis(payload.analysis);
+        const matchedPreferred = preferredPlaceId
+          ? payload.analysis.places.find((p) => p.id === preferredPlaceId)
+          : undefined;
+        setSelectedPlaceId(matchedPreferred?.id ?? payload.analysis.places[0]?.id ?? null);
+      } catch (err) {
+        if (request.signal.aborted) return;
+        const msg = err instanceof Error ? err.message : '解析失败，请稍后重试。';
+        setError(msg);
+        toast.error(msg);
+      } finally {
+        if (!request.signal.aborted) setAnalyzing(false);
+      }
+    },
+    [resetAnalysisRequest],
+  );
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -241,6 +290,7 @@ export function PoetryMapStudio() {
   };
 
   const handleSelectFeatured = (item: PoetryGeographyAnalysis) => {
+    resetAnalysisRequest();
     setTourPlaying(false);
     setMapMode('poem');
     setError(null);
@@ -249,16 +299,20 @@ export function PoetryMapStudio() {
     setSelectedPlaceId(item.places[0]?.id ?? null);
   };
 
-  const handleSelectItinerary = useCallback((itinerary: PoetItinerary) => {
-    setTourPlaying(false);
-    setMapMode('poet');
-    setError(null);
-    setPoetSearchInput(itinerary.name);
-    setActiveItinerary(itinerary);
-    const nextAnalysis = itineraryToGeographyAnalysis(itinerary);
-    setAnalysis(nextAnalysis);
-    setSelectedPlaceId(nextAnalysis.places[0]?.id ?? null);
-  }, []);
+  const handleSelectItinerary = useCallback(
+    (itinerary: PoetItinerary) => {
+      resetAnalysisRequest();
+      setTourPlaying(false);
+      setMapMode('poet');
+      setError(null);
+      setPoetSearchInput(itinerary.name);
+      setActiveItinerary(itinerary);
+      const nextAnalysis = itineraryToGeographyAnalysis(itinerary);
+      setAnalysis(nextAnalysis);
+      setSelectedPlaceId(nextAnalysis.places[0]?.id ?? null);
+    },
+    [resetAnalysisRequest],
+  );
 
   const loadPoetItinerary = useCallback(
     async (rawPoetName: string) => {
@@ -269,6 +323,9 @@ export function PoetryMapStudio() {
         handleSelectItinerary(curated);
         return;
       }
+      resetAnalysisRequest();
+      const request = new AbortController();
+      analysisRequest.current = request;
       setTourPlaying(false);
       setMapMode('poet');
       setPoetSearchInput(name);
@@ -277,12 +334,14 @@ export function PoetryMapStudio() {
       try {
         const res = await fetch(`/api/poetry/itinerary?poet=${encodeURIComponent(name)}`, {
           cache: 'no-store',
+          signal: request.signal,
         });
         const payload = (await res.json().catch(() => null)) as {
           itinerary?: PoetItinerary;
           analysis?: PoetryGeographyAnalysis;
           error?: string;
         } | null;
+        if (request.signal.aborted) return;
         if (!res.ok || !payload?.itinerary || !payload?.analysis) {
           throw new Error(payload?.error || `未能整理「${name}」的生平行迹，请稍后重试。`);
         }
@@ -290,14 +349,15 @@ export function PoetryMapStudio() {
         setAnalysis(payload.analysis);
         setSelectedPlaceId(payload.analysis.places[0]?.id ?? null);
       } catch (err) {
+        if (request.signal.aborted) return;
         const msg = err instanceof Error ? err.message : '未能整理该诗人的生平行迹。';
         setError(msg);
         toast.error(msg);
       } finally {
-        setLoadingItinerary(false);
+        if (!request.signal.aborted) setLoadingItinerary(false);
       }
     },
-    [handleSelectItinerary],
+    [handleSelectItinerary, resetAnalysisRequest],
   );
 
   const handlePoetSearchSubmit = (e: FormEvent) => {
@@ -308,6 +368,7 @@ export function PoetryMapStudio() {
   const switchMapMode = useCallback(
     (nextMode: 'poem' | 'poet') => {
       if (nextMode === mapMode) return;
+      resetAnalysisRequest();
       setTourPlaying(false);
       setError(null);
       setMapMode(nextMode);
@@ -321,7 +382,7 @@ export function PoetryMapStudio() {
         setSelectedPlaceId(FEATURED_GEO_POEMS[0].places[0]?.id ?? null);
       }
     },
-    [mapMode, activeItinerary],
+    [mapMode, activeItinerary, resetAnalysisRequest],
   );
 
   // Auto-play life journey tour across stops
@@ -361,6 +422,11 @@ export function PoetryMapStudio() {
       sceneryTheme: GeoPlaceResult['sceneryTheme'];
       scenicQuery?: string;
     }) => {
+      resetAnalysisRequest();
+      const request = new AbortController();
+      analysisRequest.current = request;
+      setTourPlaying(false);
+      setMapMode('poem');
       setError(null);
       // If this spot is already covered by a curated featured poem, switch directly
       const featuredHit = FEATURED_GEO_POEMS.find((item) =>
@@ -401,9 +467,9 @@ export function PoetryMapStudio() {
         query: spot.name,
         poem: {
           title: `${spot.name} · 诗境寻踪`,
-          author: '正在从诗词库检索代表名篇…',
+          author: spot.region,
           dynasty: '',
-          verses: [`正在检索写到「${spot.name}」的经典诗词…`],
+          verses: [`从地标出发，可在下方查阅写到「${spot.name}」的诗词。`],
         },
         summary: `已定位至${spot.name}（今${spot.modernName}），下方展示本地诗词库中提及此地的经典诗篇。`,
         places: [spotPlace],
@@ -416,12 +482,12 @@ export function PoetryMapStudio() {
       try {
         const res = await fetch(`/api/poetry/geography?place=${encodeURIComponent(spot.name)}`, {
           cache: 'no-store',
+          signal: request.signal,
         });
         if (!res.ok) return;
         const data = (await res.json()) as { poems?: RelatedPoemSummary[] };
+        if (request.signal.aborted) return;
         const poems = data.poems ?? [];
-        setRelatedTitle(`${spot.name}（今${spot.modernName}）相关诗词`);
-        setRelatedPoems(poems);
         if (poems.length > 0) {
           const top = poems[0];
           const verseLines = top.preview
@@ -461,7 +527,7 @@ export function PoetryMapStudio() {
         // Keep the grounded geographic dossier visible
       }
     },
-    [],
+    [resetAnalysisRequest],
   );
 
   const handleSelectStarLandmark = useCallback(
@@ -503,40 +569,63 @@ export function PoetryMapStudio() {
     [jumpToMapSpot],
   );
 
-  // Honor deep links from Yunjian Companion / classroom / Poet Biography
+  // React may mount, clean up, and mount effects again. Delay until the current
+  // mount survives, rather than suppressing the second attempt after an abort.
   useEffect(() => {
-    if (deepLinkAppliedRef.current) return;
-    if (!initialPlaceParam && !initialQueryParam && !initialPoetParam) return;
-    deepLinkAppliedRef.current = true;
-
-    if (initialModeParam === 'poet' || initialPoetParam) {
-      if (initialPoetParam && !findPoetItinerary(initialPoetParam)) {
-        void loadPoetItinerary(initialPoetParam);
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      resetAnalysisRequest();
+      setTourPlaying(false);
+      setError(null);
+      if (initialModeParam === 'poet' || initialPoetParam) {
+        if (initialPoetParam) void loadPoetItinerary(initialPoetParam);
+        else handleSelectItinerary(POET_ITINERARIES[0]);
+        return;
       }
-      return;
-    }
-    if (initialQueryParam) {
-      void runAnalysis(initialQueryParam, initialPlaceParam || undefined);
-      return;
-    }
-    if (initialPlaceParam) {
-      const landmark = POETRY_GEO_LANDMARKS.find((l) => l.id === initialPlaceParam);
-      if (landmark) {
-        handleSelectStarLandmark(landmark);
+      setMapMode('poem');
+      if (initialQueryParam && !initialFeatured) {
+        void runAnalysis(initialQueryParam, initialPlaceParam || undefined);
+        return;
       }
-    }
+      if (!initialQueryParam && initialPlaceParam) {
+        const spot = POETRY_GEO_LANDMARKS.find((place) => place.id === initialPlaceParam);
+        if (spot) {
+          handleSelectStarLandmark(spot);
+          return;
+        }
+      }
+      const curated = initialFeatured ?? FEATURED_GEO_POEMS[0];
+      setQueryInput(curated.query);
+      setAnalysis(curated);
+      setSelectedPlaceId(
+        curated.places.find((place) => place.id === initialPlaceParam)?.id ??
+          curated.places[0]?.id ??
+          null,
+      );
+    });
+    return () => {
+      active = false;
+    };
   }, [
     initialModeParam,
     initialPoetParam,
     initialPlaceParam,
     initialQueryParam,
+    initialFeatured,
     handleSelectStarLandmark,
+    handleSelectItinerary,
     loadPoetItinerary,
+    resetAnalysisRequest,
     runAnalysis,
   ]);
 
-  const activePhotos = realPhotos?.placeKey === activePlaceKey ? realPhotos.items.filter(p => !failedPhotos.includes(p.url)) : [];
-  const activePhoto = activePhotos[Math.min(photoIndex, Math.max(0, activePhotos.length - 1))] ?? null;
+  const activePhotos =
+    realPhotos?.placeKey === activePlaceKey
+      ? realPhotos.items.filter((p) => !failedPhotos.includes(p.url))
+      : [];
+  const activePhoto =
+    activePhotos[Math.min(photoIndex, Math.max(0, activePhotos.length - 1))] ?? null;
 
   const themeMeta = selectedPlace
     ? SCENERY_THEME_META[selectedPlace.sceneryTheme]
@@ -547,10 +636,10 @@ export function PoetryMapStudio() {
     <div className={styles.page} lang="zh-CN">
       <header className={styles.header}>
         <div className={styles.headerLeft}>
-          <Link href={backHref} className={styles.backLink}>
-            <ArrowLeft size={16} />
+          <ShijingLink href={backHref} className={styles.backLink}>
+            <ArrowLeft size={16} aria-hidden="true" />
             {backLabel}
-          </Link>
+          </ShijingLink>
           <div className={styles.brand}>
             <span className={styles.seal}>舆</span>
             <div>
@@ -642,7 +731,6 @@ export function PoetryMapStudio() {
             </button>
           </div>
         )}
-
       </header>
 
       {error && (
@@ -783,13 +871,13 @@ export function PoetryMapStudio() {
                   src={activePhoto.url}
                   alt={`${selectedPlace?.ancientName || analysis.poem.title}真实实景`}
                   className={styles.sceneryImg}
-                  onError={() => { setFailedPhotos(prev => [...prev, activePhoto.url]); setPhotoIndex(0); }}
+                  onError={() => {
+                    setFailedPhotos((prev) => [...prev, activePhoto.url]);
+                    setPhotoIndex(0);
+                  }}
                 />
               ) : (
-                <div
-                  className={styles.sceneryFallback}
-                  style={{ background: themeMeta.gradient }}
-                >
+                <div className={styles.sceneryFallback} style={{ background: themeMeta.gradient }}>
                   <div className={styles.sceneryFallbackInner}>
                     <span className={styles.sceneryThemeTag} style={{ color: themeMeta.accent }}>
                       {themeMeta.title}
@@ -880,7 +968,15 @@ export function PoetryMapStudio() {
                     onClick={() => setPhotoIndex(idx)}
                     title={`视角 ${idx + 1}：${item.caption}`}
                   >
-                    <img src={item.url} alt="" loading="lazy" onError={() => { setFailedPhotos(prev => [...prev, item.url]); setPhotoIndex(0); }} />
+                    <img
+                      src={item.url}
+                      alt=""
+                      loading="lazy"
+                      onError={() => {
+                        setFailedPhotos((prev) => [...prev, item.url]);
+                        setPhotoIndex(0);
+                      }}
+                    />
                   </button>
                 ))}
               </div>
@@ -944,46 +1040,46 @@ export function PoetryMapStudio() {
               <div className={styles.poemHeader}>
                 <div>
                   <h2>《{analysis.poem.title}》</h2>
-                <span className={styles.poemMeta}>
-                  {analysis.poem.dynasty ? `${analysis.poem.dynasty} · ` : ''}
-                  {(() => {
-                    const href = poetBioHref(analysis.poem.author, analysis.poem.dynasty);
-                    return href ? (
-                      <Link
-                        href={href}
-                        className={styles.authorBioLink}
-                        title={`查看 ${analysis.poem.author} 的诗人传记`}
-                      >
-                        {analysis.poem.author}
-                        <span className={styles.authorBioPill}>查看传记 →</span>
-                      </Link>
-                    ) : (
-                      analysis.poem.author
-                    );
-                  })()}
-                </span>
+                  <span className={styles.poemMeta}>
+                    {analysis.poem.dynasty ? `${analysis.poem.dynasty} · ` : ''}
+                    {(() => {
+                      const href = poetBioHref(analysis.poem.author, analysis.poem.dynasty);
+                      return href ? (
+                        <Link
+                          href={href}
+                          className={styles.authorBioLink}
+                          title={`查看 ${analysis.poem.author} 的诗人传记`}
+                        >
+                          {analysis.poem.author}
+                          <span className={styles.authorBioPill}>查看传记 →</span>
+                        </Link>
+                      ) : (
+                        analysis.poem.author
+                      );
+                    })()}
+                  </span>
+                </div>
+                {selectedPlace?.confidence === 'inferred' && (
+                  <span className={styles.inferredTag} title="原诗未明写地名，结合诗人创作背景推断">
+                    背景推断
+                  </span>
+                )}
+                {selectedPlace?.confidence === 'mythical' && (
+                  <span className={styles.inferredTag}>神话意象</span>
+                )}
               </div>
-              {selectedPlace?.confidence === 'inferred' && (
-                <span className={styles.inferredTag} title="原诗未明写地名，结合诗人创作背景推断">
-                  背景推断
-                </span>
-              )}
-              {selectedPlace?.confidence === 'mythical' && (
-                <span className={styles.inferredTag}>神话意象</span>
-              )}
-            </div>
 
-            <div className={styles.verses}>
-              {analysis.poem.verses.slice(0, 8).map((line, i) => (
-                <p key={i}>
-                  {selectedPlace
-                    ? renderHighlightedVerse(line, selectedPlace.matchedPhrase)
-                    : line}
-                </p>
-              ))}
+              <div className={styles.verses}>
+                {analysis.poem.verses.slice(0, 8).map((line, i) => (
+                  <p key={i}>
+                    {selectedPlace
+                      ? renderHighlightedVerse(line, selectedPlace.matchedPhrase)
+                      : line}
+                  </p>
+                ))}
+              </div>
+              <p className={styles.summary}>{analysis.summary}</p>
             </div>
-            <p className={styles.summary}>{analysis.summary}</p>
-          </div>
           )}
 
           {/* Selected Place Geo Dossier */}
@@ -1068,7 +1164,9 @@ export function PoetryMapStudio() {
             {relatedLoading ? (
               <p className={styles.relatedEmpty}>正在检索此地诗词…</p>
             ) : relatedPoems.length === 0 ? (
-              <p className={styles.relatedEmpty}>点击地图任意省份或地标，可探索写到当地的经典诗词。</p>
+              <p className={styles.relatedEmpty}>
+                点击地图任意省份或地标，可探索写到当地的经典诗词。
+              </p>
             ) : (
               <ul className={styles.relatedList}>
                 {relatedPoems.map((rp) => {

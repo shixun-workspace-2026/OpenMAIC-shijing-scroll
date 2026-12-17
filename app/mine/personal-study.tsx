@@ -3,6 +3,8 @@
 import { ShijingState } from '@/components/poetry/shijing-state';
 import { ShijingLink } from '@/components/poetry/shijing-link';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { ReadingShelf } from './reading-shelf';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
@@ -76,7 +78,13 @@ async function studyRequest<T>(url: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
-export function PersonalStudy({ initialTab = 'works' }: { initialTab?: 'works' | 'notes' }) {
+const studyViews = [
+  ['works', '我的作品'],
+  ['shelf', '我的诗藏'],
+  ['notes', '我的札记'],
+] as const;
+type StudyView = (typeof studyViews)[number][0];
+export function PersonalStudy({ initialTab = 'works' }: { initialTab?: StudyView }) {
   const gateOpen = useAccessCodeGateOpen();
   const {
     loaded,
@@ -90,11 +98,17 @@ export function PersonalStudy({ initialTab = 'works' }: { initialTab?: 'works' |
     claimGuestWork,
   } = useShijingAuth();
   const ownerKey = `${authVersion}:${ownerId}`;
-  const [studyTab, setStudyTab] = useState<{ ownerKey: string; tab: 'works' | 'notes' }>({
-    ownerKey,
-    tab: initialTab,
-  });
-  const activeStudyTab = studyTab.ownerKey === ownerKey ? studyTab.tab : initialTab;
+  const params = useSearchParams();
+  const tabParam = params ? params.get('tab') : initialTab;
+  const activeStudyTab: StudyView =
+    tabParam === 'shelf' || tabParam === 'notes' ? tabParam : 'works';
+  const changeTab = (tab: StudyView) => {
+    if (tab === activeStudyTab) return;
+    const next = new URL(location.href);
+    next.searchParams.set('tab', tab);
+    next.hash = 'study-tabs';
+    window.history.pushState(null, '', next);
+  };
   const [library, setLibrary] = useState<(StudyData & { ownerKey: string }) | null>(null);
   const [loadError, setLoadError] = useState<{ ownerKey: string; message: string } | null>(null);
   const [revision, setRevision] = useState(0);
@@ -400,28 +414,66 @@ export function PersonalStudy({ initialTab = 'works' }: { initialTab?: 'works' |
           </aside>
         )}
 
-        <div className={noteStyles.studyTabs} role="tablist" aria-label="书斋内容">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeStudyTab === 'works'}
-            onClick={() => setStudyTab({ ownerKey, tab: 'works' })}
-          >
-            我的作品
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeStudyTab === 'notes'}
-            onClick={() => setStudyTab({ ownerKey, tab: 'notes' })}
-          >
-            我的札记
-          </button>
+        <div
+          className={noteStyles.studyTabs + ' ' + styles.studyNav}
+          role="tablist"
+          aria-label="书斋内容"
+          id="study-tabs"
+        >
+          {studyViews.map(([tab, label], idx) => (
+            <button
+              key={tab}
+              id={'study-' + tab}
+              role="tab"
+              type="button"
+              aria-controls={'pane-' + tab}
+              aria-selected={activeStudyTab === tab}
+              tabIndex={activeStudyTab === tab ? 0 : -1}
+              onClick={() => changeTab(tab)}
+              onKeyDown={(e) => {
+                const next =
+                  e.key === 'ArrowRight'
+                    ? (idx + 1) % studyViews.length
+                    : e.key === 'ArrowLeft'
+                      ? (idx + studyViews.length - 1) % studyViews.length
+                      : e.key === 'Home'
+                        ? 0
+                        : e.key === 'End'
+                          ? studyViews.length - 1
+                          : -1;
+                if (next < 0) return;
+                e.preventDefault();
+                const name = studyViews[next][0];
+                changeTab(name);
+                document.getElementById('study-' + name)?.focus();
+              }}
+            >
+              {label}
+            </button>
+          ))}
         </div>
-        <div hidden={activeStudyTab !== 'notes'} role="tabpanel" aria-label="我的札记">
+        <div
+          hidden={activeStudyTab !== 'shelf'}
+          role="tabpanel"
+          id="pane-shelf"
+          aria-label="我的诗藏"
+        >
+          {gateOpen && activeStudyTab === 'shelf' && <ReadingShelf key={ownerKey} />}
+        </div>
+        <div
+          hidden={activeStudyTab !== 'notes'}
+          role="tabpanel"
+          id="pane-notes"
+          aria-label="我的札记"
+        >
           {gateOpen && <PersonalStudyNotes key={ownerKey} />}
         </div>
-        <div hidden={activeStudyTab !== 'works'} role="tabpanel" aria-label="我的作品">
+        <div
+          hidden={activeStudyTab !== 'works'}
+          role="tabpanel"
+          id="pane-works"
+          aria-label="我的作品"
+        >
           {error && (
             <ShijingState
               kind="error"
@@ -636,9 +688,19 @@ export function PersonalStudy({ initialTab = 'works' }: { initialTab?: 'works' |
         <footer className={styles.footer}>
           <ShijingLink
             className={styles.returnLink}
-            href={activeStudyTab === 'works' ? '/plaza' : '/poets'}
+            href={
+              activeStudyTab === 'works'
+                ? '/plaza'
+                : activeStudyTab === 'shelf'
+                  ? '/poets?mode=works'
+                  : '/poets'
+            }
           >
-            {activeStudyTab === 'works' ? '去广场看诗友的作品' : '去列传读诗'}{' '}
+            {activeStudyTab === 'works'
+              ? '去广场看诗友的作品'
+              : activeStudyTab === 'shelf'
+                ? '再找一首诗'
+                : '去列传读诗'}{' '}
             <ArrowRight size={16} />
           </ShijingLink>
         </footer>

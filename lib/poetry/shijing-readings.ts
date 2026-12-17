@@ -1,6 +1,8 @@
+// Sources identify the actual text, not the first entry returned for an ambiguous title.
 export const readings = [
   {
     id: 'lushan',
+    sourceId: 'cp-ce1304b0b8842ce3e2a61718',
     title: '望庐山瀑布',
     author: '唐 · 李白',
     poet: 'li-bai',
@@ -16,6 +18,7 @@ export const readings = [
   },
   {
     id: 'rumengling',
+    sourceId: 'cp-864a36888437889fd5ce3d13',
     title: '如梦令·昨夜雨疏风骤',
     author: '宋 · 李清照',
     poet: 'li-qingzhao',
@@ -31,6 +34,7 @@ export const readings = [
   },
   {
     id: 'tengwangge',
+    sourceId: 'cp-703b34dcf8642764461acb88',
     title: '滕王阁序（节选）',
     author: '唐 · 王勃',
     poet: 'wang-bo',

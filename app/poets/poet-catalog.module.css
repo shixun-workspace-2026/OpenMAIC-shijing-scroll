@@ -16,7 +16,7 @@
   padding: 2.4rem max(1.1rem, calc((100% - 73rem) / 2)) 2rem;
   background:
     linear-gradient(90deg, #26352eeb, #332d2110 73%),
-    url('/poetry/scroll/ink/panel-06.webp') center 59% / cover;
+    var(--shijing-art-catalogue, url('/poetry/classical-gallery/qianli.webp')) center 59% / cover;
   color: #fff1d7;
 }
 .masthead h1 {
@@ -318,5 +318,69 @@
   }
   .resultHead {
     margin-top: 1.15rem;
+  }
+}
+
+.query {
+  scroll-margin-top: 5.5rem;
+}
+.chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.65rem;
+  margin: 0.85rem 0 1.1rem;
+}
+.chips a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.35rem;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid #a2aa9680;
+  border-radius: 0.3rem;
+  color: #32483a;
+  background: #edf0e8;
+  font: 500 0.9rem/1.55 var(--shijing-sans);
+  max-width: 100%;
+}
+.chips a span {
+  overflow-wrap: anywhere;
+}
+.chips a svg {
+  flex: none;
+}
+.chips a:hover {
+  border-color: var(--shijing-seal);
+  color: var(--shijing-seal);
+}
+.chips .revise {
+  margin-left: auto;
+  color: var(--shijing-seal);
+  border: 0;
+  background: none;
+}
+.content mark {
+  color: var(--shijing-seal);
+  background: linear-gradient(transparent 65%, #e4cfa160 65%);
+  font-weight: 600;
+}
+.content .empty {
+  line-height: 2;
+  overflow-wrap: anywhere;
+}
+.content .empty a {
+  display: inline-block;
+  padding: 0.25rem 0.5rem;
+  min-height: 2.75rem;
+}
+@media (max-width: 50rem) {
+  .chips a {
+    padding: 0.4rem 0.65rem;
+    font-size: 0.85rem;
+    min-height: 2.6rem;
+  }
+  .content .chips {
+    gap: 0.4rem;
   }
 }

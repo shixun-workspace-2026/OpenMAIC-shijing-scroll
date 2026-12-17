@@ -27,7 +27,7 @@ type Turn = {
 };
 const TurnPageContext = createContext<TurnPage | null>(null);
 const motion = '(prefers-reduced-motion: reduce)';
-const publicRoute = /^\/(?:$|(?:poems|poets|plaza|classrooms|map|feihualing|mine)(?:\/|$))/;
+const publicRoute = /^\/(?:$|(?:poems|poets|reading|plaza|classrooms|map|feihualing|mine)(?:\/|$))/;
 
 export function usePoetryTurnPage(): TurnPage {
   const turn = useContext(TurnPageContext);

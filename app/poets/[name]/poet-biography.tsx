@@ -79,6 +79,18 @@ export function PoetBiography({
   };
 
   const totalPages = Math.max(1, Math.ceil(totalPoems / pageSize));
+  const returnToBio =
+    '/poets/' +
+    encodeURIComponent(author.name) +
+    '?' +
+    new URLSearchParams({
+      dynasty: author.dynasty,
+      q: data.query,
+      page: String(page),
+      catalog: back,
+    });
+  const itineraryHref =
+    '/map?' + new URLSearchParams({ mode: 'poet', poet: author.name, from: returnToBio });
 
   return (
     <main className={`${styles.page} shijingTokens`} lang="zh-CN">
@@ -110,10 +122,7 @@ export function PoetBiography({
             </div>
 
             <div className={styles.bioActions}>
-              <Link
-                href={`/map?mode=poet&poet=${encodeURIComponent(author.name)}&from=${encodeURIComponent(`/poets/${author.name}`)}`}
-                className={styles.actionSecondary}
-              >
+              <Link href={itineraryHref} className={styles.actionSecondary}>
                 <Compass size={15} />
                 行迹图
               </Link>
@@ -257,7 +266,12 @@ export function PoetBiography({
                 {poems.map((poem) => (
                   <Link
                     key={poem.id}
-                    href={`/poems/${encodeURIComponent(poem.id)}?catalog=${encodeURIComponent('/poets/' + encodeURIComponent(author.name) + '?' + new URLSearchParams({ dynasty: author.dynasty, q: activePoemQuery, page: String(page), catalog: back }))}`}
+                    href={
+                      '/poems/' +
+                      encodeURIComponent(poem.id) +
+                      '?catalog=' +
+                      encodeURIComponent(returnToBio)
+                    }
                     className={styles.poemCard}
                   >
                     <div>

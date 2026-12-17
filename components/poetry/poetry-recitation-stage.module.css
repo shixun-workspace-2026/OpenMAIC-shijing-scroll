@@ -8,9 +8,9 @@
   --pr-green: #315246;
   --pr-green-hover: #223f34;
   --pr-selected: #edf1ea;
-  --pr-font-display: 'Source Han Serif SC', 'Noto Serif SC', 'STSong', 'Songti SC', 'SimSun', serif;
-  --pr-font-sub: 'KaiTi', 'Source Han Serif SC', 'STSong', serif;
-  --pr-font-body: 'Inter Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --pr-font-display: var(--shijing-calligraphy);
+  --pr-font-sub: var(--shijing-calligraphy);
+  --pr-font-body: var(--shijing-calligraphy);
   position: relative;
   width: 100%;
   height: 100%;

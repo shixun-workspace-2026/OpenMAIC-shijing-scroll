@@ -385,8 +385,8 @@
   --color-muted: #7d8073;
   --color-rule: #dcd8ca;
   --color-accent: #9a4836;
-  --font-display: 'Noto Serif SC', 'Songti SC', 'SimSun', serif;
-  --font-body: 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+  --font-display: var(--shijing-calligraphy);
+  --font-body: var(--shijing-calligraphy);
   position: fixed;
   inset: 0;
   margin: auto;

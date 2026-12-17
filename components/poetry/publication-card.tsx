@@ -1,14 +1,27 @@
-import Link from 'next/link';
+import { ShijingLink as Link } from './shijing-link';
 import { ArrowUpRight } from 'lucide-react';
 import type { PublicationSummary } from '@/lib/poetry/publication-types';
 import { publicMediaUrl, publicationDate } from '@/lib/poetry/publication-client';
 import styles from './publication-styles.module.css';
 
-export function PublicationCard({ work, index = 0 }: { work: PublicationSummary; index?: number }) {
+export function PublicationCard({
+  work,
+  index = 0,
+  returnQuery,
+}: {
+  work: PublicationSummary;
+  index?: number;
+  returnQuery?: { q: string; page: number };
+}) {
+  const params = new URLSearchParams();
+  if (returnQuery?.q) params.set('q', returnQuery.q);
+  if (returnQuery && returnQuery.page > 1) params.set('page', String(returnQuery.page));
+  const href =
+    '/plaza/' + encodeURIComponent(work.id) + (params.size ? '?' + params.toString() : '');
   return (
     <article className={styles.card}>
       <Link
-        href={`/plaza/${encodeURIComponent(work.id)}`}
+        href={href}
         className={styles.cover}
         data-tone={index % 3}
         aria-label={`观看 ${work.title}`}
@@ -20,7 +33,7 @@ export function PublicationCard({ work, index = 0 }: { work: PublicationSummary;
       </Link>
       <div className={styles.cardBody}>
         <h2>
-          <Link href={`/plaza/${encodeURIComponent(work.id)}`}>
+          <Link href={href}>
             {work.title}
             <ArrowUpRight size={18} />
           </Link>

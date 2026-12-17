@@ -966,7 +966,7 @@
 }
 
 .poetHeaderMeta strong {
-  font-family: var(--font-display, 'Noto Serif SC', serif);
+  font-family: var(--font-display, var(--shijing-calligraphy));
   font-size: 15px;
   color: #24312b;
 }
@@ -1040,7 +1040,7 @@
 }
 
 .timelineStep {
-  font-family: var(--font-display, 'Noto Serif SC', serif);
+  font-family: var(--font-display, var(--shijing-calligraphy));
   font-size: 12px;
   font-weight: 600;
   color: #9a3b2e;
@@ -1092,7 +1092,7 @@
 
 .stopDossierHead h2 {
   margin: 4px 0 0;
-  font-family: var(--font-display, 'Noto Serif SC', serif);
+  font-family: var(--font-display, var(--shijing-calligraphy));
   font-size: 17px;
   color: #24312b;
 }

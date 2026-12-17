@@ -12,9 +12,9 @@
   --pd-accent: #974e40;
   --pd-green: #315246;
   --pd-selected: #edf2ea;
-  --pd-font-display: 'Source Han Serif SC', 'Noto Serif SC', 'STSong', 'Songti SC', 'SimSun', serif;
-  --pd-font-sub: 'KaiTi', 'Source Han Serif SC', 'STSong', serif;
-  --pd-font-body: 'Inter Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --pd-font-display: var(--shijing-calligraphy);
+  --pd-font-sub: var(--shijing-calligraphy);
+  --pd-font-body: var(--shijing-calligraphy);
   font-family: var(--pd-font-body);
   color: var(--pd-ink);
 }

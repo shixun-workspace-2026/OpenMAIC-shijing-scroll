@@ -1,3 +1,4 @@
+import { ShijingLink } from '@/components/poetry/shijing-link';
 // Original inline art. Only exact, known tokens can render an illustration.
 export const stickers = ['好诗', '收到', '多谢', '晚安', '喝茶', '妙啊', '想想', '再会'];
 export function token(name: string) {
@@ -5,7 +6,25 @@ export function token(name: string) {
 }
 export function InkMessage({ text }: { text: string }) {
   const i = stickers.findIndex((name) => token(name) === text);
-  if (i < 0) return <>{text}</>;
+  if (i < 0)
+    return (
+      <>
+        {text.split('\n').map((line, index) => {
+          const poem = /^\/poems\/cp-[a-f0-9]{24}$/.test(line);
+          const work = /^\/plaza\/pub_[a-f0-9]{24}$/.test(line);
+          return (
+            <span key={index}>
+              {index ? '\n' : ''}
+              {poem || work ? (
+                <ShijingLink href={line}>{poem ? '读原诗' : '查看作品'} ↗</ShijingLink>
+              ) : (
+                line
+              )}
+            </span>
+          );
+        })}
+      </>
+    );
   const happy = [0, 2, 4, 7].includes(i);
   const ink = '#343d36',
     red = '#a24632';

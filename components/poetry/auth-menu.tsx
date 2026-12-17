@@ -1,11 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
   BookOpen,
+  Eye,
+  EyeOff,
   FolderCheck,
+  MessagesSquare,
   KeyRound,
   LogOut,
   ShieldCheck,
@@ -22,9 +25,10 @@ import styles from './auth-menu.module.css';
 export interface ShijingAuthMenuProps {
   readonly compact?: boolean;
   readonly triggerLabel?: string;
+  readonly onRoute?: (event: MouseEvent<HTMLAnchorElement>, href: string) => void;
 }
 
-export function ShijingAuthMenu({ compact = false, triggerLabel }: ShijingAuthMenuProps) {
+export function ShijingAuthMenu({ compact = false, triggerLabel, onRoute }: ShijingAuthMenuProps) {
   const {
     loaded,
     mode,
@@ -46,6 +50,7 @@ export function ShijingAuthMenu({ compact = false, triggerLabel }: ShijingAuthMe
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [claiming, setClaiming] = useState(false);
@@ -69,25 +74,57 @@ export function ShijingAuthMenu({ compact = false, triggerLabel }: ShijingAuthMe
     }
   }, [loaded, refresh]);
 
-  // Close dropdown when clicking outside
+  // Disclosure stays reachable with Tab; outside focus and Escape also close it.
   useEffect(() => {
     if (!menuOpen) return;
-    const onPointerDown = (event: MouseEvent) => {
+    const onPointerDown = (event: Event) => {
       if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) {
         setMenuOpen(false);
       }
     };
-    window.addEventListener('mousedown', onPointerDown);
-    return () => window.removeEventListener('mousedown', onPointerDown);
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setMenuOpen(false);
+      wrapRef.current?.querySelector('button')?.focus({ preventScroll: true });
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('focusin', onPointerDown);
+    window.addEventListener('keydown', onEscape);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('focusin', onPointerDown);
+      window.removeEventListener('keydown', onEscape);
+    };
   }, [menuOpen]);
 
   const openModal = (initialTab: 'login' | 'register' = 'login') => {
     setMenuOpen(false);
+    setShowPassword(false);
     setTab(initialTab);
     setStep('form');
     setError('');
     setPassword('');
     setModalOpen(true);
+  };
+
+  const closeModal = () => {
+    if (submitting || claiming) return;
+    setShowPassword(false);
+    setPassword('');
+    setModalOpen(false);
+  };
+
+  const changeTab = (next: 'login' | 'register') => {
+    if (submitting || tab === next) return;
+    setTab(next);
+    setPassword('');
+    setShowPassword(false);
+    setError('');
+  };
+
+  const selectPage = (event: MouseEvent<HTMLAnchorElement>) => {
+    setMenuOpen(false);
+    onRoute?.(event, event.currentTarget.pathname);
   };
 
   const redirectHomeIfPrivateRoute = () => {
@@ -193,7 +230,7 @@ export function ShijingAuthMenu({ compact = false, triggerLabel }: ShijingAuthMe
       )}
 
       {menuOpen && isSignedIn && (
-        <div className={styles.menu} role="menu" aria-label="学子账号菜单">
+        <div className={styles.menu} role="group" aria-label="学子账号菜单">
           <div className={styles.profileHeader}>
             <img src={avatarSrc} alt="" className={styles.profileAvatar} />
             <div className={styles.profileMeta}>
@@ -223,7 +260,15 @@ export function ShijingAuthMenu({ compact = false, triggerLabel }: ShijingAuthMe
           )}
 
           <div className={styles.menuList}>
-            <Link href="/plaza" className={styles.menuItem} onClick={() => setMenuOpen(false)}>
+            <Link href="/mine" className={styles.menuItem} onClick={selectPage}>
+              <BookOpen size={16} />
+              我的书斋
+            </Link>
+            <Link href="/plaza/chat" className={styles.menuItem} onClick={selectPage}>
+              <MessagesSquare size={16} />
+              好友与会话
+            </Link>
+            <Link href="/plaza" className={styles.menuItem} onClick={selectPage}>
               <BookOpen size={14} />
               作品广场
             </Link>
@@ -259,11 +304,13 @@ export function ShijingAuthMenu({ compact = false, triggerLabel }: ShijingAuthMe
                 AI 对话日志
               </Link>
             )}
-            <Link href="/mine" className={styles.menuItem} onClick={() => setMenuOpen(false)}>
-              <BookOpen size={14} />
-              我的书斋（个人作品）
-            </Link>
-            <Link href="/poems" className={styles.menuItem} onClick={() => setMenuOpen(false)}>
+            {user.role === 'admin' && (
+              <Link href="/admin/social" className={styles.menuItem} onClick={() => setMenuOpen(false)}>
+                <ShieldCheck size={14} />
+                聊天与举报管理
+              </Link>
+            )}
+            <Link href="/poems" className={styles.menuItem} onClick={selectPage}>
               <Sparkles size={14} />
               挑选古诗新创作
             </Link>
@@ -316,9 +363,7 @@ export function ShijingAuthMenu({ compact = false, triggerLabel }: ShijingAuthMe
             className={styles.backdrop}
             role="presentation"
             onClick={(e) => {
-              if (e.target === e.currentTarget && !submitting && !claiming) {
-                setModalOpen(false);
-              }
+              if (e.target === e.currentTarget) closeModal();
             }}
           >
             <section
@@ -327,11 +372,11 @@ export function ShijingAuthMenu({ compact = false, triggerLabel }: ShijingAuthMe
                 if (event.nativeEvent.isComposing) return;
                 if (event.key === 'Escape' && !submitting && !claiming) {
                   event.stopPropagation();
-                  setModalOpen(false);
+                  closeModal();
                 }
                 if (event.key !== 'Tab') return;
                 const nodes = event.currentTarget.querySelectorAll<HTMLElement>(
-                  'input:not(:disabled), button:not(:disabled), a[href]',
+                  'input:not(:disabled), button:not(:disabled):not([tabindex="-1"]), a[href]',
                 );
                 const first = nodes[0];
                 const last = nodes[nodes.length - 1];
@@ -353,14 +398,15 @@ export function ShijingAuthMenu({ compact = false, triggerLabel }: ShijingAuthMe
                   </span>
                   <div>
                     <h2 className={styles.modalTitle}>诗境书斋</h2>
-                    <p className={styles.modalSub}>登录后你的古诗创作、成片与问诗记录专属归档</p>
+                    <p className={styles.modalSub}>保存创作与札记，和诗友相聚。</p>
                   </div>
                 </div>
                 <button
                   type="button"
                   className={styles.closeBtn}
                   aria-label="关闭登录窗口"
-                  onClick={() => setModalOpen(false)}
+                  disabled={submitting || claiming}
+                  onClick={closeModal}
                 >
                   <X size={17} />
                 </button>
@@ -378,7 +424,7 @@ export function ShijingAuthMenu({ compact = false, triggerLabel }: ShijingAuthMe
                         节古诗创作，是否一键归入你的个人账号？并入后其他账号将无法看到，仅归你专属管理。
                       </p>
                     </div>
-                    {error && <p className={styles.errorBox}>{error}</p>}
+                    {error && <p role="alert" className={styles.errorBox}>{error}</p>}
                     <button
                       type="button"
                       className={styles.submitBtn}
@@ -402,17 +448,27 @@ export function ShijingAuthMenu({ compact = false, triggerLabel }: ShijingAuthMe
                   </div>
                 ) : (
                   <>
-                    <div className={styles.tabs} role="tablist">
+                    <div
+                      className={styles.tabs}
+                      role="tablist"
+                      aria-label="账号操作"
+                      onKeyDown={(event) => {
+                        if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key) || submitting) return;
+                        event.preventDefault();
+                        const next = event.key === 'Home' ? 'login' : event.key === 'End' ? 'register' : tab === 'login' ? 'register' : 'login';
+                        changeTab(next);
+                        event.currentTarget.querySelectorAll('button')[next === 'login' ? 0 : 1]?.focus();
+                      }}
+                    >
                       <button
                         type="button"
                         role="tab"
                         aria-selected={tab === 'login'}
                         data-active={tab === 'login'}
                         className={styles.tabBtn}
-                        onClick={() => {
-                          setTab('login');
-                          setError('');
-                        }}
+                        tabIndex={tab === 'login' ? 0 : -1}
+                        disabled={submitting}
+                        onClick={() => changeTab('login')}
                       >
                         账号登录
                       </button>
@@ -422,16 +478,15 @@ export function ShijingAuthMenu({ compact = false, triggerLabel }: ShijingAuthMe
                         aria-selected={tab === 'register'}
                         data-active={tab === 'register'}
                         className={styles.tabBtn}
-                        onClick={() => {
-                          setTab('register');
-                          setError('');
-                        }}
+                        tabIndex={tab === 'register' ? 0 : -1}
+                        disabled={submitting}
+                        onClick={() => changeTab('register')}
                       >
                         注册新账号
                       </button>
                     </div>
 
-                    <form className={styles.form} onSubmit={(e) => void handleSubmit(e)}>
+                    <form className={styles.form} aria-busy={submitting} onSubmit={(e) => void handleSubmit(e)}>
                       <label className={styles.field}>
                         <span className={styles.fieldLabel}>用户名</span>
                         <input
@@ -439,7 +494,12 @@ export function ShijingAuthMenu({ compact = false, triggerLabel }: ShijingAuthMe
                           className={styles.input}
                           value={username}
                           onChange={(e) => setUsername(e.target.value)}
-                          placeholder="中英文、数字或下划线（2–32 位）"
+                          placeholder={tab === 'register' ? '2–32 位，中英文、数字、_ 或 -' : '请输入用户名'}
+                          maxLength={32}
+                          minLength={tab === 'register' ? 2 : 1}
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          readOnly={submitting}
                           autoComplete="username"
                           required
                         />
@@ -453,41 +513,56 @@ export function ShijingAuthMenu({ compact = false, triggerLabel }: ShijingAuthMe
                             className={styles.input}
                             value={displayName}
                             onChange={(e) => setDisplayName(e.target.value)}
-                            placeholder="如：青衫客、苏子瞻（默认同用户名）"
+                            placeholder="不填写时使用用户名"
+                            maxLength={32}
+                            autoComplete="nickname"
+                            readOnly={submitting}
                           />
                         </label>
                       )}
 
-                      <label className={styles.field}>
-                        <span className={styles.fieldLabel}>密码</span>
-                        <input
-                          type="password"
-                          className={styles.input}
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          placeholder={tab === 'register' ? '请设置至少 6 位密码' : '请输入密码'}
-                          autoComplete={tab === 'register' ? 'new-password' : 'current-password'}
-                          required
-                        />
-                      </label>
+                      <div className={styles.passwordField}>
+                        <label className={styles.field}>
+                          <span className={styles.fieldLabel}>密码</span>
+                          <input
+                            type={showPassword ? 'text' : 'password'}
+                            className={styles.input}
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            placeholder={tab === 'register' ? '请设置至少 6 位密码' : '请输入密码'}
+                            autoComplete={tab === 'register' ? 'new-password' : 'current-password'}
+                            minLength={tab === 'register' ? 6 : 1}
+                            maxLength={72}
+                            autoCapitalize="none"
+                            spellCheck={false}
+                            readOnly={submitting}
+                            required
+                          />
+                        </label>
+                        <button type="button" className={styles.reveal} aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                          onClick={() => setShowPassword((visible) => !visible)}>
+                          {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                        </button>
+                      </div>
 
-                      {error && <p className={styles.errorBox}>{error}</p>}
+                      {error && <p role="alert" className={styles.errorBox}>{error}</p>}
 
                       <button type="submit" className={styles.submitBtn} disabled={submitting}>
                         {submitting
                           ? '请稍候…'
                           : tab === 'login'
                             ? '登录诗境书斋'
-                            : '注册并进入书斋'}
+                            : '注册并登录'}
                       </button>
                     </form>
 
                     <button
                       type="button"
                       className={styles.guestBtn}
-                      onClick={() => setModalOpen(false)}
+                      disabled={submitting}
+                      onClick={closeModal}
                     >
-                      暂不登录，继续以游客模式体验
+                      {isSignedIn ? '取消切换，使用当前账号' : '暂不登录，继续浏览'}
                     </button>
                   </>
                 )}

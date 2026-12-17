@@ -3,7 +3,7 @@
   padding: clamp(1rem, 5vw, 5rem) 1rem;
   background:
     linear-gradient(#f1e5c8bd, #f7efdeda),
-    url('/poetry/scroll/ink/panel-06.webp') center top / cover;
+    var(--shijing-art-reading, url('/poetry/classical-gallery/qianli.webp')) center top / cover;
   color: var(--shijing-ink, #29362e);
 }
 .paper {
@@ -94,8 +94,9 @@
 .page {
   padding: clamp(1.25rem, 3vw, 3.5rem) max(1rem, 3vw) 4rem;
   background:
-    linear-gradient(180deg, #f7f3e9a8, #f7f3e9de 55rem),
-    url('/poetry/scroll/ink/panel-05.webp') center top / auto max(100vh, 56vw) no-repeat,
+    linear-gradient(180deg, #f7f3e968, #f7f3e9bd 85svh, #f7f3e9 110svh),
+    var(--shijing-art-reading, url('/poetry/classical-gallery/qianli.webp')) center 52% / cover
+      fixed,
     #f7f3e9;
 }
 .paper {
@@ -235,5 +236,94 @@
     justify-content: center;
     grid-column: 1/-1;
     font-size: 1rem;
+  }
+}
+
+/* 阅读工具与原文分区；原诗可直接分享、收藏，不需要先生成课程。 */
+.paper .tools {
+  margin: 0 auto 1rem;
+  border-block: 1px solid var(--shijing-rule);
+  padding-block: 0.55rem;
+}
+.paper .actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 0.55rem;
+}
+.paper .actions :is(button, a),
+.paper .feedback a {
+  display: inline-flex;
+  gap: 0.45rem;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.7rem;
+  color: var(--shijing-ink);
+  border-radius: 4px;
+  font: 500 0.95rem/1.5 var(--shijing-sans);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.actions :is(button, a):hover,
+.paper .actions [aria-pressed='true'] {
+  color: var(--shijing-seal);
+  background: #943e310d;
+  text-decoration: none;
+}
+.actions button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.paper .feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: 0.45rem;
+  color: #685b49;
+  text-align: center;
+  font: 400 0.85rem/1.55 var(--shijing-sans);
+}
+.paper .feedback a {
+  color: var(--shijing-seal);
+  font-size: 0.88rem;
+  min-height: 2rem;
+  padding: 0.2rem 0.35rem;
+}
+.paper :is(button, a, summary):focus-visible {
+  outline: 2px solid var(--shijing-seal);
+  outline-offset: 3px;
+}
+.paper[data-text-size='large'] .lines {
+  font-size: clamp(1.6rem, 2.55vw, 2.05rem);
+}
+.paper .tools + .source {
+  border: 0;
+  padding: 0 0 0.25rem;
+}
+@media (max-width: 38.75rem) {
+  .paper .actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.15rem;
+  }
+  .paper .actions :is(button, a) {
+    font-size: 0.9rem;
+    padding-inline: 0.1rem;
+    gap: 0.3rem;
+  }
+  .paper[data-text-size='large'] .lines {
+    font-size: clamp(1.45rem, 6.4vw, 1.75rem);
+  }
+  .page .paper .path:first-child {
+    margin-bottom: 1.05rem;
+    padding-bottom: 0.65rem;
+  }
+  .page .paper .path {
+    font-size: 0.83rem;
+  }
+  .page .paper .lines {
+    margin-block: 1.45rem;
   }
 }

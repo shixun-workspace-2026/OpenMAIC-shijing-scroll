@@ -11,8 +11,8 @@
   --mt-green: #315246;
   --mt-green-hover: #223f34;
   --mt-selected: #edf1ea;
-  --mt-font-display: 'STSong', 'Songti SC', 'SimSun', 'Noto Serif CJK SC', serif;
-  --mt-font-body: 'Inter Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --mt-font-display: var(--shijing-calligraphy);
+  --mt-font-body: var(--shijing-calligraphy);
   font-family: var(--mt-font-body);
   color: var(--mt-ink);
 }

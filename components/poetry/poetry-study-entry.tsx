@@ -1,9 +1,12 @@
 'use client';
 
-import { ArrowDown, ArrowRight, Search } from 'lucide-react';
+import { ArrowRight, BookOpen, Search } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { normalizePoetryQuery } from '@/lib/poetry/normalize-query';
+import type { LibraryPoemSummary, PoetrySearchResult } from '@/lib/poetry/library-types';
+import { recentPoems, useReader, type ShelfPoem } from '@/lib/poetry/reading-shelf';
+import { HomeArtCarousel } from './home-art-carousel';
 import { ShijingLink } from './shijing-link';
 import { SampleClassroomButton } from './sample-classroom-button';
 import styles from './poetry-study-entry.module.css';
@@ -11,6 +14,62 @@ import styles from './poetry-study-entry.module.css';
 export function PoetryStudyEntry({ onNavigate }: { onNavigate: (href: string) => void }) {
   const [searching, setSearching] = useState(false);
   const pending = useRef(false);
+  const reader = useReader();
+  const owner = reader?.key;
+  const [last, setLast] = useState<{ owner: string; poem: ShelfPoem } | null>(null);
+  const [focused, setFocused] = useState(false);
+  const [term, setTerm] = useState('');
+  const [selected, setSelected] = useState(-1);
+  const [matches, setMatches] = useState<{ key: string; poems: LibraryPoemSummary[] } | null>(null);
+  const [composing, setComposing] = useState(false);
+  const typed = term.trim();
+  const open = focused && !composing && !searching && normalizePoetryQuery(typed).length >= 2;
+  const suggestions = open && matches?.key === typed ? matches.poems : [];
+  const request = useRef<AbortController | null>(null);
+  const active = selected >= 0 && selected < suggestions.length ? selected : -1;
+
+  useEffect(() => {
+    if (!owner) return;
+    const poem = recentPoems(owner)[0];
+    setLast(poem ? { owner, poem } : null);
+  }, [owner]);
+
+  useEffect(() => () => request.current?.abort(), []);
+
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch('/api/poetry?' + new URLSearchParams({ q: typed }), {
+          signal: controller.signal,
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as PoetrySearchResult;
+        if (!controller.signal.aborted) setMatches({ key: typed, poems: data.poems.slice(0, 4) });
+      } catch {
+        /* Suggestions are optional. Submit still performs the full lookup. */
+      }
+    }, 340);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [typed, open]);
+
+  function chooseSuggestion(poem: LibraryPoemSummary) {
+    if (pending.current) return;
+    const ref = '/poets?' + new URLSearchParams({ mode: 'works', q: typed });
+    const here = new URL(location.href);
+    here.searchParams.set('seek', typed);
+    window.history.replaceState(null, '', here);
+    setFocused(false);
+    inputRef.current?.blur();
+    onNavigate(
+      '/poems/' + encodeURIComponent(poem.id) + '?' + new URLSearchParams({ catalog: ref }),
+    );
+  }
+
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const field = inputRef.current;
@@ -28,9 +87,14 @@ export function PoetryStudyEntry({ onNavigate }: { onNavigate: (href: string) =>
       input.focus();
       return;
     }
-    if (pending.current) return;
+    if (pending.current || composing) return;
     pending.current = true;
+    input.blur();
     setSearching(true);
+    setFocused(false);
+    const controller = new AbortController();
+    request.current = controller;
+    const timeout = window.setTimeout(() => controller.abort('timeout'), 10000);
     const params = new URLSearchParams({ q: query });
     let href = `/poems?${params}`;
     try {
@@ -38,7 +102,7 @@ export function PoetryStudyEntry({ onNavigate }: { onNavigate: (href: string) =>
       url.searchParams.set('seek', query);
       window.history.replaceState(null, '', url);
       const response = await fetch('/api/poetry?resolve=1&' + params, {
-        signal: AbortSignal.timeout(10000),
+        signal: controller.signal,
       });
       if (response.ok) {
         const data = await response.json();
@@ -48,21 +112,17 @@ export function PoetryStudyEntry({ onNavigate }: { onNavigate: (href: string) =>
     } catch {
       // The picker can retry the lookup with the same query.
     } finally {
+      window.clearTimeout(timeout);
       pending.current = false;
       setSearching(false);
     }
-    onNavigate(href);
+    if (!controller.signal.aborted || controller.signal.reason === 'timeout') onNavigate(href);
   }
 
   return (
-    <section className={styles.entry} id="study" aria-labelledby="home-seek-title">
+    <HomeArtCarousel>
       <div className={styles.center}>
-        <h1 id="home-seek-title">
-          寻诗
-          <span className={styles.seal} aria-hidden="true">
-            诗境
-          </span>
-        </h1>
+        <h1 id="home-seek-title">入画寻诗</h1>
         <form
           className={styles.form}
           action="/poems"
@@ -79,7 +139,55 @@ export function PoetryStudyEntry({ onNavigate }: { onNavigate: (href: string) =>
               ref={inputRef}
               id="home-poem-query"
               name="q"
-              onInput={(e) => e.currentTarget.setCustomValidity('')}
+              autoComplete="off"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-controls={suggestions.length ? 'home-suggestions' : undefined}
+              aria-expanded={!!suggestions.length}
+              aria-activedescendant={active >= 0 ? 'suggestion-' + active : undefined}
+              onFocus={(event) => {
+                setTerm(event.currentTarget.value);
+                setFocused(true);
+              }}
+              onBlur={() => {
+                setFocused(false);
+                setSelected(-1);
+              }}
+              onInput={(event) => {
+                event.currentTarget.setCustomValidity('');
+                setTerm(event.currentTarget.value);
+                setSelected(-1);
+                setFocused(true);
+              }}
+              onCompositionStart={() => setComposing(true)}
+              onCompositionEnd={(event) => {
+                setComposing(false);
+                setTerm(event.currentTarget.value);
+              }}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || composing) return;
+                if (event.key === 'Escape' && suggestions.length) {
+                  event.preventDefault();
+                  setFocused(false);
+                  setSelected(-1);
+                  return;
+                }
+                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                  setFocused(true);
+                  if (!suggestions.length) return;
+                  event.preventDefault();
+                  const n = suggestions.length;
+                  const next =
+                    event.key === 'ArrowDown' ? (active + 1) % n : active <= 0 ? n - 1 : active - 1;
+                  setSelected(next);
+                  document
+                    .getElementById('suggestion-' + next)
+                    ?.scrollIntoView({ block: 'nearest' });
+                } else if (event.key === 'Enter' && active >= 0) {
+                  event.preventDefault();
+                  chooseSuggestion(suggestions[active]);
+                }
+              }}
               type="search"
               placeholder="诗名、诗人或一句诗"
               maxLength={100}
@@ -90,24 +198,50 @@ export function PoetryStudyEntry({ onNavigate }: { onNavigate: (href: string) =>
               {searching ? '寻找中' : '寻诗'} <ArrowRight size={18} aria-hidden="true" />
             </button>
           </div>
+          {suggestions.length > 0 && (
+            <ul
+              role="listbox"
+              id="home-suggestions"
+              className={styles.matches}
+              aria-label="诗库候选篇目"
+            >
+              {suggestions.map((poem, index) => (
+                <li
+                  role="option"
+                  key={poem.id}
+                  id={'suggestion-' + index}
+                  aria-selected={active === index}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => chooseSuggestion(poem)}
+                >
+                  <span className={styles.work}>
+                    <strong>{poem.title}</strong>
+                    <small>{[poem.dynasty, poem.author].filter(Boolean).join(' · ')}</small>
+                  </span>
+                  <span className={styles.line}>{poem.matchedLine || poem.preview}</span>
+                  <span className={styles.book}>
+                    {poem.collection} · {poem.id.slice(-6)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </form>
         <div className={styles.shortcuts}>
-          <SampleClassroomButton label="《枫桥夜泊》样课" onNavigate={onNavigate} />
+          <SampleClassroomButton onNavigate={onNavigate} />
           <ShijingLink href="/poems">选诗与录入</ShijingLink>
+          {last && last.owner === owner && (
+            <ShijingLink
+              className={styles.resume}
+              href={'/poems/' + last.poem.id}
+              title={'续读《' + last.poem.title + '》'}
+            >
+              <BookOpen size={16} aria-hidden="true" />
+              <span>续读《{last.poem.title}》</span>
+            </ShijingLink>
+          )}
         </div>
       </div>
-      <a href="#long-scroll" className={styles.scrollLink}>
-        展开十人长卷 <ArrowDown size={17} aria-hidden="true" />
-      </a>
-      <a
-        className={styles.artCredit}
-        href="/poetry/classical-gallery/credits.txt"
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="北宋·王希孟《千里江山图》局部，查看图源和授权（新窗口）"
-      >
-        北宋·王希孟《千里江山图》局部
-      </a>
-    </section>
+    </HomeArtCarousel>
   );
 }

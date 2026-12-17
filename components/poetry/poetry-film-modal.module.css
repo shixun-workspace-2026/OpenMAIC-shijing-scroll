@@ -20,9 +20,9 @@
   --pf-green: #315246;
   --pf-green-hover: #223f34;
   --pf-selected: #edf1ea;
-  --pf-font-display: 'Source Han Serif SC', 'Noto Serif SC', 'STSong', 'Songti SC', 'SimSun', serif;
-  --pf-font-sub: 'KaiTi', 'Source Han Serif SC', 'STSong', serif;
-  --pf-font-body: 'Inter Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --pf-font-display: var(--shijing-calligraphy);
+  --pf-font-sub: var(--shijing-calligraphy);
+  --pf-font-body: var(--shijing-calligraphy);
   width: min(940px, 100%);
   max-height: calc(100vh - 36px);
   display: flex;

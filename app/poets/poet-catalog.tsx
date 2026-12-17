@@ -1,5 +1,5 @@
 import { CatalogForm } from './catalog-form';
-import { ArrowLeft, ArrowRight, Search } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Search, X } from 'lucide-react';
 import { ShijingLink } from '@/components/poetry/shijing-link';
 import { poetBioHref, type PoetAuthorSearchResult } from '@/lib/poetry/author-types';
 import type { PoetrySearchResult } from '@/lib/poetry/library-types';
@@ -46,6 +46,60 @@ export function PoetCatalog({ filters, result }: { filters: Filters; result: Res
     return `/poets?${p}`;
   }
 
+  const applied: [string, string, string][] = [
+    ['q', '关键词', q],
+    ['dynasty', '朝代', dynasty],
+    ...(mode === 'works'
+      ? ([
+          ['author', '作者', author],
+          ['genre', '体裁', genre],
+          ['collection', '作品集', collection],
+          [
+            'field',
+            '范围',
+            field === 'title'
+              ? '篇名'
+              : field === 'author'
+                ? '作者'
+                : field === 'verse'
+                  ? '诗句'
+                  : '',
+          ],
+        ] as [string, string, string][])
+      : []),
+  ];
+  const selectedFilters = applied.filter(([, , value]) => value);
+  const removeFilter = (name: string) => {
+    const query = new URLSearchParams(href().split('?')[1]);
+    query.delete(name);
+    return '/poets?' + query + '#matches';
+  };
+  function matchText(text: string) {
+    const tokens = q
+      .split(/[\s，。、！？；：,;!?]+/u)
+      .filter(Boolean)
+      .sort((a, b) => b.length - a.length);
+    if (!tokens.length) return text;
+    const parts: React.ReactNode[] = [];
+    let start = 0;
+    while (start < text.length) {
+      let pos = text.length;
+      let word = '';
+      for (const token of tokens) {
+        const n = text.indexOf(token, start);
+        if (n >= 0 && n < pos) {
+          pos = n;
+          word = token;
+        }
+      }
+      if (pos > start) parts.push(text.slice(start, pos));
+      if (!word) break;
+      parts.push(<mark key={pos}>{word}</mark>);
+      start = pos + word.length;
+    }
+    return parts;
+  }
+
   const back = encodeURIComponent(href(mode, page));
   const bio = (name: string, era: string) => {
     const url = poetBioHref(name, era);
@@ -63,7 +117,12 @@ export function PoetCatalog({ filters, result }: { filters: Filters; result: Res
         </div>
       </header>
       <div className={catalog.content}>
-        <section className={catalog.query} aria-label="诗人和诗作检索">
+        <section
+          id="filter-form"
+          tabIndex={-1}
+          className={catalog.query}
+          aria-label="诗人和诗作检索"
+        >
           <nav className={catalog.tabs} aria-label="检索对象">
             <ShijingLink
               href={href('people')}
@@ -171,6 +230,25 @@ export function PoetCatalog({ filters, result }: { filters: Filters; result: Res
                 {total.toLocaleString('zh-CN')} 条匹配
               </span>
             </div>
+            {selectedFilters.length > 0 && (
+              <nav className={catalog.chips} aria-label="已选筛选条件">
+                {selectedFilters.map(([name, label, value]) => (
+                  <ShijingLink
+                    key={name}
+                    href={removeFilter(name)}
+                    aria-label={'移除' + label + '：' + value}
+                  >
+                    <span>
+                      {label} · {value}
+                    </span>
+                    <X size={14} aria-hidden="true" />
+                  </ShijingLink>
+                ))}
+                <a href="#filter-form" className={catalog.revise}>
+                  调整筛选
+                </a>
+              </nav>
+            )}
             {!total ? (
               <p className={catalog.empty}>
                 {page > 1 ? (
@@ -200,7 +278,7 @@ export function PoetCatalog({ filters, result }: { filters: Filters; result: Res
                   >
                     <div className={catalog.identity}>
                       <span className={styles.dynastySeal}>{person.dynasty || '历代'}</span>
-                      <h3 className={styles.poetName}>{person.name}</h3>
+                      <h3 className={styles.poetName}>{matchText(person.name)}</h3>
                     </div>
                     <p className={styles.cardBio}>
                       {person.shortBio || `查看 ${person.poemCount} 首收录诗作`}
@@ -222,12 +300,14 @@ export function PoetCatalog({ filters, result }: { filters: Filters; result: Res
                     href={`/poems/${encodeURIComponent(poem.id)}?catalog=${back}&neighbors=${works!.poems.map((p) => p.id).join(',')}`}
                   >
                     <span className={catalog.byline}>
-                      {[poem.dynasty, poem.author, poem.genre, poem.collection]
-                        .filter(Boolean)
-                        .join(' · ')}
+                      {matchText(
+                        [poem.dynasty, poem.author, poem.genre, poem.collection]
+                          .filter(Boolean)
+                          .join(' · '),
+                      )}
                     </span>
-                    <h3 className={styles.poetName}>{poem.title}</h3>
-                    <p className={styles.cardBio}>{poem.matchedLine || poem.preview}</p>
+                    <h3 className={styles.poetName}>{matchText(poem.title)}</h3>
+                    <p className={styles.cardBio}>{matchText(poem.matchedLine || poem.preview)}</p>
                     <span className={styles.cardArrow}>
                       <small className={catalog.source} title={poem.sourcePath}>
                         馆藏号 {poem.id.slice(-8)}

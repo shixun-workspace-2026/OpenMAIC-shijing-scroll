@@ -2,9 +2,9 @@
 @import '@fontsource/noto-sans-sc/600.css';
 
 :root {
-  --shijing-serif: 'Shijing Serif', 'Noto Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
-  --shijing-sans: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --shijing-calligraphy: 'KaiTi', 'Kaiti SC', var(--shijing-serif);
+  --shijing-calligraphy: 'KaiTi', 'Kaiti SC', 'STKaiti', 'Shijing Serif', 'Noto Serif SC', 'Songti SC', serif;
+  --shijing-serif: var(--shijing-calligraphy);
+  --shijing-sans: var(--shijing-calligraphy);
   --shijing-paper: #f7f3e9;
   --shijing-panel: #fcfaf4;
   --shijing-ink: #252e29;
@@ -17,7 +17,15 @@
   --shijing-shadow: 0 10px 32px #49372312;
   --shijing-hairline: 1px solid var(--shijing-rule);
   --shijing-radius: .375rem;
-  --shijing-art: url('/poetry/scroll/ink/panel-06.webp');
+  --shijing-art: url('/poetry/classical-gallery/summer-mountains.webp');
+  --shijing-art-reading: url('/poetry/classical-gallery/rain-clearing.webp');
+  --shijing-art-catalogue: url('/poetry/classical-gallery/sparrows.webp');
+  --shijing-art-study: url('/poetry/classical-gallery/lotus.webp');
+  --shijing-art-plaza: url('/poetry/classical-gallery/qingming.webp');
+  --shijing-art-chat: url('/poetry/classical-gallery/fuchun.webp');
+  --shijing-ui-size: .9375rem;
+  --shijing-caption-size: .8125rem;
+  --shijing-field-size: 1rem;
   --shijing-rhythm: clamp(1rem, 2.5vw, 2rem);
   --shijing-content-width: 1160px;
   --shijing-content-gutter: clamp(1rem, 5vw, 4.5rem);

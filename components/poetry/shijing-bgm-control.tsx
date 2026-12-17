@@ -28,23 +28,35 @@ export function ShijingBgmControl({
   const [panelOpen, setPanelOpen] = useState(false);
   const [hintVisible, setHintVisible] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const settingsRef = useRef<HTMLButtonElement>(null);
 
   // Close popover on outside click or Escape
   useEffect(() => {
     if (!panelOpen) return;
-    const onMouseDown = (event: MouseEvent) => {
+    const onMouseDown = (event: Event) => {
       if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) {
         setPanelOpen(false);
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setPanelOpen(false);
+      if (event.key === 'Escape') {
+        setPanelOpen(false);
+        if (!settingsRef.current?.getClientRects().length) return;
+        event.preventDefault();
+        settingsRef.current?.focus({ preventScroll: true });
+      }
     };
-    window.addEventListener('mousedown', onMouseDown);
-    window.addEventListener('keydown', onKeyDown);
+    const wide = window.matchMedia('(min-width: 1121px)');
+    const closeOnBreakpoint = () => setPanelOpen(false);
+    wide.addEventListener('change', closeOnBreakpoint);
+    window.addEventListener('pointerdown', onMouseDown);
+    window.addEventListener('focusin', onMouseDown);
+    window.addEventListener('keydown', onKeyDown, true);
     return () => {
-      window.removeEventListener('mousedown', onMouseDown);
-      window.removeEventListener('keydown', onKeyDown);
+      wide.removeEventListener('change', closeOnBreakpoint);
+      window.removeEventListener('pointerdown', onMouseDown);
+      window.removeEventListener('focusin', onMouseDown);
+      window.removeEventListener('keydown', onKeyDown, true);
     };
   }, [panelOpen]);
 
@@ -122,6 +134,7 @@ export function ShijingBgmControl({
 
         <button
           type="button"
+          ref={settingsRef}
           className={styles.settingsBtn}
           onClick={() => {
             setHintVisible(false);

@@ -472,3 +472,78 @@
 .backdrop .modal { overflow-y: auto; overscroll-behavior: contain; }
 .modal :is(input, button, a):focus-visible { outline: 2px solid var(--au-accent); outline-offset: 2px; }
 
+/* Header controls and form fields use the same paper, tap targets and type
+   scale. Keep the long display name inside the trigger, not outside the page. */
+.pill { white-space: nowrap; }
+.pill[data-compact='true'] {
+  min-height: 36px;
+  font-size: var(--shijing-caption-size);
+  font-weight: 500;
+}
+.pillLabel { min-width: 0; }
+.guestTag { font-size: .75rem; line-height: 1.6; }
+.menu {
+  width: min(17.5rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - var(--shijing-nav-height) - 1.2rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: .65rem;
+}
+.profileSub { overflow-wrap: anywhere; }
+.menuItem { min-height: 40px; font-size: .875rem; }
+.menuItem:focus-visible { outline: 2px solid var(--au-accent); outline-offset: -2px; }
+.modal { width: min(432px, 100%); border-radius: .625rem; }
+.modalHeader {
+  padding: 1.25rem;
+  background: linear-gradient(95deg, #fbf8f0f7 30%, #faf6ebd1 85%, #faf6ebcc),
+    var(--shijing-art) center 45% / cover, var(--au-paper);
+}
+.modalTitle { font: 700 1.35rem/1.45 var(--au-font-display); }
+.modalSub { font-size: var(--shijing-caption-size); line-height: 1.6; color: var(--shijing-muted); }
+.seal { flex: none; border-radius: .25rem; }
+.modalBody { padding: 1.15rem 1.35rem 1.25rem; }
+.modal .form { gap: .9rem; }
+.tabs, .tabBtn, .input, .submitBtn, .guestBtn { border-radius: var(--shijing-radius); }
+.tabBtn, .fieldLabel, .guestBtn { font-size: .875rem; }
+.tabBtn { min-height: 40px; }
+.closeBtn { flex: none; width: 40px; height: 40px; }
+.input { font: 500 var(--shijing-field-size)/1.5 var(--shijing-sans); min-height: 46px; }
+.input::placeholder { color: #6e726a; opacity: 1; font-size: .875rem; }
+.submitBtn { min-height: 46px; font-size: var(--shijing-ui-size); }
+.guestBtn { min-height: 42px; color: var(--shijing-muted); }
+.passwordField { position: relative; }
+.passwordField .input { padding-inline-end: 3rem; }
+.reveal {
+  display: grid;
+  position: absolute;
+  bottom: 1px;
+  right: 1px;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  color: var(--shijing-muted);
+  cursor: pointer;
+  border-radius: var(--shijing-radius);
+}
+.reveal:hover { color: var(--shijing-moss); background: #203f3909; }
+.errorBox { font-size: .875rem; line-height: 1.6; overflow-wrap: anywhere; }
+@media (max-width: 495px) {
+  .pill[data-compact='true'] .guestTag { display: none; }
+  .modalHeader { padding: .95rem .75rem .95rem 1rem; }
+  .modalBody { padding: 1rem; }
+  .modalBrand { gap: .55rem; }
+  .modalTitle { font-size: 1.2rem; }
+  .modalSub { font-size: .78rem; }
+  .backdrop { padding-inline: .75rem; }
+}
+@media (max-width: 365px) {
+  .pill[data-compact='true'] { gap: 5px; padding-inline: 3px 8px; }
+  .modalBrand .seal { display: none; }
+  .modalHeader { padding: .9rem .7rem .9rem 1rem; }
+  .modalBody { padding: .875rem; }
+  .input::placeholder { font-size: .805rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wrap *, .modal * { transition: none; }
+}
+

@@ -28,6 +28,9 @@ export interface ChatCall {
   answer?: RTCSessionDescriptionInit;
 }
 export interface SocialSnapshot {
+  viewerId?: string;
+  groupLatest?: ChatMessage | null;
+  hasMore?: boolean;
   contacts: ChatContact[];
   messages: ChatMessage[];
   call: ChatCall | null;

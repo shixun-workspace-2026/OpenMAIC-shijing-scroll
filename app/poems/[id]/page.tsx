@@ -4,6 +4,7 @@ import { readings } from '@/lib/poetry/shijing-readings';
 import { readLibraryPoem } from '@/lib/server/poetry-library';
 import { poetBioHref } from '@/lib/poetry/author-types';
 import { ShijingLink } from '@/components/poetry/shijing-link';
+import { SampleClassroomButton } from '@/components/poetry/sample-classroom-button';
 import { ReadingTools } from '../reading-tools';
 import styles from '../reading.module.css';
 
@@ -58,6 +59,9 @@ export default async function PoemReading({
       ? author + (author.includes('?') ? '&' : '?') + 'catalog=' + encodeURIComponent(back)
       : author;
   const plain = poem.original?.paragraphs;
+  const hasSample = shortTitle === '枫桥夜泊' && /张继$/u.test(authorName);
+  const isJingyesi = shortTitle === '静夜思' && /李白$/u.test(authorName);
+  const familiar = poem.paragraphs.some((line) => line.includes('床前明月光'));
   const hasOriginal = Array.isArray(plain) && plain.join('') !== poem.paragraphs.join('');
 
   return (
@@ -105,6 +109,19 @@ export default async function PoemReading({
           poem.paragraphs.some((line) => line.includes('江枫渔父对愁眠')) && (
             <aside className={styles.variant}>异文　此处作「渔父」，诗境样课作「渔火」。</aside>
           )}
+        {isJingyesi && (
+          <aside className={styles.variant}>
+            {familiar ? "本篇采用「床前明月光」。" : "本篇采用「床前看月光」。"}
+            <ShijingLink href={"/seek?" + new URLSearchParams({ q: familiar ? "床前看月光" : "床前明月光" })}>
+              {familiar ? "查看「看月光」版本" : "查看「明月光」版本"}
+            </ShijingLink>
+          </aside>
+        )}
+        {hasSample && (
+          <div className={styles.sampleEntry}>
+            <SampleClassroomButton label="进入《枫桥夜泊》样课" className={styles.primary} />
+          </div>
+        )}
         <ReadingTools
           key={poem.id}
           poem={{
@@ -147,10 +164,11 @@ export default async function PoemReading({
             className={styles.primary}
             href={
               '/poems?' +
-              new URLSearchParams({ poemId: poem.id, q: backParams.get('q') || shortTitle })
+              new URLSearchParams({ poemId: poem.id, q: backParams.get('q') || shortTitle }) +
+              '#picker-reading'
             }
           >
-            用这首诗开课
+            {hasSample ? "按此版本生成课堂" : "用这首诗开课"}
           </ShijingLink>
           <ShijingLink
             href={'/poets?' + new URLSearchParams({ mode: 'works', author: authorName })}

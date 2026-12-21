@@ -37,6 +37,7 @@ import {
   YUNJIAN_PERSONA_STORAGE_KEY,
   type YunjianPersona,
 } from '@/lib/poetry/yunjian';
+import { FengqiaoBellExercise } from './fengqiao-bell-exercise';
 import { useShijingBgmDuck } from './shijing-bgm-provider';
 import { resolveStoredBytes } from '@/lib/media/resolve-stored-bytes';
 import { isConcreteMediaAddress } from '@/lib/media/resolve-media-ref';
@@ -68,6 +69,7 @@ export interface PoetryRecitationStageProps {
   readonly active: boolean;
   readonly ttsEnabled: boolean;
   readonly ttsProviderId?: string;
+  readonly allowBrowserFallback?: boolean;
   readonly pauseRequest: number;
   readonly togglePlayRequest?: number;
   readonly seekToShotRequest?: { readonly shotIndex: number; readonly nonce: number } | null;
@@ -199,6 +201,7 @@ export function PoetryRecitationStage({
   active,
   ttsEnabled,
   ttsProviderId,
+  allowBrowserFallback = false,
   pauseRequest,
   togglePlayRequest = 0,
   seekToShotRequest = null,
@@ -208,7 +211,8 @@ export function PoetryRecitationStage({
 }: PoetryRecitationStageProps) {
   const isBrowserNativeTts = ttsProviderId === 'browser-native-tts';
   const [serverTtsUnsupported, setServerTtsUnsupported] = useState(false);
-  const useBrowserSpeech = isBrowserNativeTts || serverTtsUnsupported;
+  const useBrowserSpeech = isBrowserNativeTts || serverTtsUnsupported || (allowBrowserFallback && !ttsEnabled);
+  const canChooseRecitation = ttsEnabled || useBrowserSpeech;
   const [yunjianPersona, setYunjianPersona] = useState<YunjianPersona>('female');
   const personaProfile = getYunjianPersona(yunjianPersona);
   const [loadingMedia, setLoadingMedia] = useState(true);
@@ -1329,9 +1333,9 @@ export function PoetryRecitationStage({
                   type="button"
                   className={styles.audioModeBtn}
                   data-active={audioMode === 'recitation'}
-                  disabled={!ttsEnabled && !hasRecitationAudio}
+                  disabled={!canChooseRecitation && !hasRecitationAudio}
                   title={
-                    ttsEnabled || hasRecitationAudio
+                    canChooseRecitation || hasRecitationAudio
                       ? '播放古诗纯朗诵配音'
                       : '当前未配置 TTS 语音服务'
                   }
@@ -1373,6 +1377,13 @@ export function PoetryRecitationStage({
             </div>
 
             <div className={styles.rightActions}>
+              {manifest.stageId.startsWith("stage-shijing-fengqiao-v1-") && (
+                <FengqiaoBellExercise
+                  stageId={manifest.stageId}
+                  className={styles.ghostBtn}
+                  pause={() => { setIsPlaying(false); stopActiveAudio(); }}
+                />
+              )}
               {(() => {
                 const rawSub = (manifest.subtitle || '').trim();
                 const inferredFromSub =

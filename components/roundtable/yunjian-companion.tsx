@@ -610,6 +610,7 @@ export function YunjianCompanion({
                     kind="answer"
                     text={contentText}
                     label="云间先生 · 问诗回答（AI）"
+                    onAdded={closePanel}
                   />
                   {evidenceByMsgId[message.id] && (
                     <AiEvidenceDrawer

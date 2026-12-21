@@ -33,6 +33,19 @@
   user-select: none;
 }
 
+.compact {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid #dedfd7;
+  border-radius: 50%;
+  background: #fffdf8;
+  cursor: pointer;
+}
+
+.compact img { width: 32px; height: 32px; object-fit: contain; }
+
 .pet:active {
   cursor: grabbing;
 }

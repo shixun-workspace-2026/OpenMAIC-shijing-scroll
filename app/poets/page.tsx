@@ -52,6 +52,7 @@ export default async function PoetsPage({
   return (
     <PoetCatalog
       filters={{ mode, q, author, dynasty, genre, collection, field, page }}
+      alias={mode === 'people' ? param('alias', 20) : undefined}
       result={result}
     />
   );

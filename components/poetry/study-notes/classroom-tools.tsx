@@ -74,7 +74,7 @@ export function ClassroomNotesDock({
         <span className={styles.notebookTabLabel}>札记</span>
         <ChevronLeft size={14} aria-hidden="true" />
       </button>
-      <section id={panelId} className={styles.notebook} aria-label="课堂札记" hidden={!open}>
+      <section id={panelId} className={styles.notebook} aria-label="课堂札记" data-classroom-notebook hidden={!open}>
         <header className={styles.notebookHeader}>
           <div>
             <h2>读书札记</h2>
@@ -94,7 +94,21 @@ export function ClassroomNotesDock({
               </button>
             </div>
           )}
-          <NotebookWorkspace pending={queue[0] ?? null} onInserted={inserted} />
+          <NotebookWorkspace
+            pending={queue[0] ?? null}
+            onInserted={inserted}
+            classroomSource={controller.context ? {
+              kind: "classroom",
+              stageId,
+              sceneId: null,
+              poemKey: controller.context.poemKey,
+              poemTitle: controller.context.title,
+              poemAuthor: controller.context.author,
+              verseKey: null,
+              text: "课堂随笔",
+              label: "本课 · " + controller.context.title,
+            } : undefined}
+          />
           {controller.signedIn && (
             <Link href="/mine?tab=notes" className={styles.excerptButton}>回书斋复习</Link>
           )}

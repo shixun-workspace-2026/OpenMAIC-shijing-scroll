@@ -25,11 +25,21 @@ const rotationMs = 5000;
 
 export function HomeArtCarousel({ children }: { children: ReactNode }) {
   const [active, setActive] = useState(0);
+  const [shown, setShown] = useState(0);
+  const [requested, setRequested] = useState<number[]>([0]);
   const [reduced, setReduced] = useState(true);
   const [visible, setVisible] = useState(true);
   const [playback, setPlayback] = useState<boolean | null>(null);
   const playing = playback ?? !reduced;
-  const painting = slides[active];
+  const painting = slides[shown];
+  const select = (index: number) => {
+    setRequested((list) => list.includes(index) ? list : [...list, index]);
+    setActive(index);
+  };
+  useEffect(() => {
+    const image = document.getElementById('shijing-slide-' + active) as HTMLImageElement | null;
+    if (image?.complete && image.naturalWidth) setShown(active);
+  }, [active]);
   const action = playing ? '暂停轮播' : '继续轮播';
 
   useEffect(() => {
@@ -47,27 +57,35 @@ export function HomeArtCarousel({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!playing || !visible) return;
-    const timer = window.setTimeout(() => setActive((index) => (index + 1) % slides.length), rotationMs);
+    if (!playing || !visible || active !== shown) return;
+    const timer = window.setTimeout(() => select((active + 1) % slides.length), rotationMs);
     return () => window.clearTimeout(timer);
-  }, [active, playing, visible]);
+  }, [active, shown, playing, visible]);
 
   return (
     <section className={styles.entry} id="study" aria-labelledby="home-seek-title">
       <div className={styles.paintings} aria-hidden="true">
-        {slides.map(({ file, position }, index) => (
+        {slides.map(({ file, position }, index) => requested.includes(index) && (
           <Image
             key={file}
+            id={'shijing-slide-' + index}
             src={file}
             alt=""
             fill
             unoptimized
             sizes="100vw"
             draggable={false}
-            loading={index === 0 ? 'eager' : 'lazy'}
+            loading="eager"
             fetchPriority={index === 0 ? 'high' : 'low'}
             className={styles.painting}
-            data-active={index === active}
+            data-active={index === shown}
+            onLoad={() => { if (index === active) setShown(index); }}
+            onError={() => {
+              if (index !== active) return;
+              setPlayback(false);
+              setActive(shown);
+              setRequested((list) => index === shown ? list : list.filter((i) => i !== index));
+            }}
             style={{ objectPosition: position }}
           />
         ))}
@@ -95,8 +113,8 @@ export function HomeArtCarousel({ children }: { children: ReactNode }) {
               type="button"
               aria-label={'切换到' + slide.title}
               title={slide.title}
-              aria-current={index === active ? 'true' : undefined}
-              onClick={() => setActive(index)}
+              aria-current={index === shown ? 'true' : undefined}
+              onClick={() => select(index)}
             />
           ))}
           <button

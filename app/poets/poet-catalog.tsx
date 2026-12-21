@@ -20,7 +20,7 @@ type Results =
   | { mode: 'people'; people: PoetAuthorSearchResult }
   | { mode: 'works'; works: PoetrySearchResult; facets: { dynasties: string[]; genres: string[] } };
 
-export function PoetCatalog({ filters, result }: { filters: Filters; result: Results | null }) {
+export function PoetCatalog({ filters, result, alias }: { filters: Filters; result: Results | null; alias?: string }) {
   const { mode, q, author, dynasty, genre, collection, field, page } = filters;
   const works = result?.mode === 'works' ? result.works : null;
   const people = result?.mode === 'people' ? result.people : null;
@@ -207,6 +207,14 @@ export function PoetCatalog({ filters, result }: { filters: Filters; result: Res
               <Search size={17} /> 检索
             </button>
           </CatalogForm>
+          {alias && q && (
+            <div className={catalog.examples}>
+              <span>按「{alias}」查找诗人 {q}</span>
+              <ShijingLink href={"/poets?" + new URLSearchParams({ mode: "works", q: alias })}>
+                查看含「{alias}」的诗作
+              </ShijingLink>
+            </div>
+          )}
           <div className={catalog.examples}>
             <span>试一试</span>
             <ShijingLink href="/poets?mode=people&q=东坡">东坡</ShijingLink>

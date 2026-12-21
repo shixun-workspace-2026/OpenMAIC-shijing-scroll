@@ -8,6 +8,7 @@ export const EXCERPT_KINDS = {
   lecture: '课堂讲解 · AI',
   answer: '先生回答 · AI',
   legacy: '旧札记引文',
+  classroom: '关联本课',
 } as const;
 export type ExcerptKind = keyof typeof EXCERPT_KINDS;
 export interface NotebookSource {

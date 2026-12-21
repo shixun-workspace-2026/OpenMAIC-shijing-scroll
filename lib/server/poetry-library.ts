@@ -1,3 +1,4 @@
+import { featuredAuthorFor } from '@/lib/poetry/featured-author-aliases';
 import { parseLookup, simplifyLookup } from './poetry-lookup';
 import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
 import type { LibraryPoem, PoetrySearchResult } from '@/lib/poetry/library-types';
@@ -173,6 +174,8 @@ export async function resolvePoetryQuery(query: string, allowSplit = true): Prom
     '/poems/' + encodeURIComponent(id) + '?' + new URLSearchParams({ catalog: results });
   const missed = '/poems?' + new URLSearchParams({ missed: query });
   if (!normalized) return missed;
+  const alias = featuredAuthorFor(query);
+  if (alias) return "/poets?" + new URLSearchParams({ mode: "people", q: alias, alias: query });
   if (terms.length === 1 && normalized.length <= 6) {
     const names = await pool.query(
       'SELECT name FROM poetry_authors WHERE normalized_name=$1 LIMIT 1',

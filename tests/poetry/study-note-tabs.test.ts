@@ -61,7 +61,8 @@ describe('independent classroom study notes', () => {
     expect(html).toContain('aria-label="打开札记"');
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('aria-label="课堂札记"');
-    expect(html).toContain('hidden=""');
+    expect(html).toContain('inert=""');
+    expect(html).toContain('aria-hidden="true"');
     expect(html).toContain('新建札记');
   });
   it('leaves the left companion tabs free of an embedded notes editor', () => {

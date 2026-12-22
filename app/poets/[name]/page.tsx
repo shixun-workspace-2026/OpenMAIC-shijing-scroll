@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { readPoetryAuthorDetail } from '@/lib/server/poetry-authors';
+import { readStoredPoetItinerary } from '@/lib/server/poetry-itinerary-cache';
 import { PoetBiography } from './poet-biography';
 import styles from '../poets.module.css';
 
@@ -69,14 +70,6 @@ export default async function PoetDetailPage({
     );
   }
 
-  return (
-    <PoetBiography
-      initialData={detail}
-      back={
-        typeof query.catalog === 'string' && query.catalog.startsWith('/poets?')
-          ? query.catalog
-          : '/poets'
-      }
-    />
-  );
+  const itinerary = await readStoredPoetItinerary(detail.author.name, detail.author.dynasty);
+  return <PoetBiography key={detail.author.id} initialData={detail} initialItinerary={itinerary} />;
 }

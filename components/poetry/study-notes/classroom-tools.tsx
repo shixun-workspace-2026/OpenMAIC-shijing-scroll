@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, NotebookPen } from 'lucide-react';
 import { ClassroomPoemDrawer, type ClassroomPoemDrawerProps } from '../classroom-poem-drawer';
 import { useClassroomStudyNotes, type ClassroomStudyNotes } from './classroom-panel';
@@ -24,6 +24,8 @@ export function ClassroomNotesDock({
   stageTitle?: string;
 }) {
   const panelId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const collapseButtonRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false),
     [queue, setQueue] = useState<NotebookSource[]>([]);
   useEffect(() => {
@@ -60,27 +62,35 @@ export function ClassroomNotesDock({
     [],
   );
   return (
-    <aside className={`${styles.scope} ${styles.notebookAnchor}`} aria-label="课堂札记工具">
+    <aside className={`${styles.scope} ${styles.notebookAnchor}`} data-open={open} aria-label="课堂札记工具">
       <button
         type="button"
         className={styles.notebookTrigger}
-        hidden={open}
+        ref={triggerRef}
+        inert={open}
+        aria-hidden={open}
         aria-label="打开札记"
         aria-expanded={open}
         aria-controls={panelId}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setOpen(true);
+          requestAnimationFrame(() => collapseButtonRef.current?.focus({ preventScroll: true }));
+        }}
       >
         <NotebookPen size={16} aria-hidden="true" />
         <span className={styles.notebookTabLabel}>札记</span>
         <ChevronLeft size={14} aria-hidden="true" />
       </button>
-      <section id={panelId} className={styles.notebook} aria-label="课堂札记" hidden={!open}>
+      <section id={panelId} className={styles.notebook} aria-label="课堂札记" inert={!open} aria-hidden={!open}>
         <header className={styles.notebookHeader}>
           <div>
             <h2>读书札记</h2>
             <p className={styles.hint}>一册札记，收尽沿途诗意</p>
           </div>
-          <button type="button" aria-label="收起札记" onClick={() => setOpen(false)}>
+          <button ref={collapseButtonRef} type="button" aria-label="收起札记" onClick={() => {
+            setOpen(false);
+            requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
+          }}>
             <ChevronRight size={14} aria-hidden="true" />
             收起
           </button>

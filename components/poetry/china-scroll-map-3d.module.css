@@ -1,0 +1,791 @@
+.wrap {
+  flex: 1 1 0;
+  --map-paper: #f4efe2;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid rgba(114, 100, 77, 0.24);
+  background: var(--map-paper);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 252, 245, 0.72),
+    0 18px 42px -28px rgba(42, 34, 24, 0.34);
+}
+
+.wrap[data-fullbleed='true'] {
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+}
+
+.placeholder {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  gap: 16px;
+  min-height: 0;
+  border: 1px solid rgba(114, 100, 77, 0.24);
+  border-radius: 20px;
+  background: #f4efe2;
+  color: #4b4337;
+  font-family: var(--shijing-serif);
+}
+
+.placeholder button {
+  padding: 9px 18px;
+  border: 1px solid #2b5443;
+  border-radius: 999px;
+  background: #2b5443;
+  color: #fbf8f0;
+  cursor: pointer;
+}
+
+.canvasHost {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.canvasHost:active {
+  cursor: grabbing;
+}
+
+.labelOverlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* Borderless Song-dynasty editorial calligraphy labels with warm parchment halo */
+.pinPill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px;
+  border: none;
+  background: transparent;
+  color: #362e24;
+  font-family: var(--shijing-serif);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  cursor: pointer;
+  text-shadow:
+    0 0 4px rgba(250, 246, 236, 0.98),
+    0 0 8px rgba(250, 246, 236, 0.96),
+    1px 1px 0 rgba(250, 246, 236, 0.95),
+    -1px -1px 0 rgba(250, 246, 236, 0.95),
+    1px -1px 0 rgba(250, 246, 236, 0.95),
+    -1px 1px 0 rgba(250, 246, 236, 0.95);
+  transition: color 180ms ease;
+  will-change: transform;
+}
+
+.pinPill:hover {
+  color: #8f2d21;
+}
+
+.pinPill:focus-visible {
+  outline: 2px solid #2b5443;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.pinPill[data-selected='true'] {
+  color: #1f1a14;
+  font-size: 14.5px;
+  padding-bottom: 3px;
+}
+
+.pinPill[data-selected='true'][data-numbered='false']::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 1.5px;
+  background: currentColor;
+  box-shadow: 0 0 0 2px rgba(250, 246, 236, 0.92);
+  flex-shrink: 0;
+}
+
+.pinCompact {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 4px;
+  border: none;
+  background: transparent;
+  color: #463d31;
+  font-family: var(--shijing-serif);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  cursor: pointer;
+  text-shadow:
+    0 0 4px rgba(250, 246, 236, 0.98),
+    0 0 7px rgba(250, 246, 236, 0.95),
+    1px 0 0 rgba(250, 246, 236, 0.92),
+    -1px 0 0 rgba(250, 246, 236, 0.92);
+  transition: color 160ms ease;
+  will-change: transform;
+}
+
+.pinCompact:hover {
+  color: #8f2d21;
+}
+
+.pinCompact:focus-visible {
+  outline: 2px solid #2b5443;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.pinNum {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 3px;
+  background: var(--stage-color, rgba(156, 52, 38, 0.9));
+  color: #fdfbf5;
+  font-size: 9.5px;
+  font-weight: 700;
+  font-family: var(--shijing-sans);
+  text-shadow: none;
+  box-shadow: 0 0 0 1.5px rgba(250, 246, 236, 0.92);
+}
+
+.pinName {
+  line-height: 1.25;
+}
+
+.starTooltip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(34, 46, 40, 0.92);
+  border: 1px solid rgba(244, 239, 226, 0.25);
+  color: #fbf8f0;
+  font-family: var(--shijing-serif);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 35;
+  box-shadow: 0 8px 18px -10px rgba(24, 34, 30, 0.55);
+  transition: opacity 150ms ease;
+  will-change: transform;
+}
+
+.mountainTag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 1px 4px;
+  border: none;
+  background: transparent;
+  color: rgba(45, 86, 70, 0.85);
+  font-family: var(--shijing-serif);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+  cursor: pointer;
+  z-index: 8;
+  text-shadow:
+    0 0 4px rgba(250, 246, 236, 0.96),
+    1px 1px 0 rgba(250, 246, 236, 0.9);
+  transition: color 160ms ease;
+  will-change: transform;
+}
+
+.mountainTag:hover {
+  color: #1f4d3b;
+}
+
+.waterTag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: rgba(46, 98, 120, 0.78);
+  font-family: var(--shijing-serif);
+  font-size: 10.5px;
+  font-style: italic;
+  letter-spacing: 0.16em;
+  text-shadow:
+    0 0 4px rgba(250, 246, 236, 0.98),
+    0 0 7px rgba(250, 246, 236, 0.92);
+  pointer-events: none;
+  z-index: 5;
+  will-change: transform;
+}
+
+.provinceTag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: rgba(94, 82, 66, 0.62);
+  font-family: var(--shijing-sans);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-shadow: 0 0 4px rgba(250, 246, 236, 0.96);
+  pointer-events: none;
+  z-index: 4;
+  will-change: transform;
+}
+
+/* Muted classical poetry city labels (长安 / 洛阳 / 成都 / 金陵 / 杭州...) */
+.coreCityTag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 4px;
+  border: none;
+  background: transparent;
+  color: rgba(54, 45, 34, 0.82);
+  font-family: var(--shijing-serif);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  z-index: 8;
+  text-shadow:
+    0 0 4px rgba(250, 246, 236, 0.98),
+    0 0 7px rgba(250, 246, 236, 0.94),
+    1px 0 0 rgba(250, 246, 236, 0.9);
+  transition: color 150ms ease;
+  will-change: transform;
+}
+
+.coreCityTag::before {
+  content: '';
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(156, 52, 38, 0.72);
+  box-shadow: 0 0 0 1.5px rgba(250, 246, 236, 0.9);
+  flex-shrink: 0;
+}
+
+.coreCityTag:hover {
+  color: #9c3426;
+}
+
+/* Clickable cinnabar calligraphy route caption (replays traveler) */
+.routeArcBadge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: #8c3124;
+  font-family: var(--shijing-serif);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-style: italic;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  cursor: pointer;
+  z-index: 25;
+  text-shadow:
+    0 0 4px rgba(250, 246, 236, 0.98),
+    0 0 8px rgba(250, 246, 236, 0.96),
+    1px 1px 0 rgba(250, 246, 236, 0.94),
+    -1px -1px 0 rgba(250, 246, 236, 0.94);
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+  will-change: transform;
+}
+
+.routeArcBadge:hover {
+  background: rgba(251, 247, 236, 0.92);
+  border-color: rgba(156, 52, 38, 0.34);
+  box-shadow: 0 2px 8px rgba(45, 38, 28, 0.14);
+}
+
+.routeReplayIcon {
+  font-style: normal;
+  font-size: 10.5px;
+  opacity: 0.72;
+  transition:
+    opacity 150ms ease,
+    transform 220ms ease;
+}
+
+.routeArcBadge:hover .routeReplayIcon {
+  opacity: 1;
+  transform: rotate(-180deg);
+}
+
+/* Hand-painted Song-watercolor scholar / skiff gliding along the active 3D route */
+.routeTraveler {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  z-index: 28;
+  user-select: none;
+  will-change: transform, opacity;
+  transition: filter 160ms ease;
+}
+
+.routeTraveler:hover {
+  filter: brightness(1.04) drop-shadow(0 2px 8px rgba(156, 52, 38, 0.34));
+}
+
+.routeTraveler:focus-visible {
+  outline: 2px solid #9c3426;
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+
+.travelerShell {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  filter: drop-shadow(0 0 1.4px rgba(251, 247, 236, 0.96))
+    drop-shadow(0 2px 3px rgba(32, 38, 33, 0.28));
+  transition:
+    opacity 220ms ease,
+    filter 220ms ease;
+}
+
+.travelerShell[data-occluded='true'] {
+  opacity: 0.42;
+  filter: drop-shadow(0 0 2px rgba(244, 240, 230, 0.9)) blur(0.35px);
+}
+
+.travelerShadow {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(38, 43, 38, 0.36) 0%,
+    rgba(38, 43, 38, 0) 72%
+  );
+  pointer-events: none;
+}
+
+.travelerFlip {
+  transform-origin: 50% 50%;
+  transition: transform 180ms ease;
+}
+
+.travelerFlip[data-facing='left'] {
+  transform: scaleX(-1);
+}
+
+.travelerTilt {
+  transform-origin: 50% 88%;
+  transition: transform 220ms ease;
+}
+
+.travelerTilt[data-posture='descend'] {
+  transform: rotate(-6.5deg);
+}
+
+.travelerViewport {
+  position: relative;
+  overflow: hidden;
+  will-change: transform;
+}
+
+.travelerSheetImg {
+  display: block;
+  height: 100%;
+  max-width: none;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.travelerViewport[data-anim='walk'] .travelerSheetImg {
+  width: 400%;
+  animation: travelerStep4 0.62s steps(4, end) infinite;
+}
+
+.travelerViewport[data-anim='descend'] .travelerSheetImg {
+  width: 400%;
+  animation: travelerStep4 0.48s steps(4, end) infinite;
+}
+
+.travelerViewport[data-anim='climb'] .travelerSheetImg {
+  width: 400%;
+  animation: travelerStep4 0.84s steps(4, end) infinite;
+}
+
+.travelerViewport[data-anim='idle'] {
+  transform-origin: 50% 92%;
+  animation: travelerRestBreathe 3.2s ease-in-out infinite;
+}
+
+.travelerViewport[data-anim='idle'] .travelerSheetImg {
+  width: 100%;
+}
+
+.travelerViewport[data-anim='boat'] {
+  transform-origin: 50% 80%;
+  animation: travelerBoatGlide 1.56s ease-in-out infinite;
+}
+
+.travelerViewport[data-anim='boat'] .travelerSheetImg {
+  width: 400%;
+  animation: travelerStep4 0.78s steps(4, end) infinite;
+}
+
+.travelerViewport[data-anim='boat-fast'] {
+  transform-origin: 50% 80%;
+  animation: travelerBoatGlide 1.18s ease-in-out infinite;
+}
+
+.travelerViewport[data-anim='boat-fast'] .travelerSheetImg {
+  width: 400%;
+  animation: travelerStep4 0.58s steps(4, end) infinite;
+}
+
+.travelerViewport[data-anim='boat-slow'] {
+  transform-origin: 50% 80%;
+  animation: travelerBoatSlow 1.92s ease-in-out infinite;
+}
+
+.travelerViewport[data-anim='boat-slow'] .travelerSheetImg {
+  width: 400%;
+  animation: travelerStep4 0.94s steps(4, end) infinite;
+}
+
+.travelerViewport[data-anim='boat-idle'] {
+  transform-origin: 50% 82%;
+  animation: travelerBoatMoored 3.4s ease-in-out infinite;
+}
+
+.travelerViewport[data-anim='boat-idle'] .travelerSheetImg {
+  width: 100%;
+}
+
+@keyframes travelerStep4 {
+  from {
+    transform: translate3d(0%, 0, 0);
+  }
+  to {
+    transform: translate3d(-100%, 0, 0);
+  }
+}
+
+@keyframes travelerRestBreathe {
+  0%,
+  100% {
+    transform: translateY(0px) scaleY(1);
+  }
+  50% {
+    transform: translateY(-1.1px) scaleY(1.012);
+  }
+}
+
+@keyframes travelerBoatGlide {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(-1.1deg);
+  }
+  50% {
+    transform: translateY(-1.8px) rotate(1.2deg);
+  }
+}
+
+@keyframes travelerBoatSlow {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(-1.8deg);
+  }
+  50% {
+    transform: translateY(-2.3px) rotate(1.9deg);
+  }
+}
+
+@keyframes travelerBoatMoored {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(-0.6deg);
+  }
+  50% {
+    transform: translateY(-1.1px) rotate(0.7deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .travelerViewport,
+  .travelerSheetImg {
+    animation: none !important;
+  }
+}
+
+.topOverlays {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 40;
+}
+
+.statusOverlay {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 7px;
+  border-radius: 999px;
+  background: rgba(252, 249, 242, 0.9);
+  border: 1px solid rgba(114, 100, 77, 0.22);
+  backdrop-filter: blur(8px);
+}
+
+.sealBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #9c3426;
+  color: #fdfaf2;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.statusText {
+  font-size: 12px;
+  color: #4b4337;
+}
+
+.layerToggles {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(252, 249, 242, 0.92);
+  border: 1px solid rgba(114, 100, 77, 0.22);
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+}
+
+.layerDivider {
+  width: 1px;
+  height: 14px;
+  margin: 0 2px;
+  background: rgba(114, 100, 77, 0.24);
+  flex-shrink: 0;
+}
+
+.layerBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: #4f463a;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 180ms ease,
+    color 180ms ease;
+}
+
+.layerBtn:focus-visible {
+  outline: 2px solid #2b5443;
+  outline-offset: 1px;
+}
+
+.layerBtn[data-active='true'] {
+  background: #2b5443;
+  color: #fbf8f0;
+}
+
+.layerBtn:hover:not([data-active='true']) {
+  background: rgba(43, 84, 67, 0.1);
+}
+
+.paletteSwatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 252, 245, 0.8);
+  flex-shrink: 0;
+}
+
+.controls {
+  position: absolute;
+  left: 16px;
+  right: var(--controls-right, 16px);
+  bottom: var(--controls-bottom, 14px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+  z-index: 35;
+  transition:
+    right 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    bottom 180ms ease;
+}
+
+.bottomLeftStack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+}
+
+.legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: rgba(252, 249, 242, 0.92);
+  border: 1px solid rgba(114, 100, 77, 0.22);
+  backdrop-filter: blur(8px);
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: #4c4337;
+}
+
+/* Shape-differentiated cartographic legend glyphs */
+.legendGlyph {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  background: var(--glyph-color);
+  border-radius: 999px;
+}
+
+.legendGlyph[data-shape='city'] {
+  border-radius: 1.5px;
+  background: transparent;
+  border: 1.5px solid var(--glyph-color);
+  box-shadow:
+    inset 0 0 0 1.5px #fcf9f2,
+    inset 0 0 0 4px var(--glyph-color);
+}
+
+.legendGlyph[data-shape='frontier'] {
+  width: 7px;
+  height: 7px;
+  border-radius: 1px;
+  background: transparent;
+  border: 1.6px solid var(--glyph-color);
+  transform: rotate(45deg);
+}
+
+.legendGlyph[data-shape='mountain'] {
+  width: 0;
+  height: 0;
+  border-radius: 0;
+  background: transparent;
+  border-left: 4.5px solid transparent;
+  border-right: 4.5px solid transparent;
+  border-bottom: 8px solid var(--glyph-color);
+}
+
+.legendGlyph[data-shape='water'] {
+  background: transparent;
+  border: 1.5px solid var(--glyph-color);
+  box-shadow:
+    inset 0 0 0 1.5px #fcf9f2,
+    inset 0 0 0 4px var(--glyph-color);
+}
+
+.zoomBtns {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(252, 249, 242, 0.92);
+  border: 1px solid rgba(114, 100, 77, 0.22);
+  backdrop-filter: blur(8px);
+  pointer-events: auto;
+}
+
+.zoomBtns button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #3a3329;
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+
+.zoomBtns button:hover {
+  background: rgba(43, 84, 67, 0.12);
+}
+
+.zoomBtns button[aria-pressed='true'] {
+  background: #2b5443;
+  color: #fffdf8;
+}
+
+.zoomBtns button:focus-visible {
+  outline: 2px solid #2b5443;
+  outline-offset: 1px;
+}

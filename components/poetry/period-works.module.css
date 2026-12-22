@@ -1,0 +1,105 @@
+.selector {
+  margin: 16px 0;
+}
+.selector label {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-weight: 600;
+  color: #295743;
+}
+.selector select {
+  min-width: 0;
+  max-width: 100%;
+  font-weight: 400;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #d8cfbd;
+  background: #fffdf8;
+  cursor: pointer;
+}
+.selector .period {
+  margin-top: 12px;
+}
+.period {
+  flex: none;
+  padding: 14px;
+  border-radius: 14px;
+  background: #fffcf5;
+  border: 1px solid #dcd5c6;
+  color: #29372e;
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.period header,
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 6px;
+}
+.period header {
+  color: #30614c;
+}
+.period h3 {
+  margin-top: 5px;
+  font: 700 17px/1.5 var(--shijing-serif);
+}
+.period small {
+  font-size: 12px;
+  color: #7d5236;
+}
+.period p {
+  margin: 4px 0;
+  color: #615849;
+}
+.period article {
+  border-top: 1px solid #e7dfce;
+  margin-top: 10px;
+  padding-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 16px;
+}
+.title,
+.period .quote,
+.period details[open] {
+  width: 100%;
+}
+.title strong {
+  font-size: 15px;
+}
+.period .quote,
+.text {
+  font: 15px/1.8 var(--shijing-serif);
+  color: #342e26;
+  margin: 0;
+}
+.period article:has(details[open]) .quote {
+  display: none;
+}
+.text {
+  white-space: pre-line;
+  padding: 8px 0;
+}
+.period summary,
+.period button,
+.period a {
+  color: #265b48;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+}
+.period summary:hover,
+.period a:hover {
+  text-decoration: underline;
+}
+
+.period .related {
+  margin-top: 12px;
+  padding-top: 9px;
+  border-top: 1px solid #dcd5c6;
+}

@@ -24,20 +24,29 @@
   gap: 8px;
 }
 .scope .notebookTrigger {
+  position: absolute;
+  top: 72px;
+  right: 0;
   pointer-events: auto;
   display: inline-flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  margin-top: 72px;
   padding: 12px 6px;
   width: 38px;
   border-radius: 12px 0 0 12px;
   min-height: 104px;
   box-shadow: 0 3px 12px rgb(40 53 47 / 8%);
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease,
+    visibility 0s;
 }
-.scope .notebookTrigger[hidden] {
-  display: none;
+.notebookAnchor[data-open='true'] .notebookTrigger {
+  transform: translateX(100%);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 .pending {
   border-left: 3px solid var(--sn-red, #974e40);
@@ -309,9 +318,24 @@
   background: var(--sn-paper);
   box-shadow: 0 8px 28px rgb(40 53 47 / 14%);
   overflow: hidden;
+  transform: translateX(0);
+  opacity: 1;
+  visibility: visible;
+  transition:
+    transform 480ms cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 0s;
 }
-.notebook[hidden] {
-  display: none;
+.notebookAnchor[data-open='false'] .notebook {
+  transform: translateX(calc(100% + 16px));
+  visibility: hidden;
+  pointer-events: none;
+  transition-delay: 0s, 480ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .notebookAnchor .notebook,
+  .notebookAnchor .notebookTrigger {
+    transition: none;
+  }
 }
 .notebookHeader {
   display: flex;
@@ -325,6 +349,12 @@
   font-size: 19px;
 }
 .notebookHeader button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
   min-width: 44px;
   min-height: 44px;
 }

@@ -1,10 +1,40 @@
 'use client';
 
-import Link from 'next/link';
+import dynamic from 'next/dynamic';
+import Link, { useLinkStatus } from 'next/link';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, LoaderCircle, Search, X } from 'lucide-react';
-import type { PoetAuthorSearchResult } from '@/lib/poetry/author-types';
+import type { PoetAuthorSearchResult, PoetAuthorSummary } from '@/lib/poetry/author-types';
 import styles from './poets.module.css';
+
+const MotuanCompanion = dynamic(
+  () => import('@/components/poetry/motuan-companion').then((mod) => mod.MotuanCompanion),
+  { ssr: false },
+);
+
+function biographyHref(author: PoetAuthorSummary) {
+  const path = `/poets/${encodeURIComponent(author.name)}`;
+  return author.dynasty ? `${path}?dynasty=${encodeURIComponent(author.dynasty)}` : path;
+}
+
+let warmingDetailRoute = false;
+
+function BiographyLinkStatus() {
+  const { pending } = useLinkStatus();
+  return (
+    <span className={styles.cardArrow} role="status" aria-busy={pending}>
+      {pending ? (
+        <>
+          正在打开小传 <LoaderCircle size={13} className={styles.spin} aria-hidden="true" />
+        </>
+      ) : (
+        <>
+          览小传 <ArrowRight size={13} aria-hidden="true" />
+        </>
+      )}
+    </span>
+  );
+}
 
 export function PoetsDirectory({
   initialData,
@@ -22,6 +52,21 @@ export function PoetsDirectory({
   const [page, setPage] = useState(initialData.page);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [prefetchId, setPrefetchId] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Next disables Link prefetch in dev. Compile the shared [name] route once.
+    const first = data.authors[0];
+    if (process.env.NODE_ENV !== 'development' || !first || warmingDetailRoute) return;
+    warmingDetailRoute = true;
+    void fetch(biographyHref(first), { method: 'HEAD', priority: 'low' })
+      .then((response) => {
+        if (!response.ok) warmingDetailRoute = false;
+      })
+      .catch(() => {
+        warmingDetailRoute = false;
+      });
+  }, [data.authors]);
 
   const fetchAuthors = useCallback(
     async (nextQ: string, nextDynasty: string, nextPage: number) => {
@@ -180,11 +225,17 @@ export function PoetsDirectory({
           <>
             <div className={styles.grid}>
               {data.authors.map((author) => {
-                const href = author.dynasty
-                  ? `/poets/${encodeURIComponent(author.name)}?dynasty=${encodeURIComponent(author.dynasty)}`
-                  : `/poets/${encodeURIComponent(author.name)}`;
+                const prepareBiography = () => setPrefetchId(author.id);
                 return (
-                  <Link key={author.id} href={href} className={styles.card}>
+                  <Link
+                    key={author.id}
+                    href={biographyHref(author)}
+                    className={styles.card}
+                    prefetch={prefetchId === author.id ? true : null}
+                    onMouseEnter={prepareBiography}
+                    onFocus={prepareBiography}
+                    onTouchStart={prepareBiography}
+                  >
                     <div>
                       <div className={styles.cardTop}>
                         <div className={styles.poetIdentity}>
@@ -211,9 +262,7 @@ export function PoetsDirectory({
                           </span>
                         ))}
                       </span>
-                      <span className={styles.cardArrow}>
-                        览小传 <ArrowRight size={13} />
-                      </span>
+                      <BiographyLinkStatus />
                     </div>
                   </Link>
                 );
@@ -246,6 +295,11 @@ export function PoetsDirectory({
           </>
         )}
       </div>
+      <MotuanCompanion
+        hostSignal={{ scopeKey: 'poets-directory' }}
+        defaultCorner="bottom-right"
+        defaultBottomOffset={20}
+      />
     </main>
   );
 }

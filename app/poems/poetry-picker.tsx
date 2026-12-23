@@ -382,11 +382,7 @@ export function PoetryPicker({
                 )}
               </label>
               <div className={styles.resultHeading} aria-live="polite">
-                <Link
-                  href={'/poets?' + new URLSearchParams({ mode: 'works', q: query, collection })}
-                >
-                  按作者、朝代或体裁筛选 →
-                </Link>
+                <Link href="/poets">去飞天列传按朝代浏览诗人 →</Link>
                 <span>
                   {loading
                     ? t('poetry.searching')

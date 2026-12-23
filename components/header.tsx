@@ -24,6 +24,7 @@ interface HeaderProps {
   readonly stageViewMode?: ClassroomStageViewMode;
   readonly onStageViewModeChange?: (mode: ClassroomStageViewMode) => void;
   readonly filmTitle?: string;
+  readonly motuanAnchor?: (node: HTMLSpanElement | null) => void;
 }
 
 /**
@@ -49,6 +50,7 @@ export function Header({
   stageViewMode,
   onStageViewModeChange,
   filmTitle,
+  motuanAnchor,
 }: HeaderProps) {
   const { t } = useI18n();
   const router = useRouter();
@@ -96,6 +98,8 @@ export function Header({
     </div>
   ) : null;
 
+  const petAnchor = motuanAnchor && <span className="shrink-0 empty:hidden" ref={motuanAnchor} />;
+
   if (workbenchControls) {
     return (
       <ClassroomFullHeader
@@ -110,6 +114,7 @@ export function Header({
         actions={
           <div className="flex items-center gap-2">
             {dualStageSwitch}
+            {petAnchor}
             <HeaderControls
               variant="compact"
               showGlobalControls={false}
@@ -171,6 +176,7 @@ export function Header({
               </h1>
             </div>
           )}
+          {petAnchor}
         </div>
 
         {dualStageSwitch}

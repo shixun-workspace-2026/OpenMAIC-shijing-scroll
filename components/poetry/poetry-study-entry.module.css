@@ -70,10 +70,10 @@
   min-height: clamp(3.5rem, 5vw, 3.9rem);
   gap: 0.56rem;
   padding: 0.31rem;
-  border: 1px solid #927c5c94;
+  border: 1px solid rgba(116, 94, 68, 0.28);
   border-radius: 999px;
-  box-shadow: 0 9px 30px #48372018, inset 0 1px #fffefa;
-  background: #fffbf0f7;
+  box-shadow: 0 9px 30px rgba(72, 55, 32, 0.08), inset 0 1px #fffefa;
+  background: rgba(255, 251, 240, 0.94);
   color: #302f25;
 }
 .searchRow:focus-within {
@@ -140,12 +140,13 @@
   align-items: center;
   gap: 0.48rem;
   min-height: 2.62rem;
-  padding: 0.36rem 0.86rem;
-  border: 1px solid #947d5c62;
+  padding: 0.36rem 0.9rem;
+  border: 1px solid rgba(116, 94, 68, 0.22);
   border-radius: 999px;
-  background: #fff9eed9;
+  background: rgba(255, 250, 240, 0.86);
   color: #453a2b;
   font: 700 1.02rem/1.25 var(--shijing-calligraphy);
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 .shortcuts a:hover,
 .entry .sampleButton:hover:not(:disabled) {
@@ -348,9 +349,9 @@
   overflow: auto;
   overscroll-behavior: contain;
   background: #fffdf6;
-  border: 1px solid #a79476;
-  border-radius: 1.15rem;
-  box-shadow: 0 14px 30px #382f2533;
+  border: 1px solid rgba(116, 94, 68, 0.24);
+  border-radius: 1rem;
+  box-shadow: 0 14px 30px rgba(56, 47, 37, 0.14);
   color: var(--shijing-ink);
 }
 .matches li {

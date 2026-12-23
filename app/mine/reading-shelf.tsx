@@ -206,7 +206,7 @@ export function ReadingShelf() {
           {needle ? (
             <button onClick={() => setQuery('')}>清除关键词</button>
           ) : (
-            <ShijingLink href="/poets?mode=works">
+            <ShijingLink href="/poems">
               去选一首诗 <ArrowRight size={16} />
             </ShijingLink>
           )}

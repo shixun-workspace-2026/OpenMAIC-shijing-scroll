@@ -748,3 +748,9 @@
     transition: none !important;
   }
 }
+
+@media (max-width: 767px), (max-width: 1023px) and (max-height: 499px) {
+  body:has([data-classroom-notebook][aria-hidden='false']) .root {
+    display: none;
+  }
+}

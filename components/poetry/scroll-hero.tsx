@@ -50,6 +50,42 @@ const artworkStyle = {
   '--scroll-panel-share': `${100 / panelCount}%`,
 } as CSSProperties;
 
+function ScrollPanel({ src, index }: { src: string; index: number }) {
+  const slot = useRef<HTMLDivElement>(null);
+  const [requested, request] = useState(false);
+  useEffect(() => {
+    const node = slot.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting || entry.intersectionRatio < 0.01) return;
+      request(true);
+      observer.disconnect();
+    }, { threshold: 0.01 });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={slot} className={styles.panel}>
+      {requested && (
+        <Image
+          src={src}
+          alt=""
+          width={SCROLL_PANEL_WIDTH * 2}
+          height={SCROLL_HEIGHT * 2}
+          unoptimized
+          draggable={false}
+          onError={(event) => {
+            const image = event.currentTarget;
+            const original = '/poetry/scroll/ink/panel-' + String(index + 1).padStart(2, '0') + '.webp';
+            if (image.getAttribute('src') !== original) image.src = original;
+          }}
+          data-scroll-panel={index + 1}
+        />
+      )}
+    </div>
+  );
+}
+
 function verseLines(poet: ScrollPoet) {
   return poet.slug === 'li-qingzhao'
     ? ['知否，知否，', '应是绿肥红瘦。']
@@ -633,23 +669,7 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
         <div className={styles.artwork} style={artworkStyle} data-scroll-motion="scenes">
           <div className={styles.panels} aria-hidden="true">
             {panels.map((src, index) => (
-              <Image
-                key={src}
-                src={src}
-                alt=""
-                className={styles.panel}
-                width={SCROLL_PANEL_WIDTH * 2}
-                height={SCROLL_HEIGHT * 2}
-                unoptimized
-                draggable={false}
-                loading="lazy"
-                onError={(event) => {
-                  const panel = event.currentTarget;
-                  const original = `/poetry/scroll/ink/panel-${String(index + 1).padStart(2, '0')}.webp`;
-                  if (panel.getAttribute('src') !== original) panel.src = original;
-                }}
-                data-scroll-panel={index + 1}
-              />
+              <ScrollPanel key={src} src={src} index={index} />
             ))}
           </div>
           {scrollPoets.map(({ slug }) => {

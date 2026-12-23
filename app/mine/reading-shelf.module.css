@@ -20,20 +20,35 @@
   flex-wrap: wrap;
   justify-content: space-between;
 }
+.heading {
+  gap: 0.75rem 1rem;
+}
+.modes {
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--shijing-rule);
+  background: rgba(252, 250, 244, 0.85);
+}
 .shelf button,
 .empty a {
-  font: 500 0.95rem/1.5 var(--shijing-sans);
+  font: 500 0.9rem/1.45 var(--shijing-sans);
   justify-content: center;
-  min-height: 2.75rem;
-  padding: 0.42rem 0.7rem;
-  border-radius: 0.25rem;
+  min-height: 2.35rem;
+  padding: 0.32rem 0.85rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--shijing-muted);
   cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 .shelf button[aria-pressed='true'] {
   color: var(--shijing-seal);
 }
 .modes button[aria-pressed='true'] {
-  background: #893f3110;
+  background: rgba(139, 66, 54, 0.1);
+  color: var(--shijing-seal);
+  font-weight: 600;
 }
 .shelf button:disabled {
   opacity: 0.6;
@@ -41,8 +56,6 @@
 .shelf button:hover,
 .shelf .poem:hover strong {
   color: var(--shijing-seal);
-  text-decoration: underline;
-  text-underline-offset: 0.22em;
 }
 .shelf :is(button, a, input):focus-visible {
   outline: 2px solid var(--shijing-seal);
@@ -50,28 +63,40 @@
 }
 .search {
   border: 1px solid var(--shijing-rule);
-  border-radius: 3px;
-  min-height: 2.75rem;
-  padding-inline: 0.75rem;
-  background: #fffdf6;
+  border-radius: 999px;
+  min-height: 2.5rem;
+  width: min(100%, 17.5rem);
+  padding-inline: 0.85rem;
+  background: var(--shijing-panel);
+  color: var(--shijing-muted);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.search:focus-within {
+  border-color: rgba(32, 63, 57, 0.42);
+  box-shadow: 0 0 0 3px rgba(32, 63, 57, 0.08);
 }
 .search input {
   flex: 1;
   min-width: 0;
   width: 100%;
-  font: 400 1rem/1.6 var(--shijing-sans);
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--shijing-ink);
+  font: 400 0.92rem/1.5 var(--shijing-sans);
 }
 .hint,
 .notice {
-  font: 400 0.875rem/1.75 var(--shijing-sans);
-  color: #63594b;
-  margin-block: 0.5rem 1rem;
+  font: 400 0.84rem/1.7 var(--shijing-sans);
+  color: var(--shijing-muted);
+  margin-block: 0.65rem 1.05rem;
   overflow-wrap: anywhere;
 }
 .notice {
-  padding: 0.4rem 0.85rem;
-  background: #f4eddd;
-  border-left: 2px solid var(--shijing-seal);
+  padding: 0.5rem 0.95rem;
+  border-radius: 8px;
+  background: rgba(244, 237, 221, 0.78);
+  border-left: 2.5px solid var(--shijing-seal);
 }
 .notice button,
 .hint button {
@@ -83,72 +108,113 @@
   padding: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.9rem;
+  gap: 0.95rem;
 }
 .list li {
-  background: #fffdf6;
+  position: relative;
+  background: var(--shijing-panel);
   border: 1px solid var(--shijing-rule);
-  padding: 0.85rem 1.2rem;
+  border-radius: 10px;
+  padding: 0.95rem 1.15rem 0.95rem 1.35rem;
   align-items: flex-start;
-  gap: 0;
+  gap: 0.5rem;
+  box-shadow: 0 4px 14px rgba(58, 44, 24, 0.038);
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+.list li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.9rem;
+  bottom: 0.9rem;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: rgba(139, 66, 54, 0.26);
+  transition: background-color 160ms ease;
+}
+.list li:hover {
+  transform: translateY(-1px);
+  border-color: rgba(116, 94, 68, 0.3);
+  box-shadow: 0 10px 24px rgba(58, 44, 24, 0.07);
+}
+.list li:hover::before {
+  background: var(--shijing-seal);
 }
 .list li button {
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   white-space: nowrap;
-  padding: 0.2rem;
+  padding: 0.25rem 0.6rem;
+  min-height: 2rem;
+  border: 1px solid var(--shijing-rule);
+  background: rgba(247, 243, 233, 0.6);
+}
+.list li button:hover {
+  border-color: rgba(139, 66, 54, 0.35);
+  background: rgba(139, 66, 54, 0.06);
 }
 .poem {
   display: grid;
-  gap: 0.5rem;
+  gap: 0.35rem;
   min-width: 0;
   flex: 1;
-  padding-block: 0.4rem;
+  padding-block: 0.15rem;
   text-decoration: none;
+  color: inherit;
 }
 .byline {
-  font: 400 0.85rem/1.6 var(--shijing-sans);
-  color: #585c52;
+  font: 400 0.8rem/1.55 var(--shijing-sans);
+  color: var(--shijing-muted);
   overflow-wrap: anywhere;
 }
 .byline small {
   display: inline-block;
-  font-size: 0.79rem;
-  margin-left: 0.25rem;
-  color: #746553;
+  font-size: 0.74rem;
+  margin-left: 0.3rem;
+  color: #857867;
 }
 .poem strong,
 .empty h2 {
-  font: 600 clamp(1.2rem, 2.5vw, 1.45rem)/1.5 var(--shijing-serif);
+  font: 600 clamp(1.15rem, 2.2vw, 1.38rem)/1.45 var(--shijing-serif);
+  color: var(--shijing-ink);
   overflow-wrap: anywhere;
+  transition: color 140ms ease;
 }
 .preview {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 400 1rem/1.8 var(--shijing-serif);
-  color: #495c51;
+  font: 400 0.96rem/1.75 var(--shijing-serif);
+  color: #4a5950;
 }
 .empty {
   display: grid;
   justify-items: center;
-  gap: 0.75rem;
-  padding: clamp(1.2rem, 4vw, 3rem);
-  background: #fffdf6;
-  border: 1px solid var(--shijing-rule);
+  gap: 0.65rem;
+  padding: clamp(1.6rem, 4vw, 3rem);
+  background: rgba(252, 250, 244, 0.8);
+  border: 1px dashed var(--shijing-rule);
+  border-radius: 12px;
   text-align: center;
+  color: var(--shijing-muted);
+}
+.empty > svg {
+  color: rgba(139, 66, 54, 0.55);
 }
 .empty p {
   margin: 0;
-  color: #5d6056;
+  color: var(--shijing-muted);
 }
 .empty :is(a, button) {
-  background: #27483e;
-  color: #fffaf1;
-  padding-inline: 1rem;
+  margin-top: 0.35rem;
+  background: var(--shijing-moss);
+  color: #fffdf8;
+  border-radius: 8px;
+  padding: 0.45rem 1.15rem;
+  text-decoration: none;
 }
 .empty :is(a, button):hover {
-  background: #1b382e;
-  color: white;
+  background: var(--shijing-moss-hover);
+  color: #fff;
 }
 @media (max-width: 48rem) {
   .list {
@@ -157,15 +223,12 @@
   .search {
     width: 100%;
   }
-  .modes {
-    gap: 0.25rem;
-  }
   .modes button {
-    font-size: 0.87rem;
-    padding-inline: 0.45rem;
+    font-size: 0.84rem;
+    padding-inline: 0.65rem;
   }
   .list li {
-    padding: 0.75rem;
+    padding: 0.85rem 0.95rem 0.85rem 1.1rem;
   }
   .byline small {
     display: block;

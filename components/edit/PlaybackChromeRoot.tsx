@@ -351,6 +351,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     );
 
     const [yunjianOpenRequest, setYunjianOpenRequest] = useState(0);
+    const [classroomPetAnchor, setClassroomPetAnchor] = useState<HTMLSpanElement | null>(null);
 
     // Dual-stage classroom mode: full poetry recitation video <-> PPT slide lecture.
     // Whenever a classroom contains generated video clips, enter on 'recitation' first
@@ -1938,6 +1939,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     useEffect(() => {
       const onKeyDown = (event: KeyboardEvent) => {
         if (event.defaultPrevented) return;
+        if (event.target instanceof Element && event.target.closest("dialog")) return;
         // Let modifier-key combos (Ctrl+C, Ctrl+S, etc.) pass through to the browser
         if (event.ctrlKey || event.metaKey || event.altKey) return;
         if (isTextEntryTarget(event.target) || isTextEntryTarget(document.activeElement)) {
@@ -2097,6 +2099,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
               stageViewMode={hasPoetryFilm ? effectiveStageViewMode : undefined}
               onStageViewModeChange={hasPoetryFilm ? handleStageViewModeChange : undefined}
               filmTitle={poetryFilmManifest?.title}
+              motuanAnchor={hasPoetryFilm ? setClassroomPetAnchor : undefined}
             />
           )}
 
@@ -2172,6 +2175,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                 manifest={poetryFilmManifest}
                 active={effectiveStageViewMode === 'recitation'}
                 ttsEnabled={ttsEnabled && !ttsMuted}
+                allowBrowserFallback={!ttsMuted && poetryFilmManifest.stageId.startsWith("stage-shijing-fengqiao-v1-")}
                 ttsProviderId={ttsCapability?.providerId}
                 pauseRequest={recitationPauseRequest}
                 togglePlayRequest={recitationTogglePlayRequest}
@@ -2234,6 +2238,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                   key={`motuan-${stage.id}`}
                   defaultCorner="bottom-left"
                   defaultBottomOffset={206}
+                  compactAnchor={classroomPetAnchor}
                   hostSignal={{
                     scopeKey: stage.id,
                     classroomMediaStatus: ((): MotuanClassroomMediaStatus => {

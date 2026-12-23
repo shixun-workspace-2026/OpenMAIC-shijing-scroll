@@ -168,7 +168,7 @@
   height: 42px;
   padding: 0 38px 0 40px;
   border-radius: 999px;
-  border: 1px solid #d5d6ce;
+  border: 1px solid var(--pt-rule);
   background: var(--pt-surface);
   color: var(--pt-ink);
   font-size: 14px;
@@ -491,10 +491,10 @@
 .bioCard {
   position: relative;
   padding: 32px 36px;
-  border-radius: 18px;
+  border-radius: 14px;
   border: 1px solid var(--pt-rule);
   background: radial-gradient(circle at 86% 18%, #fcfaf3 0%, #fffdf8 52%, #f8f4ea 100%);
-  box-shadow: 0 10px 30px rgb(40 53 47 / 6%);
+  box-shadow: var(--shijing-shadow);
   margin-bottom: 28px;
 }
 
@@ -502,8 +502,8 @@
   content: '';
   position: absolute;
   inset: 10px;
-  border: 1px solid rgb(135 142 134 / 18%);
-  border-radius: 11px;
+  border: 1px solid rgba(138, 114, 82, 0.13);
+  border-radius: 9px;
   pointer-events: none;
 }
 
@@ -593,7 +593,7 @@
 }
 
 .actionSecondary {
-  border: 1px solid #d4d6cd;
+  border: 1px solid var(--pt-rule);
   background: var(--pt-surface);
   color: var(--pt-ink);
 }
@@ -647,7 +647,7 @@
   gap: 4px;
   padding: 2px 10px;
   border-radius: 999px;
-  border: 1px solid #d6d3c7;
+  border: 1px solid var(--pt-rule);
   background: var(--pt-surface);
   color: var(--pt-ink);
   text-decoration: none;
@@ -890,7 +890,7 @@
 .stateBox {
   padding: 44px 24px;
   border-radius: 14px;
-  border: 1px dashed #d6d5cc;
+  border: 1px dashed var(--pt-rule);
   background: rgb(255 253 248 / 70%);
   text-align: center;
   color: var(--pt-muted);

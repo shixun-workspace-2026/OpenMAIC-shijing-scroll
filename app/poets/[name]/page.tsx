@@ -41,6 +41,12 @@ export default async function PoetDetailPage({
   const dynasty = query.dynasty ?? '';
   const q = query.q ?? '';
   const page = Math.max(1, Number.parseInt(query.page ?? '1', 10) || 1);
+  const back =
+    typeof query.catalog === 'string' && query.catalog.startsWith('/poets/gallery?')
+      ? query.catalog.replace('/poets/gallery?', '/poets?')
+      : typeof query.catalog === 'string' && query.catalog.startsWith('/poets?')
+        ? query.catalog
+        : '/poets';
 
   const detail = await readPoetryAuthorDetail(decodedName, {
     dynasty,
@@ -60,7 +66,7 @@ export default async function PoetDetailPage({
             <p className={styles.subtitle}>
               馆藏传记与诗库中暂未检索到该作者，可以回诗人列传搜一搜其他名家。
             </p>
-            <Link href="/poets" className={styles.actionPrimary} style={{ marginTop: 8 }}>
+            <Link href={back} className={styles.actionPrimary} style={{ marginTop: 8 }}>
               <ArrowLeft size={15} />
               返回诗人列传
             </Link>
@@ -71,5 +77,12 @@ export default async function PoetDetailPage({
   }
 
   const itinerary = await readStoredPoetItinerary(detail.author.name, detail.author.dynasty);
-  return <PoetBiography key={detail.author.id} initialData={detail} initialItinerary={itinerary} />;
+  return (
+    <PoetBiography
+      key={detail.author.id}
+      initialData={detail}
+      initialItinerary={itinerary}
+      back={back}
+    />
+  );
 }

@@ -1,3 +1,4 @@
+import { featuredAuthorFor } from '@/lib/poetry/featured-author-aliases';
 import { parseLookup, simplifyLookup } from './poetry-lookup';
 import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
 import type { LibraryPoem, PoetrySearchResult } from '@/lib/poetry/library-types';
@@ -168,17 +169,19 @@ export async function readLibraryPoem(id: string): Promise<LibraryPoem | null> {
 export async function resolvePoetryQuery(query: string, allowSplit = true): Promise<string> {
   const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
   const { terms, normalized } = parseLookup(query);
-  const results = '/poets?' + new URLSearchParams({ mode: 'works', q: query });
+  const results = '/poems?' + new URLSearchParams({ q: query });
   const read = (id: string) =>
     '/poems/' + encodeURIComponent(id) + '?' + new URLSearchParams({ catalog: results });
   const missed = '/poems?' + new URLSearchParams({ missed: query });
   if (!normalized) return missed;
+  const alias = featuredAuthorFor(query);
+  if (alias) return '/poets/' + encodeURIComponent(alias);
   if (terms.length === 1 && normalized.length <= 6) {
-    const names = await pool.query(
+    const names = await pool.query<{ name: string }>(
       'SELECT name FROM poetry_authors WHERE normalized_name=$1 LIMIT 1',
       [normalized],
     );
-    if (names.rows.length) return '/poets?' + new URLSearchParams({ mode: 'people', q: query });
+    if (names.rows.length) return '/poets/' + encodeURIComponent(names.rows[0].name);
   }
   const exact = await pool.query<{ id: string; author: string; title: string; body: string }>(
     `

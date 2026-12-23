@@ -9,14 +9,15 @@
   --shijing-panel: #fcfaf4;
   --shijing-ink: #252e29;
   --shijing-muted: #555c54;
-  --shijing-rule: #d8cdbd;
+  --shijing-rule: rgba(116, 94, 68, 0.17);
+  --shijing-rule-strong: rgba(116, 94, 68, 0.3);
   --shijing-seal: #8b4236;
   --shijing-moss: #203f39;
   --shijing-moss-hover: #23382e;
   --shijing-wash: radial-gradient(ellipse at 20% 12%, var(--shijing-panel), var(--shijing-paper) 60%);
-  --shijing-shadow: 0 10px 32px #49372312;
+  --shijing-shadow: 0 8px 26px rgba(58, 44, 24, 0.065);
   --shijing-hairline: 1px solid var(--shijing-rule);
-  --shijing-radius: .375rem;
+  --shijing-radius: .5rem;
   --shijing-art: url('/poetry/classical-gallery/summer-mountains.webp');
   --shijing-art-reading: url('/poetry/classical-gallery/rain-clearing.webp');
   --shijing-art-catalogue: url('/poetry/classical-gallery/sparrows.webp');

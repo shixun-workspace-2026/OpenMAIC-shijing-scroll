@@ -46,9 +46,9 @@ function getSingletonAudio(): HTMLAudioElement | null {
   if (typeof window === 'undefined') return null;
   const win = window as WindowWithBgm;
   if (!win.__shijingBgmAudio) {
-    const audio = new Audio(SHIJING_BGM_SRC);
+    const audio = new Audio();
     audio.loop = true;
-    audio.preload = 'auto';
+    audio.preload = 'none';
     audio.volume = 0;
     win.__shijingBgmAudio = audio;
   }
@@ -75,7 +75,7 @@ function readSavedVolume(): number {
 }
 
 export function ShijingBgmProvider({ children }: { readonly children: ReactNode }) {
-  const [enabled, setEnabledState] = useState(true);
+  const [enabled, setEnabledState] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [awaitingGesture, setAwaitingGesture] = useState(false);
   const [volume, setVolumeState] = useState(DEFAULT_VOLUME);
@@ -83,7 +83,7 @@ export function ShijingBgmProvider({ children }: { readonly children: ReactNode 
 
   const fadeRafRef = useRef<number | null>(null);
   const targetVolumeRef = useRef(DEFAULT_VOLUME);
-  const enabledRef = useRef(true);
+  const enabledRef = useRef(false);
   const duckedRef = useRef(false);
 
   const ducked = duckKeys.size > 0;
@@ -138,6 +138,7 @@ export function ShijingBgmProvider({ children }: { readonly children: ReactNode 
         return;
       }
       audio.volume = 0;
+      if (!audio.getAttribute("src")) audio.src = SHIJING_BGM_SRC;
       const playPromise = audio.play();
       if (playPromise && typeof playPromise.then === 'function') {
         playPromise

@@ -3,6 +3,8 @@
 import { ArrowRight, BookOpen, Search } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
+import { featuredAuthorFor } from '@/lib/poetry/featured-author-aliases';
+import { poetBioHref } from '@/lib/poetry/author-types';
 import { normalizePoetryQuery } from '@/lib/poetry/normalize-query';
 import type { LibraryPoemSummary, PoetrySearchResult } from '@/lib/poetry/library-types';
 import { recentPoems, useReader, type ShelfPoem } from '@/lib/poetry/reading-shelf';
@@ -23,6 +25,7 @@ export function PoetryStudyEntry({ onNavigate }: { onNavigate: (href: string) =>
   const [matches, setMatches] = useState<{ key: string; poems: LibraryPoemSummary[] } | null>(null);
   const [composing, setComposing] = useState(false);
   const typed = term.trim();
+  const matchedAuthor = featuredAuthorFor(typed);
   const open = focused && !composing && !searching && normalizePoetryQuery(typed).length >= 2;
   const suggestions = open && matches?.key === typed ? matches.poems : [];
   const request = useRef<AbortController | null>(null);
@@ -59,7 +62,7 @@ export function PoetryStudyEntry({ onNavigate }: { onNavigate: (href: string) =>
 
   function chooseSuggestion(poem: LibraryPoemSummary) {
     if (pending.current) return;
-    const ref = '/poets?' + new URLSearchParams({ mode: 'works', q: typed });
+    const ref = '/poems?' + new URLSearchParams({ q: typed });
     const here = new URL(location.href);
     here.searchParams.set('seek', typed);
     window.history.replaceState(null, '', here);
@@ -125,7 +128,7 @@ export function PoetryStudyEntry({ onNavigate }: { onNavigate: (href: string) =>
         <h1 id="home-seek-title">入画寻诗</h1>
         <form
           className={styles.form}
-          action="/poems"
+          action="/seek"
           onSubmit={(event) => void search(event)}
           role="search"
           aria-label="从诗库找诗"
@@ -227,6 +230,16 @@ export function PoetryStudyEntry({ onNavigate }: { onNavigate: (href: string) =>
             </ul>
           )}
         </form>
+        {matchedAuthor && (
+          <div className={styles.shortcuts} aria-label="字号检索">
+            <ShijingLink href={poetBioHref(matchedAuthor) || '/poets'}>
+              找诗人 · {matchedAuthor}
+            </ShijingLink>
+            <ShijingLink href={'/poems?' + new URLSearchParams({ q: typed })}>
+              找诗作 · {typed}
+            </ShijingLink>
+          </div>
+        )}
         <div className={styles.shortcuts}>
           <SampleClassroomButton onNavigate={onNavigate} />
           <ShijingLink href="/poems">选诗与录入</ShijingLink>

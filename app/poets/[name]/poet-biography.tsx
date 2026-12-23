@@ -1,7 +1,9 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useCallback, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useCallback, useMemo, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -10,34 +12,301 @@ import {
   ChevronRight,
   Compass,
   LoaderCircle,
+  MapPin,
   ScrollText,
   Search,
   X,
 } from 'lucide-react';
 import type { PoetAuthorDetailResult } from '@/lib/poetry/author-types';
+import { BiographyPeriods } from '@/components/poetry/period-works';
+import type { YunjianQuotedExcerpt } from '@/components/poetry/yunjian-study-agent';
+import { buildPoetryMapHref, findGeoLandmarksInText } from '@/lib/poetry/geo-gazetteer';
+import { findPoetItinerary, type PoetItinerary } from '@/lib/poetry/poet-itineraries';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import {
+  biographyGeography,
+  biographyMapHref,
+  biographyPoemLinks,
+  sameBiographyDynasty,
+} from '@/lib/poetry/biography-geography';
 import styles from '../poets.module.css';
 
-export function PoetBiography({
-  initialData,
-  back,
+const MotuanCompanion = dynamic(
+  () => import('@/components/poetry/motuan-companion').then((mod) => mod.MotuanCompanion),
+  { ssr: false },
+);
+const YunjianStudyAgent = dynamic(
+  () => import('@/components/poetry/yunjian-study-agent').then((mod) => mod.YunjianStudyAgent),
+  { ssr: false },
+);
+
+function extractMentionedPoemTitles(text: string, limit = 2): string[] {
+  const seen = new Set<string>();
+  const matches = text.matchAll(/《([^《》\n]{1,16})》/gu);
+  for (const match of matches) {
+    const title = match[1]?.trim();
+    if (title && !/传记|诗集|全集|文集|全唐诗|全宋词|新唐书|旧唐书|宋史/u.test(title)) {
+      seen.add(title);
+      if (seen.size >= limit) break;
+    }
+  }
+  return [...seen];
+}
+
+function BiographySentence({
+  sentence,
+  author,
+  original,
+  works,
+  onAskSentence,
+  itinerary,
 }: {
-  readonly back: string;
+  itinerary: PoetItinerary | null;
+  sentence: ReturnType<typeof biographyGeography>[number];
+  author: PoetAuthorDetailResult['author'];
+  original: boolean;
+  works: PoetAuthorDetailResult['poems'];
+  onAskSentence: (excerpt: YunjianQuotedExcerpt) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const context = {
+    poet: author.name,
+    dynasty: author.dynasty,
+    original,
+    sentenceId: sentence.id,
+    excerpt: sentence.text,
+  };
+  const from = `/poets/${encodeURIComponent(author.name)}?dynasty=${encodeURIComponent(author.dynasty)}${original ? '&original=1' : ''}#${sentence.id}`;
+  const places = [
+    ...new Map(sentence.mentions.map((m) => [m.place.id + ':' + (m.stopId ?? ''), m])).values(),
+  ];
+  const choices = [
+    ...sentence.eventStopIds.flatMap((stopId) => {
+      if (places.some((mention) => mention.stopId === stopId)) return [];
+      const stop = itinerary?.stops.find((item) => item.id === stopId);
+      return stop ? [{
+        kind: 'event' as const,
+        label: `查看${author.name}此期行迹：${stop.visitLabel ?? stop.stageNote}`,
+        detail: `${stop.yearLabel} · 生平事件`,
+        href: biographyMapHref({ ...context, stopIds: [stopId] }),
+      }] : [];
+    }),
+    ...places.map((mention) => {
+      const stop = mention.stopId
+        ? itinerary?.stops.find((item) => item.id === mention.stopId)
+        : undefined;
+      return {
+        kind: stop ? 'event' as const : 'place' as const,
+        label: stop
+          ? `查看此期行迹：${stop.visitLabel ?? stop.stageNote}`
+          : `查看地点：${mention.text}`,
+        detail: stop ? `${stop.yearLabel} · 生平事件` : mention.relation,
+        href: biographyMapHref({ ...context, mention }),
+      };
+    }),
+    ...biographyPoemLinks(sentence.text, author.name, from, works).map((item) => ({
+      kind: 'verse' as const,
+      label: item.verse,
+      detail: '诗句地理',
+      href: item.href,
+    })),
+  ];
+  const stopIds = [...new Set(places.flatMap((m) => (m.stopId ? [m.stopId] : [])))];
+  const journeyHref =
+    stopIds.length > 1 && /(?:自|从).+(?:赴|至|往|迁|徙)|(?:赴|迁往|迁至|徙至)/u.test(sentence.text)
+      ? biographyMapHref({ ...context, stopIds })
+      : null;
+  const selectedText = () => Boolean(window.getSelection()?.toString());
+  if (!choices.length)
+    return (
+      <span id={sentence.id} className={styles.bioSentence}>
+        {sentence.text}
+        {sentence.text.trim().length >= 8 && (
+          <button
+            type="button"
+            className={styles.bioAskCue}
+            onClick={() => onAskSentence({ id: sentence.id, text: sentence.text })}
+            title="请云间先生解读这句传记"
+          >
+            问先生
+          </button>
+        )}
+      </span>
+    );
+  const content = (
+    <>
+      {sentence.text}
+      <span className={styles.bioSentenceCue} aria-hidden="true">
+        {choices.length === 1
+          ? choices[0].kind === 'place' ? '查看地点 ↗'
+            : choices[0].kind === 'event' ? '查看此期行迹 ↗' : '查看诗句地理 ↗'
+          : '选择行迹或地点 ↗'}
+      </span>
+    </>
+  );
+  if (choices.length === 1)
+    return (
+      <a
+        id={sentence.id}
+        className={`${styles.bioSentence} ${styles.bioGeoSentence}`}
+        href={choices[0].href}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={choices[0].label}
+        onClick={(event) => {
+          if (selectedText()) event.preventDefault();
+        }}
+      >
+        {content}
+      </a>
+    );
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <span
+          id={sentence.id}
+          role="button"
+          tabIndex={0}
+          className={`${styles.bioSentence} ${styles.bioGeoSentence}`}
+          aria-label={`在舆图中查看本句：${sentence.text}`}
+          onClick={(event) => {
+            if (selectedText()) event.preventDefault();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              setOpen(true);
+            }
+          }}
+        >
+          {content}
+        </span>
+      </PopoverTrigger>
+      <PopoverContent
+        className={styles.bioGeoChooser}
+        align="start"
+        aria-label="选择本句地理内容"
+        onOpenAutoFocus={(event) => event.preventDefault()}
+      >
+        <strong>选择本句的行迹或地点</strong>
+        <p>{sentence.text}</p>
+        <div className={styles.bioGeoChoices}>
+          {choices.map((choice) => (
+            <a
+              key={choice.href}
+              href={choice.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setOpen(false)}
+            >
+              <span>{choice.label}</span>
+              <small>{choice.detail} ↗</small>
+            </a>
+          ))}
+          {journeyHref && (
+            <a
+              href={journeyHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setOpen(false)}
+            >
+              查看这段行程 ↗
+            </a>
+          )}
+          <button
+            type="button"
+            className={styles.bioGeoAskBtn}
+            onClick={() => {
+              setOpen(false);
+              onAskSentence({ id: sentence.id, text: sentence.text });
+            }}
+          >
+            <span>请云间先生解读本句</span>
+            <small>史传伴读 →</small>
+          </button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+export function PoetBiography({ initialData, initialItinerary, back = '/poets' }: {
   readonly initialData: PoetAuthorDetailResult;
+  readonly initialItinerary?: PoetItinerary | null;
+  readonly back?: string;
 }) {
   const [data, setData] = useState<PoetAuthorDetailResult>(initialData);
   const [poemQueryInput, setPoemQueryInput] = useState(initialData.query);
   const [activePoemQuery, setActivePoemQuery] = useState(initialData.query);
-  const [failed, setFailed] = useState(false);
   const [loadingPoems, setLoadingPoems] = useState(false);
-  const [showOriginal, setShowOriginal] = useState(false);
+  const searchParams = useSearchParams();
+  const [showOriginal, setShowOriginal] = useState(searchParams.get('original') === '1');
+  const [yunjianOpen, setYunjianOpen] = useState(false);
+  const [quotedExcerpt, setQuotedExcerpt] = useState<YunjianQuotedExcerpt | null>(null);
 
   const { author, alternates, poems, totalPoems, page, pageSize } = data;
+  const candidate = initialItinerary?.name === author.name ? initialItinerary : findPoetItinerary(author.name);
+  const itinerary = candidate && (!author.dynasty || sameBiographyDynasty(candidate.dynasty,author.dynasty)) ? candidate : null;
   const hasDistinctOriginal =
     Boolean(author.bioOriginal) && author.bioOriginal.trim() !== author.bio.trim();
 
+  const handleAskSentence = useCallback((excerpt: YunjianQuotedExcerpt) => {
+    setQuotedExcerpt(excerpt);
+    setYunjianOpen(true);
+  }, []);
+
+  const bioContextText = useMemo(() => {
+    const bioBody = (showOriginal && hasDistinctOriginal ? author.bioOriginal : author.bio).slice(
+      0,
+      2600,
+    );
+    const sampleTitles = poems
+      .slice(0, 12)
+      .map((p) => `《${p.title}》`)
+      .join('、');
+    return [
+      `诗人：${author.dynasty ? `${author.dynasty} · ` : ''}${author.name}`,
+      author.sources.length ? `文献来源：${author.sources.join('、')}` : '',
+      `馆藏作品数：${author.poemCount} 首`,
+      bioBody ? `小传正文：\n${bioBody}` : '（馆藏暂未收录独立小传正文）',
+      sampleTitles ? `馆藏部分作品：${sampleTitles}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }, [author, showOriginal, hasDistinctOriginal, poems]);
+
+  const bioQuickPrompts = useMemo(
+    () => [
+      `用三句话梳理${author.name}一生的命运转折`,
+      `${author.name}不同时期的诗风是怎么变化的？`,
+      `${author.name}与同时代哪些诗人交游最深？`,
+      `结合生平推荐最值得读的三首${author.name}代表作`,
+    ],
+    [author.name],
+  );
+
+  const bioPagePath = `/poets/${encodeURIComponent(author.name)}${author.dynasty ? `?dynasty=${encodeURIComponent(author.dynasty)}` : ''}`;
+  const biography = useMemo(
+    () =>
+      biographyGeography(
+        showOriginal && hasDistinctOriginal ? author.bioOriginal : author.bio,
+        author.name,
+        author.dynasty,
+        itinerary,
+      ),
+    [
+      showOriginal,
+      hasDistinctOriginal,
+      author.bioOriginal,
+      author.bio,
+      author.name,
+      author.dynasty,
+      itinerary,
+    ],
+  );
+
   const fetchPoems = useCallback(
     async (nextQ: string, nextPage: number) => {
-      setFailed(false);
       setLoadingPoems(true);
       try {
         const params = new URLSearchParams();
@@ -48,16 +317,9 @@ export function PoetBiography({
         const res = await fetch(
           `/api/poetry/authors/${encodeURIComponent(author.name)}?${params.toString()}`,
         );
-        if (!res.ok) throw new Error('作品加载失败');
+        if (!res.ok) return;
         const payload = (await res.json()) as PoetAuthorDetailResult;
         setData(payload);
-        const url = new URL(window.location.href);
-        url.searchParams.set('page', String(nextPage));
-        if (nextQ) url.searchParams.set('q', nextQ);
-        else url.searchParams.delete('q');
-        window.history.replaceState(null, '', url);
-      } catch {
-        setFailed(true);
       } finally {
         setLoadingPoems(false);
       }
@@ -79,29 +341,17 @@ export function PoetBiography({
   };
 
   const totalPages = Math.max(1, Math.ceil(totalPoems / pageSize));
-  const returnToBio =
-    '/poets/' +
-    encodeURIComponent(author.name) +
-    '?' +
-    new URLSearchParams({
-      dynasty: author.dynasty,
-      q: data.query,
-      page: String(page),
-      catalog: back,
-    });
-  const itineraryHref =
-    '/map?' + new URLSearchParams({ mode: 'poet', poet: author.name, from: returnToBio });
 
   return (
     <main className={`${styles.page} shijingTokens`} lang="zh-CN">
-      <div className={styles.container}>
+      <div className={`${styles.container} ${styles.biographyLayout}`}>
         <div className={styles.breadcrumb}>
           <Link href={back} className={styles.backLink}>
             <ArrowLeft size={15} />
             返回诗人列传
           </Link>
-          <Link href="#author-works" className={styles.backLink}>
-            查看{author.name}作品
+          <Link href={`/poems?q=${encodeURIComponent(author.name)}`} className={styles.backLink}>
+            去选诗阁检索「{author.name}」
             <ArrowRight size={14} />
           </Link>
         </div>
@@ -122,16 +372,20 @@ export function PoetBiography({
             </div>
 
             <div className={styles.bioActions}>
-              <Link href={itineraryHref} className={styles.actionSecondary}>
+              <Link
+                href={`/map?mode=poet&poet=${encodeURIComponent(author.name)}&journey=overview&from=${encodeURIComponent(`/poets/${author.name}?dynasty=${encodeURIComponent(author.dynasty)}`)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={styles.actionSecondary}
+              >
                 <Compass size={15} />
-                行迹图
+                查看一生行迹图
               </Link>
               <Link
                 href={`/poems?q=${encodeURIComponent(author.name)}`}
                 className={styles.actionPrimary}
               >
-                <BookOpen size={15} />
-                选诗开课
+                <BookOpen size={15} />选 TA 的诗生成课堂
               </Link>
             </div>
           </div>
@@ -154,7 +408,7 @@ export function PoetBiography({
               {alternates.map((alt) => (
                 <Link
                   key={alt.id}
-                  href={`/poets/${encodeURIComponent(alt.name)}?dynasty=${encodeURIComponent(alt.dynasty)}&catalog=${encodeURIComponent(back)}`}
+                  href={`/poets/${encodeURIComponent(alt.name)}?dynasty=${encodeURIComponent(alt.dynasty)}`}
                   className={styles.alternateLink}
                 >
                   {alt.dynasty || '历代'} · {alt.name}
@@ -166,7 +420,17 @@ export function PoetBiography({
 
           {author.hasBio ? (
             <p className={styles.bioBody}>
-              {showOriginal && hasDistinctOriginal ? author.bioOriginal : author.bio}
+              {biography.map((sentence) => (
+                <BiographySentence
+                  key={`${showOriginal}-${sentence.id}`}
+                  sentence={sentence}
+                  author={author}
+                  original={showOriginal}
+                  works={initialData.poems}
+                  itinerary={itinerary}
+                  onAskSentence={handleAskSentence}
+                />
+              ))}{' '}
             </p>
           ) : (
             <p className={styles.bioEmpty}>
@@ -175,6 +439,9 @@ export function PoetBiography({
             </p>
           )}
 
+          {itinerary && sameBiographyDynasty(itinerary.dynasty, author.dynasty) && (
+            <BiographyPeriods key={itinerary.id} poet={itinerary} />
+          )}
           <div className={styles.bioFooter}>
             <span>传记底本：chinese-poetry 开源古籍库（MIT）· 简体校读版</span>
             {hasDistinctOriginal && (
@@ -190,18 +457,14 @@ export function PoetBiography({
         </article>
 
         {/* Poet's Works in Library */}
-        <section
-          id="author-works"
-          className={styles.worksSection}
-          aria-labelledby="poet-works-title"
-        >
+        <section className={styles.worksSection} aria-labelledby="poet-works-title">
           <div className={styles.worksHeader}>
             <h2 id="poet-works-title" className={styles.worksTitle}>
               {author.name}作品集
               <span className={styles.worksSub}>
                 {activePoemQuery
                   ? `检索「${activePoemQuery}」命中 ${totalPoems.toLocaleString('zh-CN')} 首`
-                  : `共 ${totalPoems.toLocaleString('zh-CN')} 首 · 点选阅读原诗`}
+                  : `共 ${totalPoems.toLocaleString('zh-CN')} 首 · 点选即可校对生成声画课堂`}
               </span>
             </h2>
 
@@ -235,14 +498,7 @@ export function PoetBiography({
             )}
           </div>
 
-          {failed ? (
-            <div role="alert" className={styles.stateBox}>
-              作品加载失败，请重新检索。
-              <button type="button" className={styles.pageBtn} onClick={handleClearPoemSearch}>
-                查看全部作品
-              </button>
-            </div>
-          ) : loadingPoems ? (
+          {loadingPoems ? (
             <div className={styles.stateBox}>
               <LoaderCircle size={20} className={styles.spin} />
               <p>正在检阅 {author.name} 的作品…</p>
@@ -266,12 +522,7 @@ export function PoetBiography({
                 {poems.map((poem) => (
                   <Link
                     key={poem.id}
-                    href={
-                      '/poems/' +
-                      encodeURIComponent(poem.id) +
-                      '?catalog=' +
-                      encodeURIComponent(returnToBio)
-                    }
+                    href={`/poems?poemId=${encodeURIComponent(poem.id)}&q=${encodeURIComponent(poem.title)}`}
                     className={styles.poemCard}
                   >
                     <div>
@@ -288,7 +539,7 @@ export function PoetBiography({
                         {poem.dynasty} · {poem.author}
                       </span>
                       <span className={styles.cardArrow}>
-                        读原诗 <ArrowRight size={13} />
+                        校对并生成课堂 <ArrowRight size={13} />
                       </span>
                     </div>
                   </Link>
@@ -322,6 +573,62 @@ export function PoetBiography({
           )}
         </section>
       </div>
+
+      <MotuanCompanion
+        suspended={yunjianOpen}
+        hostSignal={{ scopeKey: `poet-bio-${author.name}` }}
+        defaultCorner="bottom-left"
+        defaultBottomOffset={20}
+        onRequestYunjian={() => setYunjianOpen(true)}
+        handoffPrompt="想深读传记典故或生平脉络？"
+        handoffLabel="请先生伴读"
+      />
+
+      <YunjianStudyAgent
+        open={yunjianOpen}
+        onOpen={() => setYunjianOpen(true)}
+        onClose={() => setYunjianOpen(false)}
+        scene="biography"
+        scopeKey={`bio:${author.dynasty}:${author.name}`}
+        roleSubtitle="史传伴读"
+        subjectLabel={`${author.dynasty ? `${author.dynasty} · ` : ''}${author.name}传`}
+        contextText={bioContextText}
+        greeting={`正在伴读「${author.dynasty ? `${author.dynasty} · ` : ''}${author.name}」小传。可以问我生平转折、职官年号、交游唱和，或点传记原句直接追问。`}
+        quickPrompts={bioQuickPrompts}
+        quotedExcerpt={quotedExcerpt}
+        onClearQuote={() => setQuotedExcerpt(null)}
+        defaultAnchor="bottom-right"
+        defaultBottomOffset={24}
+        renderReplyActions={(replyText) => {
+          const landmarks = findGeoLandmarksInText(replyText, 2);
+          const titles = extractMentionedPoemTitles(replyText, 2);
+          if (landmarks.length === 0 && titles.length === 0) return null;
+          return (
+            <>
+              {landmarks.map((lm) => (
+                <Link
+                  key={`lm-${lm.id}`}
+                  href={buildPoetryMapHref({ placeId: lm.id, from: bioPagePath })}
+                  className={styles.agentActionPill}
+                >
+                  <MapPin size={11} />
+                  舆图定位 · {lm.name}
+                </Link>
+              ))}
+              {titles.map((title) => (
+                <Link
+                  key={`poem-${title}`}
+                  href={`/poems?q=${encodeURIComponent(`${author.name} ${title}`)}`}
+                  className={styles.agentActionPill}
+                >
+                  <BookOpen size={11} />
+                  去选诗阁查《{title}》
+                </Link>
+              ))}
+            </>
+          );
+        }}
+      />
     </main>
   );
 }

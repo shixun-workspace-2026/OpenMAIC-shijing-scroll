@@ -51,8 +51,7 @@ export default async function PoemReading({
     '?' +
     new URLSearchParams({ catalog: back, neighbors: list.join(',') });
   const shortTitle = poem.title.split('·').at(-1)?.trim() || poem.title;
-  const sameTitle =
-    '/poets?' + new URLSearchParams({ mode: 'works', field: 'title', q: shortTitle });
+  const sameTitle = '/poems?' + new URLSearchParams({ q: shortTitle });
   const backParams = new URLSearchParams(back.split('?').slice(1).join('?'));
   const authorHref =
     author && back
@@ -75,8 +74,8 @@ export default async function PoemReading({
                 : fromShelf
                   ? '/mine?tab=shelf#study-tabs'
                   : back
-                    ? back + (back.startsWith('/poets?') ? '#matches' : '')
-                    : '/poets?mode=works'
+                    ? back
+                    : '/poems'
             }
           >
             ←{' '}
@@ -171,7 +170,7 @@ export default async function PoemReading({
             {hasSample ? "按此版本生成课堂" : "用这首诗开课"}
           </ShijingLink>
           <ShijingLink
-            href={'/poets?' + new URLSearchParams({ mode: 'works', author: authorName })}
+            href={authorHref || '/poems?' + new URLSearchParams({ q: authorName })}
           >
             再读一首 · {authorName}
           </ShijingLink>

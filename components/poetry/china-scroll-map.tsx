@@ -9,6 +9,14 @@ import {
   type GeoPlaceResult,
   type GeoRouteSegment,
 } from '@/lib/poetry/geo-gazetteer';
+import { clusterStarMarkers, type StarCluster } from '@/lib/poetry/china-terrain-relief';
+import type { MapThemePalette, ProvinceTintSpec } from '@/lib/poetry/map-palette';
+import {
+  POETRY_REGIONS,
+  routeProgress,
+  type MapJourney,
+  type PoetryMapLayer,
+} from '@/lib/poetry/map-exploration';
 import styles from './china-scroll-map.module.css';
 
 interface GeoFeature {
@@ -88,9 +96,7 @@ function featureToPath(feature: GeoFeature): string {
   if (type === 'Polygon') {
     return (coordinates as number[][][]).map(ringToPath).join(' ');
   }
-  return (coordinates as number[][][][])
-    .flatMap((poly) => poly.map(ringToPath))
-    .join(' ');
+  return (coordinates as number[][][][]).flatMap((poly) => poly.map(ringToPath)).join(' ');
 }
 
 function waterLineToPath(feature: WaterFeature): string {
@@ -192,15 +198,155 @@ export const POETRY_MOUNTAINS: readonly MapMountainItem[] = [
   },
 ];
 
-const WATER_LABELS: readonly { readonly name: string; readonly lng: number; readonly lat: number }[] = [
+// Secondary poetic mountains revealed on mid/deep zoom (LOD level 2+)
+const SECONDARY_MOUNTAINS: readonly MapMountainItem[] = [
+  {
+    id: 'mt-huashan',
+    name: '华山',
+    lng: 110.09,
+    lat: 34.48,
+    province: '陕西省',
+    modernName: '陕西省渭南市华山景区',
+    region: '关中东险',
+    landform: '西岳奇险花岗岩峭壁',
+    climate: '山高风冽，只有天在上、更无山与齐',
+    scenicQuery: '华山风景名胜区',
+  },
+  {
+    id: 'mt-lushan',
+    name: '庐山',
+    lng: 115.99,
+    lat: 29.56,
+    province: '江西省',
+    modernName: '江西省九江市庐山风景名胜区',
+    region: '鄱阳湖西岸',
+    landform: '云海飞瀑叠嶂名山',
+    climate: '云雾缭绕，飞流直下三千尺',
+    scenicQuery: '庐山风景名胜区',
+  },
+  {
+    id: 'mt-huangshan',
+    name: '黄山',
+    lng: 118.17,
+    lat: 30.13,
+    province: '安徽省',
+    modernName: '安徽省黄山市黄山风景区',
+    region: '皖南山水',
+    landform: '奇松怪石云海断块山岳',
+    climate: '烟云幻化，五岳归来不看山',
+    scenicQuery: '黄山风景区',
+  },
+  {
+    id: 'mt-hengshan',
+    name: '衡山',
+    lng: 112.69,
+    lat: 27.29,
+    province: '湖南省',
+    modernName: '湖南省衡阳市南岳衡山',
+    region: '潇湘南岳',
+    landform: '七十二峰苍翠秀岳',
+    climate: '湿润多云，回雁峰前烟雨微茫',
+    scenicQuery: '南岳衡山风景区',
+  },
+  {
+    id: 'mt-emei',
+    name: '峨眉山',
+    lng: 103.33,
+    lat: 29.52,
+    province: '四川省',
+    modernName: '四川省乐山市峨眉山',
+    region: '巴蜀西缘',
+    landform: '峨眉山月半轮秋，层峦叠翠',
+    climate: '高崖云海、清秋明月',
+    scenicQuery: '峨眉山风景名胜区',
+  },
+  {
+    id: 'mt-wuyi',
+    name: '武夷山',
+    lng: 117.95,
+    lat: 27.64,
+    province: '福建省',
+    modernName: '福建省南平市武夷山风景名胜区',
+    region: '闽北丹霞',
+    landform: '九曲溪碧水丹山',
+    climate: '清润温婉，曲水绕丹崖',
+    scenicQuery: '武夷山风景名胜区',
+  },
+];
+
+function renderCategoryMicroGlyph(category: GeoLandmarkEntry['category'], isHovered: boolean) {
+  const stroke = isHovered ? '#fdfaf2' : '#7b392b';
+  switch (category) {
+    case 'mountain':
+      return (
+        <path
+          d="M -3.4 2.1 L -0.9 -2.3 L 0.8 0.4 L 2.2 -1.4 L 3.7 2.1"
+          fill="none"
+          stroke={stroke}
+          strokeWidth="1.15"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      );
+    case 'water':
+      return (
+        <path
+          d="M -3.5 0.6 Q -1.8 -1.2 0 0.6 T 3.5 0.6"
+          fill="none"
+          stroke={stroke}
+          strokeWidth="1.15"
+          strokeLinecap="round"
+        />
+      );
+    case 'landmark':
+      return (
+        <path
+          d="M -3.4 -0.4 L 0 -2.8 L 3.4 -0.4 M -2.2 -0.4 L -2.2 2.4 M 2.2 -0.4 L 2.2 2.4 M -3.1 2.4 L 3.1 2.4"
+          fill="none"
+          stroke={stroke}
+          strokeWidth="1.05"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      );
+    case 'frontier':
+      return (
+        <path
+          d="M -3 2.4 L -3 -1.8 L -1.2 -1.8 L -1.2 -0.4 L 1.2 -0.4 L 1.2 -1.8 L 3 -1.8 L 3 2.4"
+          fill="none"
+          stroke={stroke}
+          strokeWidth="1.05"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      );
+    default:
+      return (
+        <rect
+          x="-2.4"
+          y="-2.4"
+          width="4.8"
+          height="4.8"
+          rx="1"
+          fill="none"
+          stroke={stroke}
+          strokeWidth="1.15"
+        />
+      );
+  }
+}
+
+const WATER_LABELS: readonly {
+  readonly name: string;
+  readonly lng: number;
+  readonly lat: number;
+}[] = [
   { name: '黄河', lng: 108.8, lat: 40.75 },
   { name: '长江', lng: 116.4, lat: 30.65 },
 ];
 
 function shortProvinceName(name: string): string {
-  return name
-    .replace(/(?:壮族|回族|维吾尔)?自治区$/u, '')
-    .replace(/(?:特别行政区|省|市)$/u, '');
+  return name.replace(/(?:壮族|回族|维吾尔)?自治区$/u, '').replace(/(?:特别行政区|省|市)$/u, '');
 }
 
 function shortStarName(name: string): string {
@@ -211,10 +357,21 @@ export interface ChinaScrollMapProps {
   readonly places: readonly GeoPlaceResult[];
   readonly routes: readonly GeoRouteSegment[];
   readonly selectedPlaceId: string | null;
+  readonly mapLayer?: PoetryMapLayer;
+  readonly selectedRegionId?: string | null;
+  readonly onSelectRegion?: (id: string) => void;
+  readonly journey?: MapJourney;
+  readonly onManualInteraction?: () => void;
+  readonly onResetView?: () => void;
+  readonly provinceTints?: Readonly<Record<string, ProvinceTintSpec>>;
+  readonly themePalette?: MapThemePalette;
+  readonly paletteMode?: string;
+  readonly onCyclePalette?: () => void;
   readonly onSelectPlace: (placeId: string) => void;
   readonly onSelectProvince?: (provinceName: string) => void;
   readonly onSelectStarLandmark?: (landmark: GeoLandmarkEntry) => void;
   readonly onSelectMountain?: (mountain: MapMountainItem) => void;
+  readonly onSwitchTo3D?: () => void;
 }
 
 let cachedChinaGeo: ChinaGeoJson | null = null;
@@ -224,16 +381,29 @@ export function ChinaScrollMap({
   places,
   routes,
   selectedPlaceId,
+  provinceTints,
+  mapLayer,
+  selectedRegionId,
+  onSelectRegion,
+  journey,
+  onManualInteraction,
+  onResetView,
+  themePalette,
+  paletteMode = 'auto',
+  onCyclePalette,
   onSelectPlace,
   onSelectProvince,
   onSelectStarLandmark,
   onSelectMountain,
+  onSwitchTo3D,
 }: ChinaScrollMapProps) {
   const [geo, setGeo] = useState<ChinaGeoJson | null>(cachedChinaGeo);
   const [water, setWater] = useState<ChinaWaterJson | null>(cachedChinaWater);
   const [hoveredProvince, setHoveredProvince] = useState<string | null>(null);
   const [hoveredStar, setHoveredStar] = useState<GeoLandmarkEntry | null>(null);
+  const [hoveredCluster, setHoveredCluster] = useState<StarCluster | null>(null);
   const [hoveredMarkerId, setHoveredMarkerId] = useState<string | null>(null);
+  const [showRelief, setShowRelief] = useState(true);
   const [showNature, setShowNature] = useState(true);
   const [showProvinces, setShowProvinces] = useState(false);
   const [showStars, setShowStars] = useState(true);
@@ -243,7 +413,13 @@ export function ChinaScrollMap({
     value: { scale: number; x: number; y: number };
   } | null>(null);
 
-  const dragRef = useRef<{ active: boolean; startX: number; startY: number; origX: number; origY: number }>({
+  const dragRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+  }>({
     active: false,
     startX: 0,
     startY: 0,
@@ -368,9 +544,29 @@ export function ChinaScrollMap({
 
   const transform = manualTransform?.key === placesKey ? manualTransform.value : autoTransform;
   const invScale = 1 / Math.sqrt(transform.scale);
+  const lastSelectedId = useRef(selectedPlaceId);
+  useEffect(() => {
+    if (lastSelectedId.current === selectedPlaceId) return;
+    lastSelectedId.current = selectedPlaceId;
+    const focus = mappedPlaces.find(({ place }) => place.id === selectedPlaceId);
+    if (!focus) return;
+    const scale = Math.max(1.85, autoTransform.scale);
+    setManualTransform({
+      key: placesKey,
+      value: {
+        scale,
+        x: VIEW_W / 2 - focus.x * scale,
+        y: VIEW_H / 2 - focus.y * scale,
+      },
+    });
+  }, [selectedPlaceId, mappedPlaces, placesKey, autoTransform]);
 
   const updateTransform = (
-    updater: (prev: { scale: number; x: number; y: number }) => { scale: number; x: number; y: number },
+    updater: (prev: { scale: number; x: number; y: number }) => {
+      scale: number;
+      x: number;
+      y: number;
+    },
   ) => {
     setManualTransform((prev) => {
       const base = prev?.key === placesKey ? prev.value : autoTransform;
@@ -391,22 +587,20 @@ export function ChinaScrollMap({
 
   const handleWheel = (e: WheelEvent<SVGSVGElement>) => {
     e.preventDefault();
+    onManualInteraction?.();
     const factor = e.deltaY < 0 ? 1.15 : 0.87;
     updateTransform((prev) => {
       const nextScale = Math.max(0.95, Math.min(4.2, prev.scale * factor));
       const ratio = nextScale / prev.scale;
       const cx = VIEW_W / 2;
       const cy = VIEW_H / 2;
-      return clampTransform(
-        nextScale,
-        cx - (cx - prev.x) * ratio,
-        cy - (cy - prev.y) * ratio,
-      );
+      return clampTransform(nextScale, cx - (cx - prev.x) * ratio, cy - (cy - prev.y) * ratio);
     });
   };
 
   const handlePointerDown = (e: PointerEvent<SVGSVGElement>) => {
     if ((e.target as Element).closest('[data-geo-marker="true"]')) return;
+    onManualInteraction?.();
     dragRef.current = {
       active: true,
       startX: e.clientX,
@@ -422,7 +616,9 @@ export function ChinaScrollMap({
     const rect = e.currentTarget.getBoundingClientRect();
     const dx = ((e.clientX - dragRef.current.startX) / Math.max(rect.width, 1)) * VIEW_W;
     const dy = ((e.clientY - dragRef.current.startY) / Math.max(rect.height, 1)) * VIEW_H;
-    updateTransform((prev) => clampTransform(prev.scale, dragRef.current.origX + dx, dragRef.current.origY + dy));
+    updateTransform((prev) =>
+      clampTransform(prev.scale, dragRef.current.origX + dx, dragRef.current.origY + dy),
+    );
   };
 
   const handlePointerUp = () => {
@@ -430,6 +626,7 @@ export function ChinaScrollMap({
   };
 
   const zoomBy = (factor: number) => {
+    onManualInteraction?.();
     updateTransform((prev) => {
       const nextScale = Math.max(0.95, Math.min(4.2, prev.scale * factor));
       const ratio = nextScale / prev.scale;
@@ -441,7 +638,34 @@ export function ChinaScrollMap({
     });
   };
 
-  const resetView = () => setManualTransform({ key: placesKey, value: { scale: 1, x: 0, y: 0 } });
+  const zoomToPoint = (mapX: number, mapY: number, targetScale: number) => {
+    const nextScale = Math.max(0.95, Math.min(4.2, targetScale));
+    updateTransform(() =>
+      clampTransform(nextScale, VIEW_W / 2 - mapX * nextScale, VIEW_H / 2 - mapY * nextScale),
+    );
+  };
+
+  const resetView = () => {
+    onResetView?.();
+    setManualTransform({ key: placesKey, value: autoTransform });
+  };
+
+  const visibleStarMarkers = useMemo(
+    () => starMarkers.filter(({ x, y }) => !isNearActivePlace(x, y, 22)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [starMarkers, mappedPlaces],
+  );
+
+  const starClusters = useMemo(
+    () => clusterStarMarkers(visibleStarMarkers, transform.scale, 28),
+    [visibleStarMarkers, transform.scale],
+  );
+
+  const visibleMountains = useMemo(
+    () =>
+      transform.scale >= 1.45 ? [...POETRY_MOUNTAINS, ...SECONDARY_MOUNTAINS] : POETRY_MOUNTAINS,
+    [transform.scale],
+  );
 
   const activeProvinceSet = useMemo(
     () => new Set(places.map((p) => p.province).filter(Boolean)),
@@ -467,6 +691,15 @@ export function ChinaScrollMap({
               <path key={`clip-${prov.adcode}`} d={prov.d} />
             ))}
           </clipPath>
+          <filter id="landBasRelief" x="-5%" y="-5%" width="110%" height="110%">
+            <feDropShadow
+              dx="1.2"
+              dy="2.4"
+              stdDeviation="2.2"
+              floodColor="#5b4d38"
+              floodOpacity="0.14"
+            />
+          </filter>
         </defs>
 
         <g
@@ -476,10 +709,12 @@ export function ChinaScrollMap({
           }}
         >
           {/* Layer 0: China provinces */}
-          <g className={styles.provinces}>
+          <g className={styles.provinces} filter="url(#landBasRelief)">
             {provincePaths.map((prov) => {
-              const isHighlighted = activeProvinceSet.has(prov.name);
+              const isHighlighted = !mapLayer && activeProvinceSet.has(prov.name);
               const isHovered = hoveredProvince === prov.name;
+              const isPlain = paletteMode === 'plain';
+              const tint = !isPlain ? provinceTints?.[prov.name] : undefined;
               return (
                 <path
                   key={prov.adcode}
@@ -487,8 +722,22 @@ export function ChinaScrollMap({
                   className={styles.province}
                   data-highlighted={isHighlighted ? 'true' : 'false'}
                   data-hovered={isHovered ? 'true' : 'false'}
+                  style={
+                    !isHovered
+                      ? tint
+                        ? {
+                            fill: tint.fill,
+                            stroke: tint.isFocus ? tint.borderAccent : undefined,
+                          }
+                        : !isPlain && themePalette
+                          ? { fill: themePalette.ambientTint }
+                          : undefined
+                      : undefined
+                  }
                   onMouseEnter={() => setHoveredProvince(prov.name)}
-                  onMouseLeave={() => setHoveredProvince((prev) => (prev === prov.name ? null : prev))}
+                  onMouseLeave={() =>
+                    setHoveredProvince((prev) => (prev === prov.name ? null : prev))
+                  }
                   onClick={() => {
                     if (onSelectProvince && prov.name) onSelectProvince(prov.name);
                   }}
@@ -499,6 +748,54 @@ export function ChinaScrollMap({
             })}
           </g>
 
+          {/* Layer 0.5: Real SRTM/ETOPO1 Mercator shaded-relief terrain clipped inside China border */}
+          {showRelief && provincePaths.length > 0 && (
+            <g clipPath="url(#chinaLandClip)" pointerEvents="none">
+              <image
+                href="/poetry/geo/china-relief-xuan.jpg"
+                x="42"
+                y="34"
+                width="916"
+                height="692"
+                preserveAspectRatio="none"
+                className={styles.demReliefImage}
+              />
+            </g>
+          )}
+
+          {mapLayer === 'regions' && (
+            <g
+              clipPath="url(#chinaLandClip)"
+              style={{ mixBlendMode: 'multiply' }}
+              aria-label="诗词地域示意"
+            >
+              {POETRY_REGIONS.map((region) => (
+                <path
+                  key={region.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${region.name} · 诗词地域示意`}
+                  d={ringToPath(region.outline.map((p) => [...p]))}
+                  fill={region.color}
+                  fillOpacity={
+                    !selectedRegionId ? 0.28 : selectedRegionId === region.id ? 0.38 : 0.1
+                  }
+                  stroke={selectedRegionId === region.id ? region.color : 'none'}
+                  strokeWidth=".7"
+                  onClick={() => onSelectRegion?.(region.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onSelectRegion?.(region.id);
+                    }
+                  }}
+                >
+                  <title>{region.name} · 地域示意</title>
+                </path>
+              ))}
+            </g>
+          )}
           {/* Layer 1: Natural Earth China rivers & lakes (clipped cleanly inside China border) */}
           {showNature && (
             <g className={styles.natureLayer} pointerEvents="none">
@@ -506,10 +803,21 @@ export function ChinaScrollMap({
                 {lakePaths.map((lake) => (
                   <path key={lake.id} d={lake.d} className={styles.lakePoly} />
                 ))}
+                {/* Soft ink-wash river aura for main rivers */}
+                {riverPaths
+                  .filter((riv) => riv.isMain)
+                  .map((riv) => (
+                    <path
+                      key={`glow-${riv.id}`}
+                      d={riv.d}
+                      className={riv.isYellow ? styles.yellowRiverGlow : styles.yangtzeRiverGlow}
+                    />
+                  ))}
                 {riverPaths.map((riv) => (
                   <path
                     key={riv.id}
                     d={riv.d}
+                    data-zoomed={transform.scale >= 1.45 ? 'true' : 'false'}
                     className={
                       riv.isYellow
                         ? styles.yellowRiver
@@ -521,10 +829,11 @@ export function ChinaScrollMap({
                 ))}
               </g>
 
-              {/* Minimal iconic mountain ranges (clickable to jump & inspect local poems) */}
-              {POETRY_MOUNTAINS.map((mt) => {
+              {/* Layered Song blue-green mountain ranges (LOD reveals secondary mountains on zoom) */}
+              {visibleMountains.map((mt) => {
                 const [mx, my] = projectChina(mt.lng, mt.lat);
-                if (isNearActivePlace(mx, my, 52)) return null;
+                if (isNearActivePlace(mx, my, 48)) return null;
+                const isPrimary = POETRY_MOUNTAINS.some((p) => p.id === mt.id);
                 return (
                   <g
                     key={mt.id}
@@ -536,12 +845,21 @@ export function ChinaScrollMap({
                       if (onSelectMountain) onSelectMountain(mt);
                     }}
                   >
-                    <rect x="-18" y="-8" width="36" height="24" fill="transparent" />
+                    <rect x="-18" y="-10" width="36" height="26" fill="transparent" />
                     <path
-                      d="M -6.5 2.5 L -2 -3.5 L 1 1 L 3.5 -2.5 L 7 2.5"
+                      d="M -9 3 L -3.6 -3.8 L 0.5 1.4 L 4.4 -2.8 L 9.2 3 Z"
+                      className={styles.mountainPeakBack}
+                    />
+                    <path
+                      d="M -6.8 3.2 L -1.8 -4.4 L 1.6 1.2 L 4.4 -2.2 L 7.6 3.2"
                       className={styles.mountainGlyph}
                     />
-                    <text x="0" y="11.5" textAnchor="middle" className={styles.mountainLabel}>
+                    <text
+                      x="0"
+                      y="12"
+                      textAnchor="middle"
+                      className={isPrimary ? styles.mountainLabel : styles.mountainLabelSecondary}
+                    >
                       {mt.name}
                     </text>
                     <title>{`${mt.name}（点击飞往并赏读相关诗词）`}</title>
@@ -589,13 +907,60 @@ export function ChinaScrollMap({
             </g>
           )}
 
-          {/* Layer 3: Serene ambient poetry landmark dots (labels appear on hover or deep zoom) */}
+          {/* Layer 3: LOD-aware ambient poetry landmarks with automatic screen-space clustering */}
           {showStars && (
             <g className={styles.starLayer}>
-              {starMarkers.map(({ entry, x, y }) => {
-                if (isNearActivePlace(x, y, 22)) return null;
+              {starClusters.map((cluster) => {
+                if (cluster.items.length >= 2) {
+                  const isClusterHovered = hoveredCluster?.id === cluster.id;
+                  const sampleNames = cluster.items
+                    .slice(0, 4)
+                    .map((it) => it.entry.name)
+                    .join('、');
+                  const extra = cluster.items.length > 4 ? `等 ${cluster.items.length} 处` : '';
+                  const radius = cluster.items.length >= 6 ? 10.5 : 8.8;
+                  return (
+                    <g
+                      key={cluster.id}
+                      data-geo-marker="true"
+                      className={styles.clusterGroup}
+                      transform={`translate(${cluster.x.toFixed(1)}, ${cluster.y.toFixed(1)}) scale(${invScale.toFixed(3)})`}
+                      onMouseEnter={() => setHoveredCluster(cluster)}
+                      onMouseLeave={() =>
+                        setHoveredCluster((prev) => (prev?.id === cluster.id ? null : prev))
+                      }
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setHoveredCluster(null);
+                        zoomToPoint(
+                          cluster.x,
+                          cluster.y,
+                          Math.min(3.1, Math.max(transform.scale * 1.65, 2.35)),
+                        );
+                      }}
+                    >
+                      <circle
+                        r={radius + (isClusterHovered ? 4 : 2.5)}
+                        className={styles.clusterHalo}
+                        data-hovered={isClusterHovered ? 'true' : 'false'}
+                      />
+                      <circle
+                        r={radius}
+                        className={styles.clusterCircle}
+                        data-hovered={isClusterHovered ? 'true' : 'false'}
+                      />
+                      <text x="0" y="3.3" textAnchor="middle" className={styles.clusterCount}>
+                        {cluster.items.length}
+                      </text>
+                      <title>{`${sampleNames}${extra} · 点击放大展开`}</title>
+                    </g>
+                  );
+                }
+
+                const { entry, x, y } = cluster.items[0];
                 const isStarHovered = hoveredStar?.id === entry.id;
-                const showLabel = isStarHovered || (transform.scale >= 2.15 && !isNearActivePlace(x, y, 56));
+                const isDeepZoom = transform.scale >= 2.15;
+                const showLabel = isStarHovered || (isDeepZoom && !isNearActivePlace(x, y, 56));
                 return (
                   <g
                     key={`star-${entry.id}`}
@@ -603,20 +968,84 @@ export function ChinaScrollMap({
                     className={styles.starGroup}
                     transform={`translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${invScale.toFixed(3)})`}
                     onMouseEnter={() => setHoveredStar(entry)}
-                    onMouseLeave={() => setHoveredStar((prev) => (prev?.id === entry.id ? null : prev))}
+                    onMouseLeave={() =>
+                      setHoveredStar((prev) => (prev?.id === entry.id ? null : prev))
+                    }
                     onClick={(e) => {
                       e.stopPropagation();
                       if (onSelectStarLandmark) onSelectStarLandmark(entry);
                     }}
                   >
-                    <circle
-                      r={isStarHovered ? 4.8 : 2.5}
-                      className={styles.starDot}
-                      data-hovered={isStarHovered ? 'true' : 'false'}
-                    />
+                    {/* Ancient woodblock cartographic glyph by category (回/◇/△/◎/●) */}
+                    {isDeepZoom ? (
+                      <>
+                        <circle
+                          r={isStarHovered ? 6.4 : 5.2}
+                          className={styles.starBadge}
+                          data-hovered={isStarHovered ? 'true' : 'false'}
+                        />
+                        {renderCategoryMicroGlyph(entry.category, isStarHovered)}
+                      </>
+                    ) : entry.category === 'city' ? (
+                      <g>
+                        <rect
+                          x={isStarHovered ? -4.2 : -3.2}
+                          y={isStarHovered ? -4.2 : -3.2}
+                          width={isStarHovered ? 8.4 : 6.4}
+                          height={isStarHovered ? 8.4 : 6.4}
+                          rx="0.8"
+                          fill="#fbf7ec"
+                          stroke={isStarHovered ? '#9c3426' : '#96372a'}
+                          strokeWidth="1.25"
+                        />
+                        <rect
+                          x="-1.3"
+                          y="-1.3"
+                          width="2.6"
+                          height="2.6"
+                          fill={isStarHovered ? '#9c3426' : '#96372a'}
+                        />
+                      </g>
+                    ) : entry.category === 'frontier' ? (
+                      <rect
+                        x={isStarHovered ? -3.4 : -2.6}
+                        y={isStarHovered ? -3.4 : -2.6}
+                        width={isStarHovered ? 6.8 : 5.2}
+                        height={isStarHovered ? 6.8 : 5.2}
+                        transform="rotate(45)"
+                        fill="#fbf7ec"
+                        stroke={isStarHovered ? '#9c3426' : '#875e34'}
+                        strokeWidth="1.3"
+                      />
+                    ) : entry.category === 'mountain' ? (
+                      <polygon
+                        points={
+                          isStarHovered ? '0,-4.4 4.2,3.2 -4.2,3.2' : '0,-3.4 3.2,2.4 -3.2,2.4'
+                        }
+                        fill={isStarHovered ? '#9c3426' : '#355c4b'}
+                        stroke="#fbf7ec"
+                        strokeWidth="1.1"
+                      />
+                    ) : entry.category === 'water' ? (
+                      <g>
+                        <circle
+                          r={isStarHovered ? 4.4 : 3.2}
+                          fill="#fbf7ec"
+                          stroke={isStarHovered ? '#9c3426' : '#346278'}
+                          strokeWidth="1.2"
+                        />
+                        <circle r="1.2" fill={isStarHovered ? '#9c3426' : '#346278'} />
+                      </g>
+                    ) : (
+                      <circle
+                        r={isStarHovered ? 4.2 : 2.6}
+                        className={styles.starDot}
+                        data-hovered={isStarHovered ? 'true' : 'false'}
+                      />
+                    )}
                     {showLabel && (
                       <text
-                        x="6.5"
+                        x={isDeepZoom ? 8.5 : 6.5}
                         y="3.5"
                         className={styles.starLabel}
                         data-hovered={isStarHovered ? 'true' : 'false'}
@@ -642,7 +1071,7 @@ export function ChinaScrollMap({
                 .map((route, idx) => {
                   const from = mappedPlaces.find((p) => p.index === route.fromIndex);
                   const to = mappedPlaces.find((p) => p.index === route.toIndex);
-                  if (!from || !to) return null;
+                  if (!from || !to || routeProgress(journey, to.place.id) === 'future') return null;
                   const dist = Math.hypot(to.x - from.x, to.y - from.y);
                   const arcLift = Math.max(30, Math.min(72, dist * 0.32));
                   const bendsDown = isMultiStop && to.x < from.x;
@@ -653,10 +1082,11 @@ export function ChinaScrollMap({
                   const d = `M ${from.x.toFixed(1)} ${from.y.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${to.x.toFixed(1)} ${to.y.toFixed(1)}`;
                   const apexY = (from.y + to.y) / 4 + my / 2;
                   const labelY = bendsDown ? apexY + 13 * invScale : apexY - 9 * invScale;
-                  const isActive =
-                    !isMultiStop ||
-                    route.toIndex === selectedIdx ||
-                    (selectedIdx === 0 && route.fromIndex === 0);
+                  const isActive = journey
+                    ? routeProgress(journey, to.place.id) === 'current'
+                    : !isMultiStop ||
+                      route.toIndex === selectedIdx ||
+                      (selectedIdx === 0 && route.fromIndex === 0);
                   return { idx, route, d, mx, labelY, isActive };
                 })
                 .filter((item): item is NonNullable<typeof item> => item !== null);
@@ -667,25 +1097,44 @@ export function ChinaScrollMap({
               ];
 
               return orderedRoutes.map(({ idx, route, d, mx, labelY, isActive }) => (
-                <g key={`route-${idx}`}>
+                <g
+                  key={`route-${idx}`}
+                  style={
+                    {
+                      '--route-color':
+                        journey?.stops[places[route.toIndex]?.id]?.color ?? '#9c3426',
+                    } as React.CSSProperties
+                  }
+                >
                   {isActive ? (
                     <>
                       <path d={d} className={styles.routeUnder} />
-                      <path d={d} className={styles.routeFlow} />
+                      <path
+                        d={d}
+                        className={styles.routeFlow}
+                        style={{ stroke: 'var(--route-color)' }}
+                      />
                       {route.label && (
                         <text
                           x={mx.toFixed(1)}
                           y={labelY.toFixed(1)}
                           textAnchor="middle"
                           className={styles.routeLabel}
-                          style={{ fontSize: `${Math.max(8.5, 10.5 * invScale).toFixed(1)}px` }}
+                          style={{
+                            fill: 'var(--route-color)',
+                            fontSize: `${Math.max(8.5, 10.5 * invScale).toFixed(1)}px`,
+                          }}
                         >
-                          {route.label}
+                          {route.label} · 示意连线
                         </text>
                       )}
                     </>
                   ) : (
-                    <path d={d} className={styles.routeMuted} />
+                    <path
+                      d={d}
+                      className={styles.routeMuted}
+                      style={{ stroke: 'var(--route-color)' }}
+                    />
                   )}
                 </g>
               ));
@@ -696,11 +1145,16 @@ export function ChinaScrollMap({
           <g className={styles.markers}>
             {(() => {
               const isCompactJourney = mappedPlaces.length >= 4;
-              const orderedMarkers = [...mappedPlaces].sort((a, b) => {
-                const rank = (id: string) =>
-                  id === selectedPlaceId ? 2 : id === hoveredMarkerId ? 1 : 0;
-                return rank(a.place.id) - rank(b.place.id);
-              });
+              const orderedMarkers = mappedPlaces
+                .filter(
+                  ({ place }) =>
+                    !journey || (journey.stops[place.id]?.index ?? Infinity) <= journey.activeIndex,
+                )
+                .sort((a, b) => {
+                  const rank = (id: string) =>
+                    id === selectedPlaceId ? 2 : id === hoveredMarkerId ? 1 : 0;
+                  return rank(a.place.id) - rank(b.place.id);
+                });
 
               return orderedMarkers.map(({ place, x, y, index }) => {
                 const meta = GEO_CATEGORY_META[place.category];
@@ -717,62 +1171,67 @@ export function ChinaScrollMap({
                   <g
                     key={`${place.id}-${index}`}
                     data-geo-marker="true"
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${place.ancientName} ${journey?.stops[place.id]?.label ?? ''}`}
+                    aria-current={isSelected ? 'step' : undefined}
                     className={styles.markerGroup}
                     transform={`translate(${x.toFixed(1)}, ${y.toFixed(1)}) scale(${invScale.toFixed(3)})`}
                     onClick={(e) => {
                       e.stopPropagation();
                       onSelectPlace(place.id);
                     }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onSelectPlace(place.id);
+                      }
+                    }}
                     onMouseEnter={() => setHoveredMarkerId(place.id)}
                     onMouseLeave={() =>
                       setHoveredMarkerId((prev) => (prev === place.id ? null : prev))
                     }
                   >
-                    {isSelected && <circle r={isCompactJourney ? 13 : 11} fill={meta.ring} />}
+                    {isSelected && <circle r={isCompactJourney ? 11.5 : 10} fill={meta.ring} />}
                     <circle
-                      r={isCompactJourney ? (isSelected ? 9 : 7.5) : isSelected ? 7.5 : 5.5}
-                      fill={meta.color}
-                      stroke="#fdfbf5"
-                      strokeWidth={isSelected ? '2.2' : '1.8'}
+                      r={isCompactJourney ? (isSelected ? 7.8 : 6.4) : isSelected ? 5.6 : 4.2}
+                      fill={
+                        journey?.stops[place.id]?.color ?? (isSelected ? '#9c3426' : meta.color)
+                      }
+                      stroke="#fbf7ec"
+                      strokeWidth={isSelected ? '2' : '1.6'}
                     />
                     {isCompactJourney && (
-                      <text
-                        x="0"
-                        y="3.2"
-                        textAnchor="middle"
-                        className={styles.markerStepNum}
-                      >
+                      <text x="0" y="3" textAnchor="middle" className={styles.markerStepNum}>
                         {index + 1}
                       </text>
                     )}
 
+                    {/* Borderless Song editorial label with crisp parchment halo (no heavy pills) */}
                     {isProminent ? (
-                      <g transform={`translate(${isCompactJourney ? 13 : 11}, ${labelOffsetY})`}>
-                        <rect
-                          x="-4"
-                          y="-11"
-                          rx="5"
-                          width={Math.max(52, place.ancientName.length * 13 + 16)}
-                          height="21"
-                          fill={isSelected ? '#23322c' : 'rgba(253, 250, 243, 0.96)'}
-                          stroke={isSelected ? '#23322c' : 'rgba(62, 54, 42, 0.28)'}
-                          strokeWidth="0.9"
-                        />
+                      <g transform={`translate(${isCompactJourney ? 12 : 9}, ${labelOffsetY + 3})`}>
                         <text
-                          x="4"
-                          y="3"
-                          className={styles.markerText}
-                          fill={isSelected ? '#fbf8f0' : '#2c2620'}
+                          x="0"
+                          y="0"
+                          className={isSelected ? styles.markerTextSelected : styles.markerText}
                         >
                           {place.ancientName}
                         </text>
+                        {isSelected && (
+                          <line
+                            x1="0"
+                            y1="4.5"
+                            x2={Math.max(36, place.ancientName.length * 12.5)}
+                            y2="4.5"
+                            stroke="#9c3426"
+                            strokeWidth="1.5"
+                            strokeLinecap="round"
+                          />
+                        )}
                       </g>
                     ) : (
-                      <text
-                        x="11"
-                        y={hasClosePrev ? 13 : 3.5}
-                        className={styles.markerTextCompact}
-                      >
+                      <text x="10" y={hasClosePrev ? 13 : 3.5} className={styles.markerTextCompact}>
                         {compactName}
                       </text>
                     )}
@@ -790,15 +1249,59 @@ export function ChinaScrollMap({
         <div className={styles.statusOverlay}>
           <span className={styles.sealBadge}>舆图</span>
           <span className={styles.statusText}>
-            {hoveredStar
-              ? `${hoveredStar.name}（今${hoveredStar.modernName}）· 点击探索当地诗词`
-              : hoveredProvince
-                ? `${hoveredProvince} · 点击可反查当地诗词`
-                : '滚轮缩放 · 拖拽漫游 · 悬停星点探索名城'}
+            {hoveredCluster
+              ? `${hoveredCluster.items
+                  .slice(0, 4)
+                  .map((it) => it.entry.name)
+                  .join(
+                    '、',
+                  )}${hoveredCluster.items.length > 4 ? `等 ${hoveredCluster.items.length} 处` : ''} · 点击放大展开`
+              : hoveredStar
+                ? `${hoveredStar.name}（今${hoveredStar.modernName}）· 点击探索当地诗词`
+                : hoveredProvince
+                  ? `${hoveredProvince} · 点击可反查当地诗词`
+                  : '滚轮缩放 · 拖拽漫游 · 点击数字簇展开名城'}
           </span>
         </div>
 
         <div className={styles.layerToggles} role="group" aria-label="舆图图层开关">
+          {themePalette && onCyclePalette && (
+            <button
+              type="button"
+              className={styles.layerBtn}
+              data-active={paletteMode !== 'plain' ? 'true' : 'false'}
+              onClick={onCyclePalette}
+              title={
+                paletteMode === 'plain'
+                  ? '点击开启随诗智能设色（可循环切换 5 套古籍矿物色板）'
+                  : `当前设色：${themePalette.name}（${themePalette.subtitle}）· 点击切换下一套设色`
+              }
+            >
+              {paletteMode === 'plain'
+                ? '素宣原色'
+                : paletteMode === 'auto'
+                  ? `随诗·${themePalette.name}`
+                  : themePalette.name}
+            </button>
+          )}
+          {onSwitchTo3D && (
+            <button
+              type="button"
+              className={styles.layerBtn}
+              data-active="false"
+              onClick={onSwitchTo3D}
+            >
+              3D 沙盘
+            </button>
+          )}
+          <button
+            type="button"
+            className={styles.layerBtn}
+            data-active={showRelief ? 'true' : 'false'}
+            onClick={() => setShowRelief((v) => !v)}
+          >
+            高程地形
+          </button>
           <button
             type="button"
             className={styles.layerBtn}

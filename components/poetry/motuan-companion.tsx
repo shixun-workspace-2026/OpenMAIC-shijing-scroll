@@ -103,20 +103,31 @@ export interface MotuanCompanionProps {
   /** Optional real page/course status signal (generation preview or classroom media). */
   readonly hostSignal?: MotuanHostSignal;
   /** Default anchor side when no saved position exists. */
+  readonly suspended?: boolean;
   readonly defaultCorner?: 'bottom-left' | 'bottom-right';
   /** Extra bottom clearance (e.g. above the classroom roundtable bar). */
   readonly defaultBottomOffset?: number;
+  /** Minimum distance from top edge so host top-left toolbars never get overlapped. */
+  readonly minTopOffset?: number;
   readonly compactAnchor?: HTMLElement | null;
-  /** Classroom handoff callback ("请先生讲解") to summon Master Yunjian. */
+  /** Classroom or page handoff callback ("请先生讲解") to summon Master Yunjian. */
   readonly onRequestYunjian?: () => void;
+  /** Optional custom handoff prompt text inside the Motuan dialog. */
+  readonly handoffPrompt?: string;
+  /** Optional custom handoff button label inside the Motuan dialog. */
+  readonly handoffLabel?: string;
 }
 
 export function MotuanCompanion({
   hostSignal,
+  suspended = false,
   defaultCorner = 'bottom-right',
   defaultBottomOffset = 20,
+  minTopOffset = MOTUAN_MARGIN,
   compactAnchor,
   onRequestYunjian,
+  handoffPrompt = '想精读本节诗句或看批注？',
+  handoffLabel = '请先生讲解',
 }: MotuanCompanionProps) {
   const [viewport, setViewport] = useState<MotuanViewport | null>(null);
   const [placement, setPlacement] = useState<MotuanPlacement | null>(null);
@@ -201,8 +212,20 @@ export function MotuanCompanion({
   const cellH = MOTUAN_ATLAS.displayHeight;
   const totalHeight = cellH + MOTUAN_LABEL_HEIGHT;
 
+  const constrainWithTop = (point: MotuanPlacement | { x: number; y: number; dockSide?: MotuanDockSide }) => {
+    if (!viewport) return point;
+    const base = constrainMotuanPosition(point, viewport);
+    const maxAllowedY = Math.max(MOTUAN_MARGIN, viewport.height - totalHeight - MOTUAN_MARGIN);
+    const minAllowedY = Math.min(Math.max(MOTUAN_MARGIN, minTopOffset), maxAllowedY);
+    return {
+      ...point,
+      x: base.x,
+      y: Math.max(minAllowedY, base.y),
+    };
+  };
+
   const anchorPet = viewport
-    ? constrainMotuanPosition(
+    ? constrainWithTop(
         placement ?? {
           x:
             defaultCorner === 'bottom-left'
@@ -210,7 +233,6 @@ export function MotuanCompanion({
               : viewport.width - cellW - (MOTUAN_MARGIN + 8),
           y: viewport.height - totalHeight - defaultBottomOffset,
         },
-        viewport,
       )
     : null;
   const anchorXRef = useRef(0);
@@ -218,7 +240,12 @@ export function MotuanCompanion({
   if (anchorPet) anchorXRef.current = anchorPet.x;
   if (viewport) viewportWidthRef.current = viewport.width;
 
+  useEffect(() => {
+    if (suspended) setPanelOpen(false);
+  }, [suspended]);
+
   const canRunIdleRoutine =
+    !suspended &&
     Boolean(viewport) &&
     !dockSide &&
     !panelOpen &&
@@ -371,7 +398,7 @@ export function MotuanCompanion({
     if (el) el.scrollTop = el.scrollHeight;
   }, [panelOpen, pending, messages.length]);
 
-  if (!viewport || !anchorPet) return null;
+  if (suspended || !viewport || !anchorPet) return null;
 
   const pet = constrainMotuanPosition(
     { x: anchorPet.x + strollOffsetX, y: anchorPet.y },
@@ -760,7 +787,7 @@ export function MotuanCompanion({
 
           {onRequestYunjian && (
             <div className={styles.handoffBar}>
-              <span>想精读本节诗句或看批注？</span>
+              <span>{handoffPrompt}</span>
               <button
                 type="button"
                 className={styles.handoffBtn}
@@ -769,7 +796,7 @@ export function MotuanCompanion({
                   onRequestYunjian();
                 }}
               >
-                请先生讲解
+                {handoffLabel}
               </button>
             </div>
           )}

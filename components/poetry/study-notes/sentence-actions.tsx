@@ -8,12 +8,14 @@ export function SentenceActions({
   label,
   onExcerpt,
   jump,
+  geography,
   count = 0,
 }: {
   children: ReactElement;
   label: string;
   onExcerpt: () => void;
   jump?: { label: string; onSelect: () => void };
+  geography?: { href: string; onSelect?: () => void };
   count?: number;
 }) {
   const [open, setOpen] = useState(false);
@@ -77,6 +79,19 @@ export function SentenceActions({
           >
             {jump.label}
           </button>
+        )}
+        {geography && (
+          <a
+            href={geography.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => {
+              setOpen(false);
+              geography.onSelect?.();
+            }}
+          >
+            查看本句地理 ↗
+          </a>
         )}
         {count > 0 && <small>已收入札记 {count} 处</small>}
       </PopoverContent>

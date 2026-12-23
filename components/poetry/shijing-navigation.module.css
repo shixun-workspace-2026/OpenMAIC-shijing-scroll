@@ -107,9 +107,10 @@
 .messages[aria-current='page']::after {
   position: absolute;
   bottom: -1px;
-  width: min(100%, 2.2rem);
-  height: 3px;
-  background: var(--red);
+  width: min(100%, 2.4rem);
+  height: 2.5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(139, 66, 54, 0.2), var(--red) 25%, var(--red) 75%, rgba(139, 66, 54, 0.2));
   content: '';
 }
 .context, .legend, .directory { display: none; }

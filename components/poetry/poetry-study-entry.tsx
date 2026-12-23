@@ -4,6 +4,7 @@ import { ArrowRight, BookOpen, Search } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { featuredAuthorFor } from '@/lib/poetry/featured-author-aliases';
+import { poetBioHref } from '@/lib/poetry/author-types';
 import { normalizePoetryQuery } from '@/lib/poetry/normalize-query';
 import type { LibraryPoemSummary, PoetrySearchResult } from '@/lib/poetry/library-types';
 import { recentPoems, useReader, type ShelfPoem } from '@/lib/poetry/reading-shelf';
@@ -61,7 +62,7 @@ export function PoetryStudyEntry({ onNavigate }: { onNavigate: (href: string) =>
 
   function chooseSuggestion(poem: LibraryPoemSummary) {
     if (pending.current) return;
-    const ref = '/poets?' + new URLSearchParams({ mode: 'works', q: typed });
+    const ref = '/poems?' + new URLSearchParams({ q: typed });
     const here = new URL(location.href);
     here.searchParams.set('seek', typed);
     window.history.replaceState(null, '', here);
@@ -231,10 +232,10 @@ export function PoetryStudyEntry({ onNavigate }: { onNavigate: (href: string) =>
         </form>
         {matchedAuthor && (
           <div className={styles.shortcuts} aria-label="字号检索">
-            <ShijingLink href={"/poets?" + new URLSearchParams({ mode: "people", q: matchedAuthor, alias: typed })}>
+            <ShijingLink href={poetBioHref(matchedAuthor) || '/poets'}>
               找诗人 · {matchedAuthor}
             </ShijingLink>
-            <ShijingLink href={"/poets?" + new URLSearchParams({ mode: "works", q: typed })}>
+            <ShijingLink href={'/poems?' + new URLSearchParams({ q: typed })}>
               找诗作 · {typed}
             </ShijingLink>
           </div>

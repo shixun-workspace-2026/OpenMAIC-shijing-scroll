@@ -52,11 +52,14 @@ import {
 } from '@/components/roundtable/yunjian-companion';
 import { MotuanCompanion } from '@/components/poetry/motuan-companion';
 import { ClassroomStudyTools } from '@/components/poetry/study-notes/classroom-tools';
+import type { ResolvedClassroomPoem } from '@/components/poetry/classroom-poem-drawer';
 import { useShijingBgmDuck } from '@/components/poetry/shijing-bgm-provider';
 import {
   PoetryRecitationStage,
   type PoetryRecitationContext,
 } from '@/components/poetry/poetry-recitation-stage';
+import { currentClassroomVerses, classroomPoemTitle } from '@/lib/poetry/classroom-geography';
+import { poems as geographyPoems } from '@/lib/poetry/catalog';
 import { extractPoetryFilmFromScenes, hasClassroomVideoClips } from '@/lib/poetry/film';
 import { useMediaGenerationStore } from '@/lib/store/media-generation';
 import type { MotuanClassroomMediaStatus } from '@/lib/poetry/motuan';
@@ -355,6 +358,16 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     // and let the learner switch freely between both modes with companions live on both.
     const mediaTasks = useMediaGenerationStore((s) => s.tasks);
     const poetryPlan = useStageStore((s) => s.poetryPlan);
+    const [resolvedMapPoem, setResolvedMapPoem] = useState<{
+      stageId: string;
+      poem: ResolvedClassroomPoem;
+    } | null>(null);
+    const handleMapPoemResolved = useCallback(
+      (poem: ResolvedClassroomPoem) => {
+        if (stage?.id) setResolvedMapPoem({ stageId: stage.id, poem });
+      },
+      [stage?.id],
+    );
     const poetryOutlines = useStageStore((s) => s.outlines);
     const hasPoetryFilm = useMemo(() => hasClassroomVideoClips(scenes), [scenes]);
     const poetryFilmManifest = useMemo(
@@ -402,6 +415,12 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     }, []);
 
     const yunjianStageContext = useMemo<YunjianStageContext>(() => {
+      const resolvedPoem =
+        resolvedMapPoem?.stageId === stage?.id ? resolvedMapPoem?.poem : undefined;
+      const catalogPoem = geographyPoems.find((poem) => poem.id === poetryPlan?.poemId);
+      const poemTitle =
+        resolvedPoem?.title || catalogPoem?.title || classroomPoemTitle(stage?.name || '');
+      const poemAuthor = resolvedPoem?.author || catalogPoem?.author;
       if (effectiveStageViewMode === 'recitation' && recitationContext) {
         const phaseLabel =
           recitationContext.phase === 'shot'
@@ -411,6 +430,10 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
               : '片头';
         return {
           mode: 'recitation',
+          poemTitle: poemTitle || classroomPoemTitle(recitationContext.title),
+          poemAuthor,
+          verses: recitationContext.verseText ? [recitationContext.verseText] : [],
+          lectureText: recitationContext.narrationText || '',
           focusLabel:
             recitationContext.verseText ||
             recitationContext.caption ||
@@ -427,8 +450,39 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
             .join('\n'),
         };
       }
-      return { mode: 'lecture' };
-    }, [effectiveStageViewMode, recitationContext]);
+      const originalVerses =
+        resolvedPoem?.verses ??
+        poetryPlan?.verses.map((verse) => verse.text) ??
+        geographyPoems.find((poem) => poem.title === poemTitle)?.verses ??
+        [];
+      const action = currentScene?.actions?.[currentPlaybackActionIndex ?? 0];
+      const speech = lectureSpeech || (action?.type === 'speech' ? action.text : '');
+      const slideText =
+        currentScene?.content.type === 'slide'
+          ? currentScene.content.canvas.elements
+              .flatMap((element) =>
+                element.type === 'text' ? [element.content.replace(/<[^>]*>/g, ' ')] : [],
+              )
+              .join(' ')
+          : '';
+      return {
+        mode: 'lecture',
+        poemTitle,
+        poemAuthor,
+        verses: currentClassroomVerses(originalVerses, speech, slideText),
+        lectureText: speech,
+      };
+    }, [
+      effectiveStageViewMode,
+      recitationContext,
+      poetryPlan,
+      stage?.name,
+      stage?.id,
+      resolvedMapPoem,
+      currentScene,
+      currentPlaybackActionIndex,
+      lectureSpeech,
+    ]);
 
     // Discussion TTS: audio indicator state
     const [audioIndicatorState, setAudioIndicatorState] = useState<AudioIndicatorState>('idle');
@@ -2142,6 +2196,12 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                   poetryFilmManifest={poetryFilmManifest}
                   mode={effectiveStageViewMode}
                   activeRecitationVerse={recitationContext?.verseText ?? ''}
+                  activeLectureText={yunjianStageContext.lectureText}
+                  onPoemResolved={handleMapPoemResolved}
+                  onOpenMap={() => {
+                    engineRef.current?.pause();
+                    setRecitationPauseRequest((n) => n + 1);
+                  }}
                   onJumpToShot={(shotIndex) =>
                     setRecitationSeekRequest((prev) => ({
                       shotIndex,

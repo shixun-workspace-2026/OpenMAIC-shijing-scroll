@@ -4,12 +4,17 @@ import { AiEvidenceDrawer } from '@/components/poetry/ai-evidence-drawer';
 import type { AiChatEvidenceItem } from '@/lib/poetry/ai-chat-logs';
 
 import Link from 'next/link';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { ChevronLeft, ChevronRight, Compass, Repeat2, X } from 'lucide-react';
 import { nanoid } from 'nanoid';
 import remarkCjkFriendly from 'remark-cjk-friendly';
 import { defaultRemarkPlugins, Streamdown } from 'streamdown';
-import { buildPoetryMapHref, findGeoLandmarksInText } from '@/lib/poetry/geo-gazetteer';
+import {
+  computeAttachedPanelPosition,
+  useDraggableOffset,
+} from '@/lib/hooks/use-draggable-offset';
+import { findGeoLandmarksInText } from '@/lib/poetry/geo-gazetteer';
+import { buildLectureMapHref, explicitLectureLandmarks } from '@/lib/poetry/classroom-geography';
 import {
   getYunjianPersona,
   readYunjianPersona,
@@ -92,6 +97,10 @@ export interface YunjianStageContext {
   readonly mode: 'recitation' | 'lecture';
   readonly summary?: string;
   readonly focusLabel?: string;
+  readonly poemTitle?: string;
+  readonly poemAuthor?: string;
+  readonly verses?: readonly string[];
+  readonly lectureText?: string;
 }
 
 export interface YunjianCompanionProps {
@@ -123,7 +132,7 @@ export function YunjianCompanion({
     : YUNJIAN_QUICK_PROMPTS;
 
   // Detect any classical/modern geographic place mentioned in the current lesson or paused verse
-  const lessonGeoLandmarks = useMemo(() => {
+  const { landmarks: lessonGeoLandmarks, text: lessonGeoText } = useMemo(() => {
     const narration = currentScene?.actions
       ?.flatMap((action) => (action.type === 'speech' ? [action.text] : []))
       .join(' ');
@@ -136,7 +145,7 @@ export function YunjianCompanion({
     ]
       .filter(Boolean)
       .join(' ');
-    return findGeoLandmarksInText(combined, 2);
+    return { landmarks: explicitLectureLandmarks(combined).slice(0, 2), text: combined };
   }, [stageName, currentScene, stageContext?.focusLabel, stageContext?.summary]);
   const [mounted, setMounted] = useState(false);
   const [isWide, setIsWide] = useState(true);
@@ -151,6 +160,9 @@ export function YunjianCompanion({
     Record<string, { traceId?: string; model?: string; evidence?: AiChatEvidenceItem[] }>
   >({});
   const dialogId = useId();
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const standeeRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
@@ -159,6 +171,14 @@ export function YunjianCompanion({
   const idleIntroPlayedRef = useRef(false);
   const onOpenRef = useRef(onOpen);
   onOpenRef.current = onOpen;
+
+  const standeeDrag = useDraggableOffset({
+    containerRef: rootRef,
+    targetRef: standeeRef,
+    storageKey: 'openmaic.yunjian.standee.offset',
+    margin: 12,
+    ignoreSelector: 'a, [data-no-drag="true"]',
+  });
 
   useEffect(() => {
     setMounted(true);
@@ -234,8 +254,6 @@ export function YunjianCompanion({
     }
   }, [mounted, compact, reducedMotion, activeState, persona, personaProfile.idleLoopStartSec]);
 
-  if (!mounted) return null;
-
   const activeVideo = personaProfile.videos[activeState];
   const togglePersona = () => {
     const next: YunjianPersona = persona === 'female' ? 'male' : 'female';
@@ -270,6 +288,82 @@ export function YunjianCompanion({
     setUserDocked(nextDocked);
     writeDockedPreference(nextDocked);
   };
+  const [panelPosition, setPanelPosition] = useState<{ left: number; top: number } | null>(null);
+  const [panelSize, setPanelSize] = useState({ width: 376, height: 440 });
+  const resizePanel = (
+    axis: 'top' | 'bottom' | 'left' | 'right' | 'nw' | 'ne' | 'sw' | 'se',
+    event: ReactPointerEvent<HTMLDivElement>,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const handle = event.currentTarget;
+    handle.setPointerCapture?.(event.pointerId);
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const start = panelSize;
+    const horizontal = ['left', 'right', 'nw', 'ne', 'sw', 'se'].includes(axis);
+    const vertical = ['top', 'bottom', 'nw', 'ne', 'sw', 'se'].includes(axis);
+    const shrinkX = ['left', 'nw', 'sw'].includes(axis);
+    const shrinkY = ['top', 'nw', 'ne'].includes(axis);
+    const move = (next: PointerEvent) => {
+      const dx = next.clientX - startX;
+      const dy = next.clientY - startY;
+      setPanelSize({
+        width: horizontal ? Math.max(320, Math.min(760, start.width + (shrinkX ? -dx : dx))) : start.width,
+        height: vertical ? Math.max(300, Math.min(820, start.height + (shrinkY ? -dy : dy))) : start.height,
+      });
+    };
+    const stop = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', stop);
+      window.removeEventListener('pointercancel', stop);
+      if (handle.hasPointerCapture?.(event.pointerId)) handle.releasePointerCapture?.(event.pointerId);
+    };
+    window.addEventListener('pointermove', move, { passive: false });
+    window.addEventListener('pointerup', stop, { once: true });
+    window.addEventListener('pointercancel', stop, { once: true });
+  };
+
+  useEffect(() => {
+    if (!panelOpen || !mounted) {
+      setPanelPosition(null);
+      return;
+    }
+
+    const updatePanelPosition = () => {
+      const container = rootRef.current?.getBoundingClientRect();
+      const anchor = standeeRef.current?.getBoundingClientRect();
+      const panel = panelRef.current?.getBoundingClientRect();
+      if (!container || !anchor || !panel || container.width <= 0 || container.height <= 0) return;
+
+      const preferSide =
+        anchor.left + anchor.width / 2 < container.left + container.width / 2 ? 'right' : 'left';
+      setPanelPosition(
+        computeAttachedPanelPosition({
+          container,
+          anchor,
+          panel,
+          preferSide,
+          compact,
+          gap: 12,
+          margin: 12,
+        }),
+      );
+    };
+
+    updatePanelPosition();
+    window.addEventListener('resize', updatePanelPosition);
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updatePanelPosition) : null;
+    if (observer) {
+      if (rootRef.current) observer.observe(rootRef.current);
+      if (standeeRef.current) observer.observe(standeeRef.current);
+      if (panelRef.current) observer.observe(panelRef.current);
+    }
+    return () => {
+      window.removeEventListener('resize', updatePanelPosition);
+      observer?.disconnect();
+    };
+  }, [panelOpen, mounted, compact, standeeDrag.offset.x, standeeDrag.offset.y]);
 
   const sendQuestion = async (overrideText?: string) => {
     const text = (overrideText ?? question).trim();
@@ -345,10 +439,22 @@ export function YunjianCompanion({
     }
   };
 
+  if (!mounted) return null;
+
   return (
-    <div className={styles.root} lang="zh-CN">
+    <div ref={rootRef} className={styles.root} lang="zh-CN">
       {!compact ? (
-        <div className={styles.standee}>
+        <div
+          ref={standeeRef}
+          className={styles.standee}
+          data-dragging={standeeDrag.dragging ? 'true' : 'false'}
+          onPointerDown={standeeDrag.onPointerDown}
+          onDoubleClick={standeeDrag.reset}
+          style={{
+            right: `${16 - standeeDrag.offset.x}px`,
+            bottom: `${14 - standeeDrag.offset.y}px`,
+          }}
+        >
           <button
             ref={triggerRef}
             type="button"
@@ -357,7 +463,10 @@ export function YunjianCompanion({
             aria-expanded={panelOpen}
             aria-controls={panelOpen ? dialogId : undefined}
             title={panelOpen ? '收起问诗笺' : '点击向云间先生问诗'}
-            onClick={togglePanel}
+            onClick={() => {
+              if (standeeDrag.consumeDragClick()) return;
+              togglePanel();
+            }}
           >
             <span className={styles.videoFrame} aria-hidden="true">
               {VIDEO_STATES.map((stateKey) => {
@@ -409,12 +518,13 @@ export function YunjianCompanion({
           <div className={styles.actionBar}>
             {lessonGeoLandmarks[0] && (
               <Link
-                href={buildPoetryMapHref({
-                  placeId: lessonGeoLandmarks[0].id,
+                href={buildLectureMapHref({
+                  landmark: lessonGeoLandmarks[0], text: lessonGeoText,
                   query: lessonMapQuery || undefined,
                   from: classroomBackPath,
                 })}
                 className={styles.geoQuickPill}
+                data-no-drag="true"
                 title={`在诗境舆图中查看「${lessonGeoLandmarks[0].name}」（今${lessonGeoLandmarks[0].modernName}）实景与地理`}
               >
                 <Compass size={13} aria-hidden="true" />
@@ -423,6 +533,7 @@ export function YunjianCompanion({
             )}
             <button
               type="button"
+              data-no-drag="true"
               className={styles.askPill}
               data-open={panelOpen}
               onClick={togglePanel}
@@ -434,6 +545,7 @@ export function YunjianCompanion({
             </button>
             <button
               type="button"
+              data-no-drag="true"
               className={styles.collapseBtn}
               aria-label={personaProfile.switchTitle}
               title={personaProfile.switchTitle}
@@ -443,6 +555,7 @@ export function YunjianCompanion({
             </button>
             <button
               type="button"
+              data-no-drag="true"
               className={styles.collapseBtn}
               aria-label="收起先生立绘为头像"
               title="收起立绘"
@@ -453,10 +566,21 @@ export function YunjianCompanion({
           </div>
         </div>
       ) : (
-        <div className={styles.dockedWrap}>
+        <div
+          ref={standeeRef}
+          className={styles.dockedWrap}
+          data-dragging={standeeDrag.dragging ? 'true' : 'false'}
+          onPointerDown={standeeDrag.onPointerDown}
+          onDoubleClick={standeeDrag.reset}
+          style={{
+            right: `${16 - standeeDrag.offset.x}px`,
+            bottom: `${14 - standeeDrag.offset.y}px`,
+          }}
+        >
           {isWide && (
             <button
               type="button"
+              data-no-drag="true"
               className={styles.expandStandeeBtn}
               aria-label="展开先生立绘"
               title="展开先生立绘"
@@ -472,7 +596,10 @@ export function YunjianCompanion({
             aria-label={`向${YUNJIAN_NAME}问诗`}
             aria-expanded={panelOpen}
             aria-controls={panelOpen ? dialogId : undefined}
-            onClick={togglePanel}
+            onClick={() => {
+              if (standeeDrag.consumeDragClick()) return;
+              togglePanel();
+            }}
           >
             <img
               src={personaProfile.avatar}
@@ -492,6 +619,21 @@ export function YunjianCompanion({
           aria-label={`${YUNJIAN_NAME}问诗笺`}
           className={styles.panel}
           data-compact={compact}
+          ref={panelRef}
+          style={
+            {
+              width: `${panelSize.width}px`,
+              height: `${panelSize.height}px`,
+              ...(panelPosition
+                ? {
+                    left: `${panelPosition.left}px`,
+                    top: `${panelPosition.top}px`,
+                    right: 'auto',
+                    bottom: 'auto',
+                  }
+                : {}),
+            }
+          }
           onKeyDown={(event) => {
             if (event.key !== 'Escape') return;
             event.stopPropagation();
@@ -553,8 +695,8 @@ export function YunjianCompanion({
                 {lessonGeoLandmarks.map((landmark) => (
                   <Link
                     key={landmark.id}
-                    href={buildPoetryMapHref({
-                      placeId: landmark.id,
+                    href={buildLectureMapHref({
+                      landmark, text: lessonGeoText,
                       query: lessonMapQuery || undefined,
                       from: classroomBackPath,
                     })}
@@ -624,8 +766,9 @@ export function YunjianCompanion({
                       {msgLandmarks.map((landmark) => (
                         <Link
                           key={landmark.id}
-                          href={buildPoetryMapHref({
-                            placeId: landmark.id,
+                          href={buildLectureMapHref({
+                            landmark, text: `云间先生问诗回答：${contentText}`,
+                            query: lessonMapQuery || undefined,
                             from: classroomBackPath,
                           })}
                           className={styles.geoChip}
@@ -694,6 +837,14 @@ export function YunjianCompanion({
               问诗
             </button>
           </form>
+          <div data-yj-resize className={styles.resizeTop} onPointerDown={(event) => resizePanel('top', event)} />
+          <div data-yj-resize className={styles.resizeBottom} onPointerDown={(event) => resizePanel('bottom', event)} />
+          <div data-yj-resize className={styles.resizeLeft} onPointerDown={(event) => resizePanel('left', event)} />
+          <div data-yj-resize className={styles.resizeRight} onPointerDown={(event) => resizePanel('right', event)} />
+          <div data-yj-resize className={styles.resizeCornerNW} onPointerDown={(event) => resizePanel('nw', event)} />
+          <div data-yj-resize className={styles.resizeCornerNE} onPointerDown={(event) => resizePanel('ne', event)} />
+          <div data-yj-resize className={styles.resizeCornerSW} onPointerDown={(event) => resizePanel('sw', event)} />
+          <div data-yj-resize className={styles.resizeCornerSE} onPointerDown={(event) => resizePanel('se', event)} />
         </section>
       )}
     </div>

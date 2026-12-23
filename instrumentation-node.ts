@@ -13,6 +13,10 @@
 const SCHEMA_RETIREMENT_TIMEOUT_MS = 30_000;
 
 export async function register(): Promise<void> {
+  // Also invoked for the Edge runtime, which has neither `pg` nor timers we
+  // want; the persistence stack is Node-only.
+  if (process.env.NEXT_RUNTIME !== 'nodejs') return;
+
   const { warnIfDefaultDatabasePasswordIsPublished } =
     await import('@/lib/server/database-password-warning');
   warnIfDefaultDatabasePasswordIsPublished();
@@ -87,6 +91,12 @@ export async function register(): Promise<void> {
   // backed provider config it reads.
   const { validateServerConfig } = await import('@/lib/server/config-validation');
   validateServerConfig();
+
+  // Warm the read-only classical poet directory & featured biographies in the
+  // background so the very first /poets navigation hits warm in-memory caches.
+  void import('@/lib/server/poetry-authors')
+    .then(({ warmPoetryAuthorsCache }) => warmPoetryAuthorsCache())
+    .catch(() => {});
 
   let runner: import('@/lib/server/agent-runtime/runner').AgentRunnerHandle | undefined;
   let extractionRunner:

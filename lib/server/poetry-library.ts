@@ -1,3 +1,4 @@
+import type { LibraryField } from '@/lib/poetry/library-filters';
 import { featuredAuthorFor } from '@/lib/poetry/featured-author-aliases';
 import { parseLookup, simplifyLookup } from './poetry-lookup';
 import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
@@ -6,7 +7,6 @@ import type { LibraryPoem, PoetrySearchResult } from '@/lib/poetry/library-types
 import { normalizePoetryQuery } from '@/lib/poetry/normalize-query';
 export { normalizePoetryQuery } from '@/lib/poetry/normalize-query';
 
-export type LibraryField = 'all' | 'title' | 'author' | 'verse';
 
 let facetCache: { expires: number; dynasties: string[]; genres: string[] } | undefined;
 export async function readPoetryFacets() {

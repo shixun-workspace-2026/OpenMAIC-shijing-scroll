@@ -42,7 +42,7 @@
   min-height: 44px;
   flex-shrink: 0;
   color: var(--ink);
-  font: 700 1.5rem/1.1 var(--shijing-calligraphy);
+  font: var(--shijing-heading-weight) 1.5rem/1.1 var(--shijing-heading-font);
   letter-spacing: .09em;
   white-space: nowrap;
   text-decoration: none;
@@ -87,7 +87,7 @@
   min-height: var(--shijing-nav-height);
   white-space: nowrap;
   color: inherit;
-  font: 700 clamp(.9rem, 1.13vw, 1.03rem)/1.45 var(--shijing-serif);
+  font: 400 clamp(.9rem, 1.13vw, 1.03rem)/1.45 var(--shijing-sans);
   letter-spacing: .035em;
   text-decoration: none;
   transition: color 160ms ease;
@@ -103,6 +103,9 @@
 .links a:hover,
 .messages:hover,
 .directory[open] .menu { color: var(--red); }
+.links a[aria-current='page'] {
+  font-weight: var(--shijing-heading-weight);
+}
 .desktopNav a[aria-current='page']::after,
 .messages[aria-current='page']::after {
   position: absolute;

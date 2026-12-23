@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { additions } from './gallery-supplement';
 
 export type GalleryPoet = {
   name: string;
@@ -9,6 +10,7 @@ export type GalleryPoet = {
   works: string;
   bio: string;
   quote?: [string, string];
+  source?: { name: string; href: string };
   portrait?: {
     src: string;
     title: string;
@@ -28,9 +30,9 @@ type Chapter = {
   poets: GalleryPoet[];
 };
 
-export const galleryPath = '/poets';
+export const galleryPath = '/poets/gallery';
 
-export const chapters: Chapter[] = [
+const originalChapters: Chapter[] = [
   {
     "id": "xianqin",
     "name": "先秦",
@@ -189,16 +191,16 @@ export const chapters: Chapter[] = [
         "works": "《登池上楼》《石壁精舍还湖中作》",
         "bio": "早期山水诗的重要作家。",
         "portrait": {
-          "src": "/poetry/poet-gallery/portraits/%E8%B0%A2%E7%81%B5%E8%BF%90.webp",
-          "title": "狩野常信《三十六诗仙图》谢灵运局部",
-          "source": "https://commons.wikimedia.org/wiki/File:Southern_and_Northern_Dynasties_poet_Xie_Lingyun.jpg",
-          "width": 314,
-          "height": 440,
+          "src": "/poetry/poet-gallery/portraits/xie-lingyun-hq.webp",
+          "title": "《历代圣贤半身像·谢灵运》",
+          "source": "https://commons.wikimedia.org/wiki/File:%E6%AD%B7%E4%BB%A3%E8%81%96%E8%B3%A2%E5%8D%8A%E8%BA%AB%E5%83%8F_%E5%86%8A_%E8%AC%9D%E9%9D%88%E9%81%8B_(Xie_Lingyun).png",
+          "width": 600,
+          "height": 600,
           "crop": {
-            "width": "312.50%",
-            "height": "437.90%",
-            "left": "-138.75%",
-            "top": "-218.43%"
+            "inset": 0,
+            "width": "100%",
+            "height": "100%",
+            "objectFit": "cover"
           }
         }
       }
@@ -219,7 +221,7 @@ export const chapters: Chapter[] = [
     "poets": [
       {
         "name": "李白",
-        "dynasty": "唐",
+        "dynasty": "唐 · 盛唐",
         "alias": "字太白，号青莲居士",
         "years": "701—762",
         "born": 701,
@@ -245,7 +247,7 @@ export const chapters: Chapter[] = [
       },
       {
         "name": "杜甫",
-        "dynasty": "唐",
+        "dynasty": "唐 · 盛唐",
         "alias": "字子美，自号少陵野老",
         "years": "712—770",
         "born": 712,
@@ -271,7 +273,7 @@ export const chapters: Chapter[] = [
       },
       {
         "name": "白居易",
-        "dynasty": "唐",
+        "dynasty": "唐 · 中唐",
         "alias": "字乐天，号香山居士",
         "years": "772—846",
         "born": 772,
@@ -312,7 +314,7 @@ export const chapters: Chapter[] = [
     "poets": [
       {
         "name": "冯延巳",
-        "dynasty": "五代十国 · 南唐",
+        "dynasty": "南唐",
         "alias": "又作冯延己",
         "years": "903—960",
         "born": 903,
@@ -321,7 +323,7 @@ export const chapters: Chapter[] = [
       },
       {
         "name": "李煜",
-        "dynasty": "五代十国 · 南唐",
+        "dynasty": "南唐",
         "alias": "字重光，世称李后主",
         "years": "937—978",
         "born": 937,
@@ -380,7 +382,7 @@ export const chapters: Chapter[] = [
       },
       {
         "name": "李清照",
-        "dynasty": "宋",
+        "dynasty": "两宋之际",
         "alias": "号易安居士",
         "years": "1084—约1155",
         "born": 1084,
@@ -506,3 +508,8 @@ export const chapters: Chapter[] = [
     ]
   }
 ];
+
+export const chapters = originalChapters.map((chapter) => ({
+  ...chapter,
+  poets: [...chapter.poets, ...(additions[chapter.id] ?? [])],
+}));

@@ -1,9 +1,15 @@
+@import '@fontsource/noto-sans-sc/400.css';
 @import '@fontsource/noto-sans-sc/500.css';
 @import '@fontsource/noto-sans-sc/600.css';
 
 :root {
   --shijing-calligraphy: 'KaiTi', 'Kaiti SC', 'STKaiti', 'Shijing Serif', 'Noto Serif SC', 'Songti SC', serif;
   --shijing-serif: var(--shijing-calligraphy);
+  --shijing-heading-font: var(--shijing-calligraphy);
+  --shijing-heading-weight: 700;
+  --shijing-inscription-font: 'STXingkai', '华文行楷', var(--shijing-heading-font);
+  --shijing-poem-font: 'KaiTi', 'Kaiti SC', 'STKaiti', 'Songti SC', 'SimSun', serif;
+  --shijing-ui-font: 'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans SC', sans-serif;
   --shijing-sans: var(--shijing-calligraphy);
   --shijing-paper: #f7f3e9;
   --shijing-panel: #fcfaf4;

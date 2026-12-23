@@ -41,7 +41,7 @@
 }
 
 .surface.surface {
-  --font-display: var(--shijing-serif);
+  --font-display: var(--shijing-heading-font);
   --font-body: var(--shijing-sans);
   --color-rule: var(--shijing-rule, #d5c5a8);
   --color-green: var(--shijing-moss, #37493f);
@@ -116,7 +116,7 @@
     #f7efdf;
 }
 .surface .banner h1 {
-  font: 600 clamp(2rem, 4vw, 3.25rem)/1.24 var(--shijing-serif);
+  font: var(--shijing-heading-weight) clamp(2rem, 4vw, 3.25rem)/1.24 var(--shijing-heading-font);
   margin: 0 0 0.65rem;
 }
 .surface .banner h1 span {

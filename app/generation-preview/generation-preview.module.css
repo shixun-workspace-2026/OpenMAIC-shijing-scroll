@@ -93,7 +93,7 @@
 }
 .intro h1 {
   margin: 0;
-  font: 500 var(--text-title)/1.4 var(--font-display);
+  font: var(--shijing-heading-weight) var(--text-title)/1.4 var(--font-display);
   overflow-wrap: anywhere;
 }
 .intro > p:last-child {
@@ -382,7 +382,7 @@
 }
 .reviewHeading h1 {
   margin: 0 0 var(--space-sm);
-  font: 500 var(--text-title)/1.4 var(--font-display);
+  font: var(--shijing-heading-weight) var(--text-title)/1.4 var(--font-display);
 }
 .reviewHeading p {
   font-size: var(--text-sm);

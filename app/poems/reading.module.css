@@ -169,7 +169,7 @@
   box-shadow: inset 0 0 0 1px #f1daba95;
 }
 .paper h1 {
-  font: 600 clamp(2rem, 4vw, 3.25rem)/1.4 var(--shijing-serif);
+  font: var(--shijing-heading-weight) clamp(2rem, 4vw, 3.25rem)/1.36 var(--shijing-heading-font);
   letter-spacing: 0.08em;
   margin: 0;
   text-indent: 0.08em;
@@ -189,7 +189,7 @@
 .lines {
   margin: clamp(2rem, 4vw, 3rem) auto;
   gap: 0.5em;
-  font: 400 clamp(1.2rem, 2vw, 1.65rem)/1.95 var(--shijing-serif);
+  font: 400 clamp(1.2rem, 2vw, 1.65rem)/1.95 var(--shijing-poem-font);
   letter-spacing: 0.065em;
   line-break: strict;
   overflow-wrap: anywhere;

@@ -8,7 +8,7 @@
   --pt-green: var(--shijing-moss);
   --pt-green-hover: var(--shijing-moss-hover);
   --pt-selected: #edf1ea;
-  --pt-font-display: var(--shijing-serif);
+  --pt-font-display: var(--shijing-heading-font);
   --pt-font-sub: var(--shijing-calligraphy);
   --pt-font-body: var(--shijing-sans);
 
@@ -545,7 +545,7 @@
   margin: 0;
   font-family: var(--pt-font-display);
   font-size: clamp(30px, 4vw, 42px);
-  font-weight: 600;
+  font-weight: var(--shijing-heading-weight);
   letter-spacing: 0.08em;
   color: var(--pt-ink);
   line-height: 1.15;

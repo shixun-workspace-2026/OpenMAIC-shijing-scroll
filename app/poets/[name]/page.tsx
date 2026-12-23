@@ -41,12 +41,10 @@ export default async function PoetDetailPage({
   const dynasty = query.dynasty ?? '';
   const q = query.q ?? '';
   const page = Math.max(1, Number.parseInt(query.page ?? '1', 10) || 1);
-  const back =
-    typeof query.catalog === 'string' && query.catalog.startsWith('/poets/gallery?')
-      ? query.catalog.replace('/poets/gallery?', '/poets?')
-      : typeof query.catalog === 'string' && query.catalog.startsWith('/poets?')
-        ? query.catalog
-        : '/poets';
+  const back = typeof query.catalog === 'string' &&
+    (query.catalog.startsWith('/poets?') || query.catalog.startsWith('/poets/gallery?'))
+    ? query.catalog
+    : '/poets';
 
   const detail = await readPoetryAuthorDetail(decodedName, {
     dynasty,

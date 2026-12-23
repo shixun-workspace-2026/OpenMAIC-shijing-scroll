@@ -1,18 +1,11 @@
 'use client';
 
-/**
- * 诗词选篇页。
- *
- * 职责包括离线诗库搜索、诗词详情加载、手工录入、自定义摘录和启动课程生成。
- * 用户只有在明确点击确认后才会创建 Generation Run；搜索和预览都不会产生课程。
- */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
   BookOpen,
-  Check,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
@@ -21,6 +14,8 @@ import {
   X,
 } from 'lucide-react';
 import { useAccessCodeGateOpen } from '@/components/access-code-guard';
+import { MotuanCompanion } from '@/components/poetry/motuan-companion';
+import { SampleClassroomButton } from '@/components/poetry/sample-classroom-button';
 import { RunApiError, runApiErrorText } from '@/lib/generation-run-client/api';
 import { startClassicRun } from '@/lib/generation-run-client/start';
 import { useI18n } from '@/lib/hooks/use-i18n';
@@ -28,204 +23,247 @@ import {
   courseGenerationUsable,
   requireModelCapabilities,
 } from '@/lib/model-settings/capabilities';
-import { customPoemFromInput, type CustomPoemInput } from '@/lib/poetry/catalog';
-import type {
-  LibraryPoem,
-  LibraryPoemSummary,
-  PoetrySearchResult,
-} from '@/lib/poetry/library-types';
-import { MotuanCompanion } from '@/components/poetry/motuan-companion';
-import { SampleClassroomButton } from '@/components/poetry/sample-classroom-button';
 import { poetBioHref } from '@/lib/poetry/author-types';
+import { customPoemFromInput, type CustomPoemInput } from '@/lib/poetry/catalog';
+import { readLibraryFilters, type LibraryFilters } from '@/lib/poetry/library-filters';
+import type { LibraryPoem, PoetrySearchResult } from '@/lib/poetry/library-types';
 import styles from './poetry-picker.module.css';
 
-export function PoetryPicker({
-  initialCollection = '',
-  initialPage = 1,
-  initialManual = false,
-  initialQuery = '',
-  initialPoemId = '',
-  missedQuery = '',
-}: {
-  readonly initialCollection?: string;
-  readonly initialPage?: number;
-  readonly initialManual?: boolean;
-  readonly initialQuery?: string;
-  readonly initialPoemId?: string;
-  readonly missedQuery?: string;
-} = {}) {
+type Props = {
+  initial: {
+    query: string;
+    collection: string;
+    page: number;
+    poemId: string;
+    missed: string;
+    manual: boolean;
+    sourceText: boolean;
+    advanced: boolean;
+    filters: LibraryFilters;
+  };
+  facets: { dynasties: string[]; genres: string[] };
+};
+
+function Options({ values, current, all }: { values: string[]; current: string; all: string }) {
+  return (
+    <>
+      <option value="">{all}</option>
+      {[...new Set([...values, current].filter(Boolean))].map((value) => (
+        <option key={value} value={value}>
+          {value}
+        </option>
+      ))}
+    </>
+  );
+}
+
+export function PoetryPicker({ initial, facets }: Props) {
   const router = useRouter();
   const { t } = useI18n();
   const gateOpen = useAccessCodeGateOpen();
   const starting = useRef(false);
-  const detailRequest = useRef<AbortController | null>(null);
-  const [query, setQuery] = useState(initialQuery);
-  const [collection, setCollection] = useState(initialCollection);
-  const [page, setPage] = useState(initialPage);
-  const [result, setResult] = useState<PoetrySearchResult | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [searchError, setSearchError] = useState(false);
-  const [retry, setRetry] = useState(0);
-  const [selected, setSelected] = useState<LibraryPoem | null>(null);
-  const [detailLoading, setDetailLoading] = useState<string | null>(null);
-  const [original, setOriginal] = useState(false);
-  const [manual, setManual] = useState(initialManual);
+  const titleInput = useRef<HTMLInputElement>(null);
+  const [draft, setDraft] = useState(initial.query);
+  const [query, setQuery] = useState(initial.query);
+  const [collection, setCollection] = useState(initial.collection);
+  const [filters, setFilters] = useState(initial.filters);
+  const [page, setPage] = useState(initial.page);
+  const [manual, setManual] = useState(initial.manual);
+  const [advanced, setAdvanced] = useState(
+    initial.advanced ||
+      Boolean(
+        initial.filters.author ||
+        initial.filters.dynasty ||
+        initial.filters.genre ||
+        initial.filters.field !== 'all',
+      ),
+  );
+  const [chosenId, setChosenId] = useState(initial.poemId);
+  const [sourceText, setSourceText] = useState(initial.sourceText);
   const [custom, setCustom] = useState<CustomPoemInput>({
-    title: initialManual ? initialQuery.slice(0, 70) : '',
+    title: initial.manual ? initial.query.slice(0, 70) : '',
     author: '',
     text: '',
   });
-  const titleRef = useRef<HTMLInputElement>(null);
-  function openManual() {
-    if (!custom.title && !custom.text && !custom.author)
-      setCustom({ ...custom, title: (query || missedQuery).trim().slice(0, 70) });
-    setManual(true);
-    requestAnimationFrame(() => titleRef.current?.focus());
-  }
   const [excerpt, setExcerpt] = useState('');
+  const [retry, setRetry] = useState(0);
+  const [detailRetry, setDetailRetry] = useState(0);
+  const [searchState, setSearchState] = useState<{
+    key: string;
+    result: PoetrySearchResult | null;
+  }>();
+  const [detailState, setDetailState] = useState<{ id: string; poem: LibraryPoem | null }>();
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState('');
 
-  // 查询改动会防抖并通过取消旧请求防止过期搜索结果覆盖新结果。
-  // 0 延迟用于空查询的首次加载，非空查询延迟 250ms，减少输入过程中的请求量。
+  const params = new URLSearchParams();
+  if (query) params.set('q', query);
+  if (collection) params.set('collection', collection);
+  if (page > 1) params.set('page', String(page));
+  for (const [key, value] of Object.entries(filters)) {
+    if (value && (key !== 'field' || value !== 'all')) params.set(key, value);
+  }
+  const terms = params.toString();
+  const requestKey = terms + '|' + retry;
+  const result = searchState?.key === requestKey ? searchState.result : undefined;
+  const searching = result === undefined;
+  const selectedId = manual ? '' : chosenId || result?.poems[0]?.id || '';
+  const detailKey = selectedId + '|' + detailRetry;
+  const selected = selectedId && detailState?.id === detailKey ? detailState.poem : undefined;
+  const detailLoading = Boolean(selectedId && selected === undefined);
+
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
-    setSearchError(false);
-    const timer = setTimeout(
-      () => {
-        const params = new URLSearchParams({ q: query, collection, page: String(page) });
-        void fetch(`/api/poetry?${params}`, { signal: controller.signal })
-          .then(async (response) => {
-            if (!response.ok) throw new Error('search');
-            return (await response.json()) as PoetrySearchResult;
-          })
-          .then((data) => {
-            if (!controller.signal.aborted) {
-              setResult(data);
-              setLoading(false);
-            }
-          })
-          .catch(() => {
-            if (!controller.signal.aborted) {
-              setSearchError(true);
-              setLoading(false);
-            }
-          });
-      },
-      query.trim() ? 250 : 0,
-    );
+    const timer = setTimeout(() => controller.abort(), 15000);
+    let active = true;
+    void fetch('/api/poetry?' + terms, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('search');
+        return (await response.json()) as PoetrySearchResult;
+      })
+      .then((data) => {
+        if (active) setSearchState({ key: requestKey, result: data });
+      })
+      .catch(() => {
+        if (active) setSearchState({ key: requestKey, result: null });
+      })
+      .finally(() => clearTimeout(timer));
     return () => {
+      active = false;
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, collection, page, retry]);
-  useEffect(() => () => detailRequest.current?.abort(), []);
+  }, [requestKey, terms]);
 
-  const urlParams = new URLSearchParams();
-  if (query) urlParams.set('q', query);
-  if (collection) urlParams.set('collection', collection);
-  if (page > 1) urlParams.set('page', String(page));
-  if (manual) urlParams.set('manual', '1');
-  if (missedQuery && !query && !collection) urlParams.set('missed', missedQuery);
-  const pickerHref = '/poems?' + urlParams;
-  const currentPoem = selected?.id || detailLoading;
   useEffect(() => {
-    if (!currentPoem && initialPoemId && !manual && !error && !query && page === 1) return;
-    const next = new URL(pickerHref, location.origin);
-    if (!manual && currentPoem) next.searchParams.set('poemId', currentPoem);
-    if (location.href !== next.href) window.history.replaceState(null, '', next);
-  }, [pickerHref, currentPoem, initialPoemId, manual, error, query, page]);
-  // 支持从诗人传记等页面通过 poemId 深链接直接打开作品详情。
-  // Auto-load a specific poem when arriving via `/poems?poemId=...` (e.g. from a poet biography page)
-  useEffect(() => {
-    if (!initialPoemId) return;
+    if (!selectedId) return;
     const controller = new AbortController();
-    detailRequest.current = controller;
-    void fetch(`/api/poetry?id=${encodeURIComponent(initialPoemId)}`, {
+    const timer = setTimeout(() => controller.abort(), 15000);
+    let active = true;
+    void fetch('/api/poetry?' + new URLSearchParams({ id: selectedId }), {
       signal: controller.signal,
     })
       .then(async (response) => {
-        if (!response.ok) throw new Error('poem');
-        return (await response.json()) as { poem?: LibraryPoem };
+        if (!response.ok) throw new Error('detail');
+        const { poem } = (await response.json()) as { poem: LibraryPoem };
+        return poem;
       })
-      .then((data) => {
-        if (!controller.signal.aborted && data?.poem) {
-          setSelected(data.poem);
-        }
+      .then((poem) => {
+        if (active) setDetailState({ id: detailKey, poem });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setError('暂时无法读取这篇作品，请从列表重新选择。');
-      });
-    return () => controller.abort();
-  }, [initialPoemId]);
+        if (active) setDetailState({ id: detailKey, poem: null });
+      })
+      .finally(() => clearTimeout(timer));
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [selectedId, detailKey]);
 
-  const selectedText = selected?.paragraphs.join('\n') ?? '';
-  // 超长诗或超过展示上限的作品不能直接整篇提交；需要用户显式提供学习摘录，
-  // 这样模型不会因超长原文而丢失控制，也能保留作品归属和标题信息。
+  const reading = selected ? (sourceText ? selected.original : selected) : null;
+  if (selectedId) params.set('poemId', selectedId);
+  if (sourceText && selectedId) params.set('text', 'source');
+  if (manual) params.set('manual', '1');
+  if (initial.missed && query === initial.missed && !selectedId)
+    params.set('missed', initial.missed);
+  if (advanced) params.set('advanced', '1');
+  const href = params.size ? '/poems?' + params : '/poems';
+  useEffect(() => {
+    const next = href + location.hash;
+    if (location.pathname + location.search + location.hash !== next) {
+      window.history.replaceState(null, '', next);
+    }
+  }, [href]);
+
+  const title = manual ? custom.title.trim() : (reading?.title ?? '');
+  const author = manual ? (custom.author?.trim() ?? '') : (reading?.author ?? '');
+  const prefixedAuthor = selected?.author.match(
+    /^[（(](先秦|两汉|汉|魏晋|南北朝|隋|唐|五代|宋|元|明|清)[）)]\s*(.+)$/u,
+  );
+  const authorHref =
+    selected &&
+    poetBioHref(prefixedAuthor?.[2] ?? selected.author, selected.dynasty || prefixedAuthor?.[1]);
+  const verses = manual ? custom.text.split(/\r?\n/) : (reading?.paragraphs ?? []);
+  const poemText = verses.join('\n');
   const needsExcerpt =
-    selectedText.length > 2000 ||
-    selectedText.split(/(?<=[，。！？；!?;])|\r?\n/u).filter((s) => s.trim()).length > 32 ||
-    (selected?.title.length ?? 0) > 70;
+    !manual &&
+    Boolean(
+      reading &&
+      (poemText.length > 2000 ||
+        verses
+          .join('\n')
+          .split(/(?<=[，。！？；!?;])|\r?\n/u)
+          .filter((part) => part.trim()).length > 32 ||
+        reading.title.length > 70),
+    );
+  const comparable = Boolean(
+    selected &&
+    (selected.original.title !== selected.title ||
+      selected.original.author !== selected.author ||
+      selected.original.paragraphs.join('\n') !== selected.paragraphs.join('\n')),
+  );
+  const isSample = Boolean(
+    selected &&
+    /(?:^| · )枫桥夜泊$/u.test(selected.title) &&
+    /(?:^|[）)\s])张继$/u.test(selected.author),
+  );
+  const variant =
+    isSample &&
+    (selected?.paragraphs.some((verse) => verse.includes('江枫渔父'))
+      ? '本篇作「江枫渔父」。样课作「江枫渔火」。'
+      : '样课采用「江枫渔火对愁眠」版本。');
   let source: CustomPoemInput | undefined;
-  try {
-    const input = manual
-      ? custom
-      : selected
-        ? {
-            title: selected.title.slice(0, 70),
-            author: selected.author.slice(0, 70),
-            text: needsExcerpt ? excerpt : selectedText,
-          }
-        : undefined;
-    if (input) {
+  if (title && poemText.trim()) {
+    const input = {
+      title: title.slice(0, 70),
+      author: author.slice(0, 70),
+      text: needsExcerpt ? excerpt : poemText,
+    };
+    try {
       customPoemFromInput(input);
       source = input;
+    } catch {
+      /* Wait for valid text. */
     }
-  } catch {
-    /* Confirmation waits for a valid text or excerpt. */
   }
 
-  async function choose(poem: LibraryPoemSummary) {
-    detailRequest.current?.abort();
-    const controller = new AbortController();
-    detailRequest.current = controller;
-    setDetailLoading(poem.id);
-    setSelected(null);
-    setError(null);
-    setOriginal(false);
+  function resetChoice() {
+    setChosenId('');
+    setSourceText(false);
     setExcerpt('');
-    try {
-      const response = await fetch(`/api/poetry?id=${encodeURIComponent(poem.id)}`, {
-        signal: controller.signal,
-      });
-      if (!response.ok) throw new Error('detail');
-      const data = (await response.json()) as { poem: LibraryPoem };
-      if (!controller.signal.aborted) {
-        setSelected(data.poem);
-        setDetailLoading(null);
-        if (window.matchMedia('(max-width: 53.99rem)').matches) {
-          requestAnimationFrame(() => {
-            const preview = document.getElementById('picker-reading');
-            preview?.focus({ preventScroll: true });
-            preview?.scrollIntoView({ block: 'start' });
-          });
-        }
-      }
-    } catch {
-      if (!controller.signal.aborted) {
-        setError(t('poetry.detailError'));
-        setDetailLoading(null);
-      }
+    setError('');
+  }
+
+  function runSearch(value: string) {
+    resetChoice();
+    setManual(false);
+    setQuery(value.trim());
+    setPage(1);
+  }
+
+  function applyAdvanced(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setFilters(readLibraryFilters((key) => String(form.get(key) ?? '')));
+    runSearch(draft);
+  }
+
+  function openManual() {
+    if (!custom.title && !custom.text && !custom.author) {
+      setCustom({ title: (query || initial.missed).slice(0, 70), author: '', text: '' });
     }
+    setManual(true);
+    setError('');
+    requestAnimationFrame(() => titleInput.current?.focus());
   }
 
   async function confirmPoem() {
-    // starting 用 ref 做同步锁，防止同一渲染周期内连续点击生成两个课程。
     if (!source || starting.current) return;
     starting.current = true;
     setPending(true);
-    setError(null);
+    setError('');
     try {
       const capabilities = await requireModelCapabilities();
       if (!capabilities || !courseGenerationUsable(capabilities))
@@ -237,7 +275,7 @@ export function PoetryPicker({
         taskEngine: false,
         capabilities,
       });
-      router.push(`/generation-preview?run=${encodeURIComponent(run.id)}`);
+      router.push('/generation-preview?' + new URLSearchParams({ run: run.id }));
     } catch (cause) {
       setError(
         cause instanceof RunApiError
@@ -251,435 +289,474 @@ export function PoetryPicker({
     }
   }
 
-  function clearSelection() {
-    detailRequest.current?.abort();
-    setSelected(null);
-    setDetailLoading(null);
-    setError(null);
-    setOriginal(false);
-    setExcerpt('');
-  }
-  function changeQuery(value: string) {
-    clearSelection();
-    setQuery(value);
-    setPage(1);
-  }
-
   return (
-    <main className={`${styles.page} shijingTokens`} lang="zh-CN">
-      <section className={styles.intro} aria-labelledby="picker-title">
-        <p className={styles.eyebrow}>{t('poetry.step')}</p>
-        <h1 id="picker-title">{t('poetry.title')}</h1>
-        {missedQuery && !query && !collection && !manual ? (
-          <p className={styles.searchMiss} role="status">
-            诗库没有找到「{missedQuery}」。可以从下方选一首诗，或手动录入原文。
-          </p>
-        ) : (
-          <p>{t('poetry.hint')}</p>
-        )}
-      </section>
-      {selected && !manual && (
-        <a href="#picker-reading" className={styles.quickRead}>
-          已选《{selected.title}》 · 查看原文 ↓
-        </a>
-      )}
-      <div className={styles.layout}>
-        <section id="picker-library" className={styles.library} aria-label={t('poetry.source')}>
-          <div className={styles.toolbar}>
-            <label className={styles.collectionFilter}>
-              <span>{t('poetry.collection')}</span>
-              <select
-                value={collection}
-                disabled={pending}
-                onChange={(event) => {
-                  clearSelection();
-                  setCollection(event.target.value);
-                  setPage(1);
-                }}
-              >
-                <option value="">{t('poetry.allCollections')}</option>
-                {(result?.collections ?? []).map((book) => (
-                  <option value={book.name} key={book.name}>
-                    {book.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+    <main className={styles.page} lang="zh-CN">
+      <header className={styles.masthead}>
+        <h1>选诗</h1>
+        <form
+          role="search"
+          aria-label="选诗检索"
+          className={styles.search}
+          onSubmit={(event) => {
+            event.preventDefault();
+            runSearch(draft);
+          }}
+        >
+          <Search size={21} aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="诗名、作者或诗句"
+            placeholder="输入诗名、作者，或记得的一句"
+            value={draft}
+            maxLength={100}
+            disabled={pending}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+          {draft && (
             <button
-              className={styles.manualToggle}
               type="button"
-              aria-pressed={manual}
+              className={styles.clear}
               disabled={pending}
+              aria-label="清除搜索词"
               onClick={() => {
-                detailRequest.current?.abort();
-                setDetailLoading(null);
-                if (manual) setManual(false);
-                else openManual();
-                setError(null);
+                setDraft('');
+                runSearch('');
               }}
             >
-              {manual ? t('poetry.returnLibrary') : t('poetry.custom')}
+              <X size={17} />
+            </button>
+          )}
+          <button type="submit" className={styles.searchButton} disabled={pending}>
+            搜索
+          </button>
+        </form>
+      </header>
+      <div className={styles.spread}>
+        <section
+          id="picker-library"
+          className={styles.directory}
+          aria-labelledby="picker-directory-title"
+        >
+          <div className={styles.sectionHeading}>
+            <h2 id="picker-directory-title">{manual ? '录入原文' : '诗笺目录'}</h2>
+            <button
+              className={styles.textButton}
+              type="button"
+              disabled={pending}
+              onClick={() => {
+                if (manual) {
+                  setManual(false);
+                  setError('');
+                } else openManual();
+              }}
+            >
+              {manual ? '返回诗库' : '手动录入'}
             </button>
           </div>
           {manual ? (
-            <div className={styles.customFields}>
-              <p>{t('poetry.customHint')}</p>
-              <div className={styles.fieldRow}>
-                <label>
-                  {t('poetry.poemTitle')}
-                  <input
-                    maxLength={70}
-                    ref={titleRef}
-                    value={custom.title}
-                    disabled={pending}
-                    onChange={(event) => setCustom({ ...custom, title: event.target.value })}
-                  />
-                </label>
-                <label>
-                  {t('poetry.author')}
-                  <input
-                    maxLength={70}
-                    value={custom.author}
-                    disabled={pending}
-                    onChange={(event) => setCustom({ ...custom, author: event.target.value })}
-                  />
-                </label>
-              </div>
+            <div className={styles.manualFields}>
               <label>
-                {t('poetry.text')}
+                诗名
+                <input
+                  ref={titleInput}
+                  required
+                  maxLength={70}
+                  value={custom.title}
+                  disabled={pending}
+                  onChange={(event) => setCustom({ ...custom, title: event.target.value })}
+                />
+              </label>
+              <label>
+                作者（可选）
+                <input
+                  maxLength={70}
+                  value={custom.author}
+                  disabled={pending}
+                  onChange={(event) => setCustom({ ...custom, author: event.target.value })}
+                />
+              </label>
+              <label>
+                原文
                 <textarea
-                  rows={10}
+                  required
+                  rows={8}
                   maxLength={2000}
                   value={custom.text}
                   disabled={pending}
                   onChange={(event) => setCustom({ ...custom, text: event.target.value })}
                 />
               </label>
-              <p className={styles.meta}>{t('poetry.sourceHint')}</p>
             </div>
           ) : (
             <>
-              <label className={styles.search}>
-                <Search aria-hidden="true" />
-                <input
-                  type="search"
-                  maxLength={100}
-                  value={query}
+              <div className={styles.directoryFilters}>
+                <label>
+                  诗集
+                  <select
+                    value={collection}
+                    disabled={pending}
+                    onChange={(event) => {
+                      setCollection(event.target.value);
+                      setPage(1);
+                      resetChoice();
+                    }}
+                  >
+                    <Options
+                      values={searchState?.result?.collections.map((book) => book.name) ?? []}
+                      current={collection}
+                      all="全部诗集"
+                    />
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className={styles.filterToggle}
+                  aria-expanded={advanced}
+                  aria-controls="advanced-poem-filter"
                   disabled={pending}
-                  placeholder={t('poetry.search')}
-                  aria-label={t('poetry.search')}
-                  onChange={(event) => changeQuery(event.target.value)}
-                />
-                {query && (
+                  onClick={() => setAdvanced(!advanced)}
+                >
+                  高级筛选
+                </button>
+                {advanced && (
+                  <form
+                    id="advanced-poem-filter"
+                    key={JSON.stringify(filters)}
+                    className={styles.advancedForm}
+                    onSubmit={applyAdvanced}
+                  >
+                    <label>
+                      朝代
+                      <select
+                        name="dynasty"
+                        aria-label="朝代"
+                        defaultValue={filters.dynasty}
+                        disabled={pending}
+                      >
+                        <Options values={facets.dynasties} current={filters.dynasty} all="不限" />
+                      </select>
+                    </label>
+                    <label>
+                      体裁
+                      <select
+                        name="genre"
+                        aria-label="体裁"
+                        defaultValue={filters.genre}
+                        disabled={pending}
+                      >
+                        <Options values={facets.genres} current={filters.genre} all="不限" />
+                      </select>
+                    </label>
+                    <label>
+                      限定作者
+                      <input
+                        name="author"
+                        placeholder="完整姓名"
+                        maxLength={70}
+                        defaultValue={filters.author}
+                        disabled={pending}
+                      />
+                    </label>
+                    <label>
+                      检索范围
+                      <select
+                        name="field"
+                        aria-label="检索范围"
+                        defaultValue={filters.field}
+                        disabled={pending}
+                      >
+                        <option value="all">不限</option>
+                        <option value="title">篇名</option>
+                        <option value="author">作者</option>
+                        <option value="verse">诗句</option>
+                      </select>
+                    </label>
+                    <button
+                      className={styles.textButton}
+                      type="button"
+                      disabled={pending}
+                      onClick={() => {
+                        setFilters(readLibraryFilters(() => null));
+                        runSearch(draft);
+                      }}
+                    >
+                      清除筛选
+                    </button>
+                    <button type="submit" className={styles.secondary} disabled={pending}>
+                      应用筛选
+                    </button>
+                  </form>
+                )}
+              </div>
+              <div className={styles.resultHeading} role="status">
+                {searching
+                  ? '正在检索…'
+                  : result
+                    ? [
+                        query && '「' + query + '」',
+                        filters.dynasty,
+                        filters.genre,
+                        filters.author,
+                        result.total.toLocaleString('zh-CN') + ' 首',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')
+                    : '诗库暂时无法读取'}
+              </div>
+              {searching ? (
+                <div className={styles.skeleton} aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                </div>
+              ) : !result ? (
+                <p className={styles.listMessage}>
                   <button
                     type="button"
-                    aria-label={t('poetry.clear')}
-                    disabled={pending}
-                    onClick={() => changeQuery('')}
+                    className={styles.textButton}
+                    onClick={() => setRetry(retry + 1)}
                   >
-                    <X />
+                    重试检索
                   </button>
-                )}
-              </label>
-              <div className={styles.resultHeading} aria-live="polite">
-                <Link href="/poets">去飞天列传按朝代浏览诗人 →</Link>
-                <span>
-                  {loading
-                    ? t('poetry.searching')
-                    : result
-                      ? t('poetry.resultCount', { count: result.total.toLocaleString() })
-                      : '—'}
-                </span>
-              </div>
-              {loading ? (
-                <div className={styles.skeleton} aria-label={t('poetry.searching')} role="status">
-                  {[0, 1, 2, 3].map((n) => (
-                    <div key={n}>
-                      <i />
-                      <i />
-                    </div>
-                  ))}
-                </div>
-              ) : searchError ? (
-                <div className={styles.notice} role="alert">
-                  <p>{t('poetry.searchError')}</p>
-                  <button type="button" onClick={() => setRetry(retry + 1)}>
-                    {t('common.retry')}
+                </p>
+              ) : result.poems.length === 0 ? (
+                <div className={styles.listMessage}>
+                  <p>
+                    {query ? '试试部分诗句，或用作者和篇名组合查询。' : '此处没有符合条件的诗作。'}
+                  </p>
+                  <button type="button" className={styles.secondary} onClick={openManual}>
+                    手动录入原文
                   </button>
-                </div>
-              ) : result?.poems.length ? (
-                <div className={styles.results}>
-                  {result.poems.map((poem, index) => {
-                    const authorHref = poetBioHref(poem.author, poem.dynasty);
-                    return (
-                      <div key={poem.id} className={styles.poemRowWrap}>
-                        <button
-                          type="button"
-                          className={styles.poemRow}
-                          aria-pressed={selected?.id === poem.id}
-                          disabled={pending}
-                          onClick={() => {
-                            setManual(false);
-                            void choose(poem);
-                          }}
-                        >
-                          <span className={styles.rowNumber}>
-                            {String((page - 1) * 12 + index + 1).padStart(2, '0')}
-                          </span>
-                          <span className={styles.rowBody}>
-                            <span className={styles.rowTitle}>
-                              <strong>{poem.title}</strong>
-                              <span>
-                                {poem.dynasty ? `${poem.dynasty} · ` : ''}
-                                {poem.author}
-                              </span>
-                            </span>
-                            <span className={styles.snippet}>
-                              {poem.matchedLine || poem.preview}
-                            </span>
-                            <span className={styles.collectionBadge}>{poem.collection}</span>
-                          </span>
-                          <span className={styles.rowArrow}>
-                            {detailLoading === poem.id ? (
-                              <LoaderCircle className={styles.spinner} />
-                            ) : selected?.id === poem.id ? (
-                              <Check />
-                            ) : (
-                              <ArrowRight />
-                            )}
-                          </span>
-                        </button>
-                        {authorHref && (
-                          <Link
-                            href={authorHref}
-                            className={styles.rowAuthorLink}
-                            title={`查看 ${poem.author} 的诗人传记`}
-                          >
-                            {poem.author} · 传
-                          </Link>
-                        )}
-                      </div>
-                    );
-                  })}
                 </div>
               ) : (
-                <div className={styles.notice}>
-                  <Search />
-                  <p>{t('poetry.noMatch')}</p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      clearSelection();
-                      setCollection('');
-                      changeQuery('');
-                    }}
-                  >
-                    浏览全部
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      clearSelection();
-                      openManual();
-                    }}
-                  >
-                    手动录入
-                  </button>
-                </div>
+                <ol className={styles.results} start={(page - 1) * result.pageSize + 1}>
+                  {result.poems.map((poem, index) => (
+                    <li key={poem.id}>
+                      <button
+                        type="button"
+                        className={styles.row}
+                        aria-pressed={selectedId === poem.id}
+                        aria-controls="picker-reading"
+                        disabled={pending}
+                        onClick={() => {
+                          setChosenId(poem.id);
+                          setSourceText(false);
+                          setExcerpt('');
+                          setError('');
+                        }}
+                      >
+                        <span className={styles.rowNumber} aria-hidden="true">
+                          {String((page - 1) * result.pageSize + index + 1).padStart(2, '0')}
+                        </span>
+                        <span className={styles.rowCopy}>
+                          <strong>{poem.title}</strong>
+                          <small>
+                            {[poem.author, poem.dynasty, poem.collection]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </small>
+                          <span className={styles.snippet}>{poem.matchedLine || poem.preview}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ol>
               )}
-              {!loading && !searchError && result && result.total > result.pageSize && (
-                <nav className={styles.pagination} aria-label={t('poetry.pagination')}>
+              {result && (page > 1 || result.total > result.pageSize) && (
+                <nav className={styles.pagination} aria-label="选诗结果分页">
                   <button
                     type="button"
                     disabled={pending || page === 1}
-                    aria-label={t('poetry.previous')}
-                    onClick={() => setPage(page - 1)}
+                    onClick={() => {
+                      resetChoice();
+                      setPage(page - 1);
+                    }}
                   >
-                    <ChevronLeft />
+                    <ChevronLeft size={16} />
+                    上一页
                   </button>
                   <span>
-                    {page} / {Math.ceil(result.total / result.pageSize)}
+                    {page} / {Math.max(page, Math.ceil(result.total / result.pageSize))}
                   </span>
                   <button
                     type="button"
-                    disabled={pending || page * result.pageSize >= result.total}
-                    aria-label={t('poetry.next')}
-                    onClick={() => setPage(page + 1)}
+                    disabled={pending || page >= 10000 || page * result.pageSize >= result.total}
+                    onClick={() => {
+                      resetChoice();
+                      setPage(page + 1);
+                    }}
                   >
-                    <ChevronRight />
+                    下一页
+                    <ChevronRight size={16} />
                   </button>
                 </nav>
               )}
             </>
           )}
-          <footer className={styles.sourceNote}>
-            <span>
-              {t('poetry.corpusCount', { count: result?.libraryTotal.toLocaleString() ?? '—' })}
-            </span>
-            <a
-              href="https://github.com/chinese-poetry/chinese-poetry"
-              target="_blank"
-              rel="noreferrer"
-            >
-              chinese-poetry <ExternalLink />
-            </a>
-          </footer>
         </section>
         <section
           id="picker-reading"
-          tabIndex={-1}
-          className={styles.preview}
-          aria-labelledby="selection-preview"
+          className={styles.reading}
+          aria-labelledby="picker-reading-title"
         >
-          <div className={styles.previewHead}>
-            <a className={styles.returnLibrary} href="#picker-library">
-              ← 选篇
-            </a>
-            <h2 id="selection-preview">{t('poetry.preview')}</h2>
-            {selected && !manual && (
-              <Link
-                href={
-                  '/poems/' +
-                  selected.id +
-                  '?catalog=' +
-                  encodeURIComponent(pickerHref + '&poemId=' + selected.id)
-                }
-              >
-                读原诗
-              </Link>
-            )}
-            {selected && !manual && (
-              <button type="button" disabled={pending} onClick={() => setOriginal(!original)}>
-                {original ? t('poetry.simplified') : t('poetry.original')}
-              </button>
+          <div className={styles.sectionHeading}>
+            <h2 id="picker-reading-title">展卷阅读</h2>
+            {comparable && (
+              <div className={styles.writingModes} aria-label="文字版本">
+                <button
+                  type="button"
+                  aria-pressed={!sourceText}
+                  disabled={pending}
+                  onClick={() => {
+                    setSourceText(false);
+                    setExcerpt('');
+                    setError('');
+                  }}
+                >
+                  简体
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={sourceText}
+                  disabled={pending}
+                  onClick={() => {
+                    setSourceText(true);
+                    setExcerpt('');
+                    setError('');
+                  }}
+                >
+                  底本文字
+                </button>
+              </div>
             )}
           </div>
           <div className={styles.paper} aria-live="polite">
             {detailLoading ? (
               <div className={styles.empty}>
-                <LoaderCircle className={styles.spinner} />
-                <p>{t('poetry.loadingText')}</p>
+                <LoaderCircle className={styles.spinner} /> 正在展开原文…
               </div>
-            ) : (manual ? source : selected) ? (
+            ) : selected === null ? (
+              <div className={styles.empty}>
+                <p>暂时无法读取所选原文。</p>
+                <button
+                  type="button"
+                  className={styles.textButton}
+                  onClick={() => setDetailRetry(detailRetry + 1)}
+                >
+                  重试读取
+                </button>
+              </div>
+            ) : selected || (manual && (title || poemText.trim())) ? (
               <>
-                <span className={styles.paperMark} aria-hidden="true">
-                  {selected && !manual ? selected.genre : '诗'}
-                </span>
-                <h3>
-                  {manual ? custom.title : original ? selected!.original.title : selected!.title}
-                </h3>
-                <p className={styles.poet}>
-                  {manual ? (
-                    (() => {
-                      const manualAuthor = custom.author?.trim() ?? '';
-                      const href = poetBioHref(manualAuthor);
-                      return href ? (
-                        <Link
-                          href={href}
-                          className={styles.poetBioLink}
-                          title={`查看 ${manualAuthor} 传记`}
-                        >
-                          {manualAuthor}
-                          <span className={styles.poetBioTag}>小传 →</span>
-                        </Link>
-                      ) : (
-                        manualAuthor || t('poetry.unknownAuthor')
-                      );
-                    })()
-                  ) : (
-                    <>
-                      {[selected!.collection, selected!.dynasty].filter(Boolean).join(' · ')}
-                      {(selected!.collection || selected!.dynasty) && selected!.author ? ' · ' : ''}
-                      {(() => {
-                        const displayAuthor = original
-                          ? selected!.original.author
-                          : selected!.author;
-                        const href = poetBioHref(selected!.author, selected!.dynasty);
-                        return href ? (
-                          <Link
-                            href={href}
-                            className={styles.poetBioLink}
-                            title={`查看 ${selected!.author} 的诗人传记`}
-                          >
-                            {displayAuthor}
-                            <span className={styles.poetBioTag}>查看传记 →</span>
-                          </Link>
-                        ) : (
-                          displayAuthor
-                        );
-                      })()}
-                    </>
-                  )}
+                <h3>{title || '未题名'}</h3>
+                <p className={styles.byline}>
+                  {[author || '作者未录', selected?.dynasty, selected?.collection, selected?.genre]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  {' · '}
+                  {manual ? '手动录入' : '馆藏题录'}
                 </p>
                 <div className={styles.verses}>
-                  {(manual
-                    ? custom.text.split('\n')
-                    : original
-                      ? selected!.original.paragraphs
-                      : selected!.paragraphs
-                  ).map((verse, index) => (
-                    <p key={index}>{verse}</p>
+                  {verses.map((verse, index) => (
+                    <p key={index}>{verse || '\u00A0'}</p>
                   ))}
                 </div>
-                {selected && !manual && (
+                {selected && (
                   <a
-                    className={styles.originalLink}
                     href={selected.sourceUrl}
                     target="_blank"
                     rel="noreferrer"
+                    className={styles.source}
                   >
-                    {t('poetry.sourceLink')} <ExternalLink />
+                    原文出处 · 馆藏号 {selected.id.slice(-8)} <ExternalLink size={14} />
                   </a>
                 )}
               </>
             ) : (
               <div className={styles.empty}>
-                <BookOpen />
-                <h3>{t('poetry.emptyTitle')}</h3>
-                <p>{t('poetry.empty')}</p>
+                <BookOpen size={34} aria-hidden="true" />
+                <p>
+                  {manual
+                    ? '左页录入后，可在这里核对诗文。'
+                    : searching
+                      ? '正在检索诗库…'
+                      : '选择诗笺，在这里翻阅原文。'}
+                </p>
               </div>
             )}
           </div>
-          {selected && !manual && needsExcerpt && (
-            <label className={styles.excerpt}>
-              {t('poetry.excerptHint')}
-              <textarea
-                rows={4}
-                maxLength={2000}
-                value={excerpt}
-                disabled={pending}
-                onChange={(event) => setExcerpt(event.target.value)}
-              />
-            </label>
-          )}
-          <div className={styles.previewFoot}>
-            {!manual &&
-              !detailLoading &&
-              selected &&
-              /(?:^| · )枫桥夜泊$/u.test(selected.title) &&
-              /(?:^|[）)\s])张继$/u.test(selected.author) && (
-                <div className={styles.sampleChoice}>
-                  <SampleClassroomButton label="打开《枫桥夜泊》完整样课" />
-                  <p>样课采用「江枫渔火对愁眠」版本。下方可按所选原文生成课堂。</p>
-                </div>
+          {(selected || manual) && (
+            <div className={styles.actions}>
+              {variant && <p className={styles.variant}>{variant}</p>}
+              {needsExcerpt && (
+                <label className={styles.excerpt}>
+                  原文较长，请填写要用于课堂的摘录。
+                  <textarea
+                    maxLength={2000}
+                    rows={3}
+                    value={excerpt}
+                    disabled={pending}
+                    onChange={(event) => setExcerpt(event.target.value)}
+                  />
+                </label>
               )}
-            <p>{t('poetry.confirmHint')}</p>
-            <button
-              type="button"
-              className={styles.primary}
-              disabled={!gateOpen || !source || pending || !!detailLoading}
-              aria-busy={pending}
-              onClick={() => void confirmPoem()}
-            >
-              {pending ? t('poetry.starting') : t('poetry.confirm')}
-              {pending ? <LoaderCircle className={styles.spinner} /> : <ArrowRight />}
-            </button>
-            {error && (
-              <p className={styles.error} role="alert">
-                {error}
-              </p>
-            )}
-          </div>
+              {!source && title && (needsExcerpt ? excerpt.trim() : poemText.trim()) && (
+                <p className={styles.variant}>
+                  每节课堂最多使用 32 句，请缩短{needsExcerpt ? '摘录' : '录入原文'}。
+                </p>
+              )}
+              <div className={styles.actionRow}>
+                <button
+                  type="button"
+                  className={styles.primary}
+                  disabled={!gateOpen || !source || pending}
+                  aria-busy={pending}
+                  onClick={() => void confirmPoem()}
+                >
+                  {pending
+                    ? '正在准备课堂…'
+                    : manual
+                      ? '用录入原文生成课堂'
+                      : needsExcerpt
+                        ? '按摘录生成课堂'
+                        : '用此版本生成课堂'}
+                  {pending ? (
+                    <LoaderCircle className={styles.spinner} size={16} />
+                  ) : (
+                    <ArrowRight size={17} />
+                  )}
+                </button>
+                {isSample && (
+                  <SampleClassroomButton label="进入完整样课" className={styles.secondary} />
+                )}
+              </div>
+              {selected && (
+                <nav className={styles.readingLinks} aria-label="此篇相关入口">
+                  <Link
+                    href={'/poems/' + selected.id + '?' + new URLSearchParams({ catalog: href })}
+                  >
+                    独立读原诗
+                  </Link>
+                  {authorHref && (
+                    <Link
+                      href={
+                        authorHref +
+                        (authorHref.includes('?') ? '&' : '?') +
+                        new URLSearchParams({ catalog: href })
+                      }
+                    >
+                      查看诗人
+                    </Link>
+                  )}
+                </nav>
+              )}
+              {error && (
+                <p className={styles.error} role="alert">
+                  {error}
+                </p>
+              )}
+            </div>
+          )}
         </section>
       </div>
       <MotuanCompanion hostSignal={{ scopeKey: 'poetry-picker' }} />

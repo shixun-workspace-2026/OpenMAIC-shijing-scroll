@@ -10,7 +10,7 @@
   --study-seal-hover: #733429;
   --study-moss: var(--shijing-moss, #203f39);
   --study-moss-hover: var(--shijing-moss-hover, #19322d);
-  --study-display: 'STXingkai', '华文行楷', 'KaiTi', 'STKaiti', var(--shijing-calligraphy);
+  --study-display: var(--shijing-inscription-font);
   --study-shadow: 0 10px 30px rgba(62, 47, 28, 0.06);
 
   min-height: calc(100svh - var(--shijing-nav-height, 64px));

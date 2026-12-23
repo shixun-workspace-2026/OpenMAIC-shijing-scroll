@@ -47,7 +47,7 @@
 .center h1 {
   margin: 0;
   padding-left: 0.14em;
-  font: 700 clamp(2.7rem, 5.4vw, 4.35rem)/1.24 var(--shijing-calligraphy);
+  font: var(--shijing-heading-weight) clamp(2.7rem, 5.4vw, 4.35rem)/1.24 var(--shijing-heading-font);
   letter-spacing: 0.14em;
 }
 .form {
@@ -95,7 +95,7 @@
   border: 0;
   outline: none;
   background: transparent;
-  font: 500 clamp(1.05rem, 1.7vw, 1.24rem)/1.4 var(--shijing-calligraphy);
+  font: 400 clamp(1rem, 1.45vw, 1.15rem)/1.5 var(--shijing-ui-font);
 }
 .searchRow input::placeholder {
   color: #6b5c48;

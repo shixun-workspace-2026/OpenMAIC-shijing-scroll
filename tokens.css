@@ -12,7 +12,7 @@
   --color-selected: #edf1ea;
   --color-skeleton: #e8e8e0;
   --color-transparent: transparent;
-  --font-display: var(--shijing-serif);
+  --font-display: var(--shijing-heading-font);
   --font-body: var(--shijing-sans);
   --space-xs: 0.375rem;
   --space-sm: 0.75rem;

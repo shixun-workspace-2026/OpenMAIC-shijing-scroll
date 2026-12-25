@@ -34,6 +34,43 @@ export const BOAT_ATLAS = {
   waterline: 140 / 192,
 } as const;
 
+/** Water-contact centres of the v6 hull paintings (256 × 192).
+ * Calibrated on the hull itself, excluding the figure and protruding paddle.
+ * Centre views pivot at mid-hull rather than at their bow/bottom baseline.
+ */
+export const BOAT_HULL_ANCHORS: Record<TravelerDirection, { x: number; y: number }> = {
+  s: { x: 128, y: 80 },
+  se: { x: 111, y: 103 },
+  e: { x: 128, y: 125 },
+  ne: { x: 128, y: 85 },
+  n: { x: 128, y: 80 },
+  nw: { x: 128, y: 85 },
+  w: { x: 128, y: 125 },
+  sw: { x: 145, y: 103 },
+};
+
+export function boatSpriteAnchor(direction: TravelerDirection, width: number, height: number) {
+  return {
+    x: (128 - BOAT_HULL_ANCHORS[direction].x) / BOAT_ATLAS.width * width,
+    y: (BOAT_ATLAS.waterline * BOAT_ATLAS.height - BOAT_HULL_ANCHORS[direction].y) /
+      BOAT_ATLAS.height * height,
+  };
+}
+
+const BOAT_PAINTED_HEADINGS: Record<TravelerDirection, readonly [number, number]> = {
+  s: [0, 1], se: [.85, .45], e: [1, 0], ne: [.85, -.5],
+  n: [0, -1], nw: [-.85, -.5], w: [-1, 0], sw: [-.85, .45],
+};
+
+/** Correct small angles between the eight paintings around their hull centre. */
+export function boatSpriteRotation(direction: TravelerDirection, screenDx: number, screenDy: number) {
+  if (Math.hypot(screenDx, screenDy) < 1e-6) return 0;
+  const [dx, dy] = BOAT_PAINTED_HEADINGS[direction];
+  const angle = Math.atan2(screenDy, screenDx) - Math.atan2(dy, dx);
+  const wrapped = Math.atan2(Math.sin(angle), Math.cos(angle));
+  return Math.max(-Math.PI / 6, Math.min(Math.PI / 6, wrapped));
+}
+
 /** A full stroke takes longer than a step; mooring and camera movement add no strokes. */
 export function advanceBoatStroke(phase: number, progressDelta: number, baseDuration: number) {
   return (phase + Math.max(0, progressDelta) * baseDuration / 1.25) % 1;

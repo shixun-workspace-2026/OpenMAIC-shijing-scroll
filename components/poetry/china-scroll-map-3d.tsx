@@ -61,7 +61,7 @@ import { createWaterGeometryLayer } from '@/lib/poetry/water-geometry';
 import {
   advanceTravelerStride, travelerFootHeight, travelerFrame,
   travelerDirection, travelerFrontBiasedDirection, travelerAtlasFrame, TRAVELER_ATLAS, type TravelerDirection,
-  advanceBoatStroke, boatAtlasFrame, BOAT_ATLAS,
+  advanceBoatStroke, boatAtlasFrame, boatSpriteAnchor, boatSpriteRotation, BOAT_HULL_ANCHORS, BOAT_ATLAS,
 } from '@/lib/poetry/traveler-motion';
 import {
   buildTravelerSteering, sampleTravelerSteering, travelerBendSpeed,
@@ -461,6 +461,7 @@ function TerrainMap({
   const travelerViewportRef = useRef<HTMLDivElement | null>(null);
   const travelerImgRef = useRef<HTMLImageElement | null>(null);
   const travelerShadowRef = useRef<HTMLDivElement | null>(null);
+  const boatPreviousRef = useRef<HTMLDivElement | null>(null);
   const travelerAtlasAvailableRef = useRef(true);
   const boatAtlasAvailableRef = useRef(true);
   const hoveredStarTipRef = useRef<HTMLDivElement | null>(null);
@@ -1100,6 +1101,8 @@ function TerrainMap({
     const clock = new THREE.Clock();
     const tmpProj = new THREE.Vector3();
     const tmpTravelerPos = new THREE.Vector3();
+    const tmpBoatForward = new THREE.Vector3();
+    let boatView: { routeKey: string; direction: TravelerDirection; previous: TravelerDirection | null; changedAt: number } | null = null;
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1219,8 +1222,11 @@ function TerrainMap({
         if (tr.progress >= 1) travelerAnimKey = travelerOnWater ? 'boat-idle' : 'idle';
 
         const nextHeading = sampleTravelerSteering(tr.steering, tr.progress).heading;
-        tr.heading = prefersReducedMotion ? nextHeading
-          : turnTravelerHeading(tr.heading, nextHeading, dt, travelerOnWater);
+        const moored = travelerOnWater && (tr.holdAtStart || tr.progress >= 1 || tr.readyDelay > 0);
+        tr.heading = moored
+          ? prefersReducedMotion ? nextHeading : tr.heading ?? nextHeading
+          : prefersReducedMotion ? nextHeading
+            : turnTravelerHeading(tr.heading, nextHeading, dt, travelerOnWater);
 
         travelerProgress = tr.progress;
         const segs = Math.min(tr.segmentCount, Math.round(travelerProgress * tr.segmentCount));
@@ -1368,7 +1374,8 @@ function TerrainMap({
             // the corresponding view, without changing progress or gait phase.
             const yaw = tr.heading ?? sampleTravelerSteering(tr.steering, posT).heading;
             const cameraFacing = travelerDirection(Math.sin(yaw), Math.cos(yaw),
-              camera.position.x - controls.target.x, camera.position.z - controls.target.z, tr.facing);
+              camera.position.x - (travelerOnWater ? tmpTravelerPos.x : controls.target.x),
+              camera.position.z - (travelerOnWater ? tmpTravelerPos.z : controls.target.z), tr.facing);
             tr.facing = travelerOnWater ? cameraFacing : travelerFrontBiasedDirection(cameraFacing);
 
             // Soften into mountain mist when a foreground ridge hides the traveler from camera.
@@ -1440,6 +1447,11 @@ function TerrainMap({
             // Refined close-up scale ("山高人小") so zoomed-in mountain peaks remain majestic.
             const zoomScale = THREE.MathUtils.clamp(38 / Math.max(distance, 18), 0.72, 1.06);
             if (!travelerOnWater) {
+              boatView = null;
+              if (boatPreviousRef.current) boatPreviousRef.current.style.display = 'none';
+              trTilt.style.transform = '';
+              trTilt.style.transformOrigin = '';
+              trTilt.style.opacity = '';
               const h = Math.round(48 * zoomScale);
               const w = Math.round(h * (directional ? TRAVELER_ATLAS.width / TRAVELER_ATLAS.height : 280 / 256));
               trVp.style.width = `${w}px`;
@@ -1459,8 +1471,56 @@ function TerrainMap({
               trShadow.style.height = `${Math.round(5 * zoomScale)}px`;
               trShadow.style.opacity = '0.45';
               trShadow.style.bottom = '2px';
-              const waterAnchor = boatDirectional ? BOAT_ATLAS.waterline * 100 : 74;
-              trBtn.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -${waterAnchor}%)`;
+              if (boatDirectional) {
+                const anchor = boatSpriteAnchor(tr.facing, w, h);
+                tmpBoatForward.copy(tmpTravelerPos);
+                tmpBoatForward.x += Math.sin(yaw) * .1;
+                tmpBoatForward.z += Math.cos(yaw) * .1;
+                tmpBoatForward.project(camera);
+                const screenDx = (tmpBoatForward.x - tmpProj.x) * cw;
+                const screenDy = -(tmpBoatForward.y - tmpProj.y) * ch;
+                const rotation = boatSpriteRotation(tr.facing, screenDx, screenDy);
+                const pivot = BOAT_HULL_ANCHORS[tr.facing];
+                trBtn.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -${BOAT_ATLAS.waterline * 100}%)`;
+                trTilt.style.transformOrigin = `${pivot.x / BOAT_ATLAS.width * w}px ${pivot.y / BOAT_ATLAS.height * h}px`;
+                trTilt.style.transform = `translate(${anchor.x}px, ${anchor.y}px) rotate(${rotation}rad)`;
+                trShadow.style.bottom = `${h * (1 - BOAT_ATLAS.waterline) - 2}px`;
+                if (!boatView || boatView.routeKey !== tr.routeKey) {
+                  boatView = { routeKey: tr.routeKey, direction: tr.facing, previous: null, changedAt: elapsed };
+                } else if (boatView.direction !== tr.facing) {
+                  boatView.previous = boatView.direction;
+                  boatView.direction = tr.facing;
+                  boatView.changedAt = elapsed;
+                }
+                const blend = prefersReducedMotion ? 1 : Math.min(1, (elapsed - boatView.changedAt) / .12);
+                const old = boatPreviousRef.current;
+                if (old && boatView.previous && blend < 1) {
+                  const oldViewport = old.firstElementChild as HTMLDivElement;
+                  const oldFrame = boatAtlasFrame(boatView.previous, tr.strokePhase, animKey !== 'boat-idle');
+                  const oldAnchor = boatSpriteAnchor(boatView.previous, w, h);
+                  const oldPivot = BOAT_HULL_ANCHORS[boatView.previous];
+                  const oldRotation = boatSpriteRotation(boatView.previous, screenDx, screenDy);
+                  oldViewport.style.cssText = trVp.style.cssText;
+                  oldViewport.style.setProperty('--traveler-step-x', `${oldFrame.x}%`);
+                  oldViewport.style.setProperty('--traveler-step-y', `${oldFrame.y}%`);
+                  old.style.transformOrigin = `${oldPivot.x / BOAT_ATLAS.width * w}px ${oldPivot.y / BOAT_ATLAS.height * h}px`;
+                  old.style.transform = `translate(${oldAnchor.x}px, ${oldAnchor.y}px) rotate(${oldRotation}rad)`;
+                  old.style.opacity = String(1 - blend);
+                  old.style.display = 'block';
+                  trTilt.style.opacity = String(blend);
+                } else {
+                  if (old) old.style.display = 'none';
+                  boatView.previous = null;
+                  trTilt.style.opacity = '1';
+                }
+              } else {
+                boatView = null;
+                if (boatPreviousRef.current) boatPreviousRef.current.style.display = 'none';
+                trTilt.style.transform = '';
+                trTilt.style.transformOrigin = '';
+                trTilt.style.opacity = '';
+                trBtn.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -74%)`;
+              }
             }
             trBtn.style.opacity = '1';
             trBtn.style.pointerEvents = isStaticStop ? 'none' : 'auto';
@@ -2581,6 +2641,11 @@ function TerrainMap({
         >
           <span ref={travelerShellRef} className={styles.travelerShell} data-occluded="false">
             <span ref={travelerShadowRef} className={styles.travelerShadow} aria-hidden="true" />
+            <div ref={boatPreviousRef} className={styles.boatPrevious} aria-hidden="true" style={{ display: 'none' }}>
+              <div className={styles.travelerViewport} data-renderer="boat-directional-previous">
+                <img src={BOAT_ATLAS.src} alt="" className={styles.travelerSheetImg} draggable={false} />
+              </div>
+            </div>
             <div ref={travelerFlipRef} className={styles.travelerFlip} data-facing="right">
               <div ref={travelerTiltRef} className={styles.travelerTilt} data-posture="level">
                 <div ref={travelerViewportRef} className={styles.travelerViewport} data-anim="idle">

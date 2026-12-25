@@ -13,6 +13,7 @@ import { findPoetItinerary, itineraryToGeographyAnalysis } from '@/lib/poetry/po
 import { buildMapJourney } from '@/lib/poetry/map-exploration';
 import { readFileSync } from 'node:fs';
 import { poemRouteKey } from '@/lib/poetry/poem-geography';
+import { projectChina } from '@/components/poetry/china-scroll-map';
 
 const frames = vi.hoisted(() => ({ camera: null as unknown, scene: null as unknown, controls: null as unknown, pick: vi.fn(), hoverProvince: vi.fn() }));
 
@@ -258,6 +259,34 @@ describe('map focus on arrival from biography', () => {
     await advance(700);
     expect(viewport.dataset.anim).toBe('boat-idle');
     expect(viewport.dataset.frame).toBe('0');
+    const controls = frames.controls as OrbitControls;
+    const camera = frames.camera as THREE.PerspectiveCamera;
+    controls.enableDamping = false;
+    const distance = controls.getDistance();
+    const [endX, endY] = projectChina(poem.places[1].lng!, poem.places[1].lat!);
+    controls.dispatchEvent({ type: 'start' });
+    controls.target.set((endX - 500) * .085, 0, (endY - 380) * .085);
+    let switches = 0;
+    for (let i = 0; i < 8; i++) {
+      const previous = viewport.dataset.direction;
+      const angle = i * Math.PI / 4;
+      camera.position.copy(controls.target).add(new THREE.Vector3(Math.sin(angle) * distance * .8, distance * .6, Math.cos(angle) * distance * .8));
+      camera.lookAt(controls.target);
+      controls.update();
+      await advance(1);
+      if (previous !== viewport.dataset.direction) {
+        switches++;
+        const outgoing = host.querySelector<HTMLElement>('[data-renderer="boat-directional-previous"]')!.parentElement!;
+        expect(outgoing.style.display).toBe('block');
+        expect(viewport.parentElement!.style.opacity).toBe('0');
+        await advance(4);
+        expect(outgoing.style.display).toBe('none');
+        expect(viewport.parentElement!.style.opacity).toBe('1');
+      }
+      expect(viewport.dataset.anim).toBe('boat-idle');
+      expect(viewport.dataset.frame).toBe('0');
+    }
+    expect(switches).toBeGreaterThan(2);
     await act(async()=>host.querySelector<HTMLButtonElement>('[aria-label="重走当前诗词路线"]')!.click());
     await advance(8);
     expect(Number(viewport.dataset.frame)).toBeGreaterThan(0);
@@ -266,6 +295,28 @@ describe('map focus on arrival from biography', () => {
     await tick();
     expect(viewport.dataset.renderer).toBe('legacy');
     expect(img.getAttribute('src')).toContain('scholar-boat-strip.webp');
+  });
+
+  it('keeps a moored boat facing the same way when panning the view from a fixed camera', async () => {
+    const poem = FEATURED_GEO_POEMS.find(item => item.poem.title === '早发白帝城')!;
+    await render({ places: poem.places, routes: poem.routes, selectedPlaceId: poem.places[1].id,
+      poemFocus: { ...poemFocus, mode: 'verse', key: 'boat-pan', highlightedPlaceIds: poem.places.map(place => place.id), fitPlaceIds: poem.places.map(place => place.id), activeRouteKeys: poem.routes.map(poemRouteKey) } });
+    const viewport = host.querySelector<HTMLElement>('[data-renderer="boat-directional"]')!;
+    const controls = frames.controls as OrbitControls;
+    const camera = frames.camera as THREE.PerspectiveCamera;
+    controls.enableDamping = false;
+    const position = camera.position.clone();
+    const target = controls.target.clone();
+    await tick();
+    const facing = viewport.dataset.direction;
+    // Looking left/right from the same position cannot reveal another side of the boat.
+    const ray = target.clone().sub(position);
+    controls.target.copy(position).add(ray.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 3));
+    controls.update();
+    await tick();
+    expect(camera.position.distanceTo(position)).toBeLessThan(.001);
+    expect(viewport.dataset.frame).toBe('0');
+    expect(viewport.dataset.direction).toBe(facing);
   });
 
   it('keeps the boat moored for reduced motion with camera-relative direction', async () => {
@@ -281,8 +332,10 @@ describe('map focus on arrival from biography', () => {
     controls.enableDamping=false;
     const distance=controls.getDistance();
     const directions=new Set<string>();
-    for(let i=0;i<8;i++){
-      const angle=i*Math.PI/4;
+    // Sweep a full orbit, including the actual boat's off-centre perspective.
+    // Eight sparse samples around the map target can miss a boat view entirely.
+    for(let i=0;i<96;i++){
+      const angle=i*Math.PI/48;
       camera.position.copy(controls.target).add(new THREE.Vector3(Math.sin(angle)*distance*.8,distance*.6,Math.cos(angle)*distance*.8));
       camera.lookAt(controls.target);
       controls.update();

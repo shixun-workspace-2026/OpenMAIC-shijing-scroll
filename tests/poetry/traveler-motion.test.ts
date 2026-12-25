@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import sharp from 'sharp';
 import { advanceTravelerStride, travelerFootHeight, travelerFrame,
   travelerDirection, travelerAtlasFrame, TRAVELER_DIRECTIONS, TRAVELER_ATLAS,
-  BOAT_ATLAS, advanceBoatStroke, boatAtlasFrame,
+  BOAT_ATLAS, advanceBoatStroke, boatAtlasFrame, boatSpriteAnchor, BOAT_HULL_ANCHORS, boatSpriteRotation,
 } from '@/lib/poetry/traveler-motion';
 
 describe('map traveler motion', () => {
@@ -17,6 +17,25 @@ describe('map traveler motion', () => {
       expect(boatAtlasFrame(direction, 0, true)).toMatchObject({column:1,row});
       expect(boatAtlasFrame(direction, .9999, true)).toMatchObject({column:24,row});
     });
+  });
+
+  it('keeps the visible hull centred on the geographic berth across painted views', () => {
+    const width = 66;
+    const height = width * BOAT_ATLAS.height / BOAT_ATLAS.width;
+    for (const direction of TRAVELER_DIRECTIONS) {
+      const offset = boatSpriteAnchor(direction, width, height);
+      const hull = BOAT_HULL_ANCHORS[direction];
+      expect(offset.x - width / 2 + hull.x / 256 * width).toBeCloseTo(0);
+      expect(offset.y - BOAT_ATLAS.waterline * height + hull.y / 192 * height).toBeCloseTo(0);
+    }
+  });
+
+  it('follows small projected heading changes without flipping the whole painting', () => {
+    expect(boatSpriteRotation('e', 1, 0)).toBe(0);
+    expect(boatSpriteRotation('e', 1, .2)).toBeCloseTo(Math.atan2(.2, 1));
+    expect(boatSpriteRotation('w', -1, -.2)).toBeCloseTo(Math.atan2(.2, 1));
+    expect(Math.abs(boatSpriteRotation('n', 1, 0))).toBeCloseTo(Math.PI / 6);
+    expect(boatSpriteRotation('se', 0, 0)).toBe(0);
   });
 
   it('ships all independent boat views, clear frame margins and a stable hull baseline', async () => {

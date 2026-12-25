@@ -481,6 +481,8 @@
 .travelerTilt[data-posture='descend'] {
   transform: rotate(-6.5deg);
 }
+.routeTraveler[data-mode='boat'] .travelerTilt { transition: none }
+.boatPrevious { position: absolute; left: 0; top: 0; pointer-events: none }
 
 .travelerViewport {
   position: relative;
@@ -562,12 +564,14 @@
 /* One atlas for every heading and gait. Column zero is a real standing pose;
    map progress selects the walking frame, so stopping also stops the feet. */
 .travelerViewport[data-renderer='directional'],
-.travelerViewport[data-renderer='boat-directional'] {
+.travelerViewport[data-renderer='boat-directional'],
+.travelerViewport[data-renderer='boat-directional-previous'] {
   animation: none;
 }
 
 .travelerViewport[data-renderer='directional'] .travelerSheetImg,
-.travelerViewport[data-renderer='boat-directional'] .travelerSheetImg {
+.travelerViewport[data-renderer='boat-directional'] .travelerSheetImg,
+.travelerViewport[data-renderer='boat-directional-previous'] .travelerSheetImg {
   width: var(--traveler-sheet-width, 1700%);
   height: var(--traveler-sheet-height, 800%);
   animation: none;

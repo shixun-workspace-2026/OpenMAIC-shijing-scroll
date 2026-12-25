@@ -96,13 +96,17 @@
   .searchToggle {
     position: relative;
     opacity: 0;
-    transform: translateY(-10px);
+    transform: translateY(-100%);
     pointer-events: auto;
-    transition: opacity 180ms ease, transform 180ms ease, background-color 160ms ease, color 160ms ease;
+    transition: opacity 220ms ease, transform 280ms cubic-bezier(.4, 0, 1, 1), background-color 160ms ease, color 160ms ease;
   }
   .searchDock:hover .searchToggle,
   .searchDock:focus-within .searchToggle,
-  .searchDock[data-open='true'] .searchToggle { opacity: 1; transform: translateY(0) }
+  .searchDock[data-open='true'] .searchToggle {
+    opacity: 1;
+    transform: translateY(0);
+    transition: opacity 300ms ease, transform 420ms cubic-bezier(.22, .68, .28, 1), background-color 160ms ease, color 160ms ease;
+  }
   .searchDock[data-open='true'] { pointer-events: auto }
 }
 .entranceSearchIcon { flex-shrink: 0; color: var(--shijing-moss) }

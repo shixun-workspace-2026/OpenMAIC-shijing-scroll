@@ -101,7 +101,7 @@
     transition: opacity 220ms ease, transform 280ms cubic-bezier(.4, 0, 1, 1), background-color 160ms ease, color 160ms ease;
   }
   .searchDock:hover .searchToggle,
-  .searchDock:focus-within .searchToggle,
+  .searchDock:has(.searchToggle:focus-visible) .searchToggle,
   .searchDock[data-open='true'] .searchToggle {
     opacity: 1;
     transform: translateY(0);

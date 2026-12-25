@@ -16,6 +16,9 @@ import { useModelCapabilities } from '@/lib/model-settings/use-model-settings';
 import { useSceneData } from '@/lib/contexts/scene-context';
 import type { SlideContent } from '@/lib/types/stage';
 import { useResolvedVideoMedia } from './useResolvedVideoMedia';
+import { usePlaybackFullscreen } from '@/lib/hooks/use-playback-fullscreen';
+import { VideoFullscreenButton } from '@/components/poetry/video-fullscreen-button';
+import styles from './video-fullscreen.module.css';
 
 export interface BaseVideoElementProps {
   elementInfo: PPTVideoElement;
@@ -27,6 +30,7 @@ export interface BaseVideoElementProps {
  * Videos never autoplay — they wait for an explicit play_video action.
  */
 export function BaseVideoElement({ elementInfo }: BaseVideoElementProps) {
+  const { containerRef: fullscreenContainerRef, ...fullscreenControls } = usePlaybackFullscreen();
   const { t } = useI18n();
   const { sceneId, sceneData } = useSceneData<SlideContent>();
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -82,7 +86,8 @@ export function BaseVideoElement({ elementInfo }: BaseVideoElementProps) {
 
   return (
     <div
-      className="element-content absolute"
+      ref={fullscreenContainerRef}
+      className={`element-content absolute ${styles.videoSurface}`}
       data-video-element
       style={{
         top: `${elementInfo.top}px`,
@@ -95,7 +100,7 @@ export function BaseVideoElement({ elementInfo }: BaseVideoElementProps) {
     >
       <div
         ref={scope}
-        className="relative w-full h-full"
+        className={`relative w-full h-full ${styles.videoFrame}`}
         style={{ transform: `rotate(${elementInfo.rotate}deg)` }}
       >
         {showSkeleton ? (
@@ -201,6 +206,9 @@ export function BaseVideoElement({ elementInfo }: BaseVideoElementProps) {
           </button>
         ) : null}
       </div>
+      {(isReady || resolvedPoster) && !showSkeleton && !showDisabled && !showError && (
+        <VideoFullscreenButton controller={fullscreenControls} label="讲解视频" />
+      )}
     </div>
   );
 }

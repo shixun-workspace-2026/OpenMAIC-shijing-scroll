@@ -33,7 +33,30 @@
 }
 
 .bodySurface[data-standalone='true'] {
+  position: relative;
+  isolation: isolate;
   min-height: calc(100dvh - var(--shijing-nav-height));
+}
+
+.bodySurface[data-standalone='true']::before,
+.bodySurface[data-standalone='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.bodySurface[data-standalone='true']::before {
+  background: url('/poetry/classical-gallery/fuchun.webp') center 48% / cover no-repeat;
+  opacity: 0.32;
+  filter: grayscale(0.45);
+}
+
+.bodySurface[data-standalone='true']::after {
+  background:
+    linear-gradient(90deg, #f8f4eabf 0%, #f8f4ea99 33%, #f8f4ea26 68%, #f8f4ea40 100%),
+    linear-gradient(0deg, #f7f3e9 0%, transparent 24%);
 }
 
 .hero,
@@ -254,6 +277,15 @@
 }
 
 @media (max-width: 50rem) {
+  .bodySurface[data-standalone='true']::before {
+    background-position: 62% center;
+    opacity: 0.22;
+  }
+
+  .bodySurface[data-standalone='true']::after {
+    background: linear-gradient(0deg, #f7f3e9 0%, #f8f4ea99 45%, #f8f4ea33 100%);
+  }
+
   .hero {
     grid-template-columns: minmax(0, 1fr);
   }

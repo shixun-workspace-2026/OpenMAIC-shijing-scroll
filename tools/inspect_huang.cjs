@@ -1,0 +1,1 @@
+const fs=require('node:fs'); const d=JSON.parse(fs.readFileSync('public/poetry/landmarks/changan-v3.json')); console.log(d.object.children[0].children.slice(0,4).map(x=>({name:x.name,pos:x.position,rot:x.rotation,scale:x.scale,matrix:x.matrix})))

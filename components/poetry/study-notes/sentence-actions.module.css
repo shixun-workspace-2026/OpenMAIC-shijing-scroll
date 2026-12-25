@@ -8,7 +8,8 @@
   font-size: 13px;
   line-height: 1.6;
 }
-.menu button {
+.menu button,
+.menu a {
   display: block;
   width: 100%;
   min-height: 38px;
@@ -20,6 +21,7 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+  text-decoration: none;
 }
 .menu button:hover,
 .menu button:focus-visible {

@@ -109,14 +109,14 @@ export function WhiteboardHistory({ isOpen, onClose }: WhiteboardHistoryProps) {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -8, scale: 0.95 }}
           transition={{ duration: 0.15 }}
-          className="absolute right-0 top-full mt-2 z-[130] w-72 max-h-80 bg-white dark:bg-gray-800 rounded-xl shadow-2xl border border-gray-200 dark:border-gray-700 overflow-hidden flex flex-col"
+          className="absolute right-0 top-full mt-2 z-[130] w-72 max-h-80 bg-[#fdfbf5] dark:bg-[#232b27] rounded-xl shadow-[0_18px_38px_-12px_rgba(40,53,47,0.22)] border border-[#dad2c1] dark:border-[#3b4741] overflow-hidden flex flex-col"
         >
           {/* Header */}
-          <div className="px-4 py-3 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between">
-            <span className="text-sm font-semibold text-gray-700 dark:text-gray-200">
+          <div className="px-4 py-3 border-b border-[#e5dece] dark:border-[#36413c] flex items-center justify-between bg-[#f6f1e6]/80 dark:bg-[#1f2623]/80">
+            <span className="text-sm font-serif font-semibold text-[#2a3630] dark:text-[#ece6d9]">
               {t('whiteboard.history')}
             </span>
-            <span className="text-xs text-gray-400">
+            <span className="text-xs text-[#7c857e]">
               {snapshots.length > 0 ? `${snapshots.length}` : ''}
             </span>
           </div>
@@ -149,7 +149,7 @@ export function WhiteboardHistory({ isOpen, onClose }: WhiteboardHistoryProps) {
                         type="button"
                         onClick={() => handleRestore(realIdx)}
                         disabled={isClearing}
-                        className="ml-2 px-2 py-1 text-xs text-purple-600 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-900/20 rounded-md opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                        className="ml-2 px-2 py-1 text-xs text-[#2f5e47] dark:text-[#9fc4b0] hover:bg-[#edf2ec] dark:hover:bg-[#2f5e47]/20 rounded-md opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                       >
                         <RotateCcw className="w-3 h-3" />
                         {t('whiteboard.restore')}

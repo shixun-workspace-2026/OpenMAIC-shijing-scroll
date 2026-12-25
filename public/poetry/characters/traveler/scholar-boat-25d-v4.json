@@ -1,0 +1,29 @@
+{
+  "version": 4,
+  "url": "/poetry/characters/traveler/scholar-boat-25d-v4.webp",
+  "directions": [
+    "s",
+    "se",
+    "e",
+    "ne",
+    "n",
+    "nw",
+    "w",
+    "sw"
+  ],
+  "columns": 25,
+  "rows": 8,
+  "frameWidth": 256,
+  "frameHeight": 192,
+  "rowFrames": 24,
+  "waterline": 140,
+  "nearSideRows": [
+    "se",
+    "e"
+  ],
+  "visibleIdleRows": [
+    "se",
+    "e"
+  ],
+  "fallback": "/poetry/characters/traveler/scholar-boat-25d-v3.webp"
+}

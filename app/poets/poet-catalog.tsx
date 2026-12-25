@@ -1,5 +1,8 @@
+'use client';
+
 import { CatalogForm } from './catalog-form';
-import { ArrowLeft, ArrowRight, Search, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, LoaderCircle, Search, X } from 'lucide-react';
+import { useLinkStatus } from 'next/link';
 import { ShijingLink } from '@/components/poetry/shijing-link';
 import { poetBioHref, type PoetAuthorSearchResult } from '@/lib/poetry/author-types';
 import type { PoetrySearchResult } from '@/lib/poetry/library-types';
@@ -19,6 +22,23 @@ type Filters = {
 type Results =
   | { mode: 'people'; people: PoetAuthorSearchResult }
   | { mode: 'works'; works: PoetrySearchResult; facets: { dynasties: string[]; genres: string[] } };
+
+function CatalogCardArrow({ label }: { label: string }) {
+  const { pending } = useLinkStatus();
+  return (
+    <span className={styles.cardArrow} role="status" aria-busy={pending}>
+      {pending ? (
+        <>
+          正在打开 <LoaderCircle size={13} className={styles.spin} aria-hidden="true" />
+        </>
+      ) : (
+        <>
+          {label} <ArrowRight size={15} />
+        </>
+      )}
+    </span>
+  );
+}
 
 export function PoetCatalog({ filters, result }: { filters: Filters; result: Results | null }) {
   const { mode, q, author, dynasty, genre, collection, field, page } = filters;
@@ -283,14 +303,13 @@ export function PoetCatalog({ filters, result }: { filters: Filters; result: Res
                     <p className={styles.cardBio}>
                       {person.shortBio || `查看 ${person.poemCount} 首收录诗作`}
                     </p>
-                    <span className={styles.cardArrow}>
-                      <span>
-                        {person.poemCount > 0
+                    <CatalogCardArrow
+                      label={
+                        person.poemCount > 0
                           ? `收录 ${person.poemCount.toLocaleString('zh-CN')} 篇`
-                          : '馆藏人物'}
-                      </span>
-                      读小传 <ArrowRight size={15} />
-                    </span>
+                          : '馆藏人物'
+                      }
+                    />
                   </ShijingLink>
                 ))}
                 {works?.poems.map((poem) => (
@@ -308,12 +327,7 @@ export function PoetCatalog({ filters, result }: { filters: Filters; result: Res
                     </span>
                     <h3 className={styles.poetName}>{matchText(poem.title)}</h3>
                     <p className={styles.cardBio}>{matchText(poem.matchedLine || poem.preview)}</p>
-                    <span className={styles.cardArrow}>
-                      <small className={catalog.source} title={poem.sourcePath}>
-                        馆藏号 {poem.id.slice(-8)}
-                      </small>
-                      读原诗 <ArrowRight size={15} />
-                    </span>
+                    <CatalogCardArrow label={`读原诗 · 馆藏号 ${poem.id.slice(-8)}`} />
                   </ShijingLink>
                 ))}
               </div>

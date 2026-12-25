@@ -3,8 +3,10 @@ import {
   buildRecitationInstructions,
   buildRecitationSpokenText,
   buildRecitationSynthesisPlan,
+  buildTitleRecitationPlan,
   computeRecitationLeadInMs,
   computeRecitationSpeed,
+  computeTitleCardDurationMs,
 } from '@/lib/poetry/recitation-prosody';
 
 describe('poetry recitation prosody', () => {
@@ -132,5 +134,27 @@ describe('poetry recitation prosody', () => {
     expect(computeRecitationLeadInMs(5000, 4900)).toBe(0);
     expect(computeRecitationLeadInMs(5000, 4000)).toBe(360);
     expect(computeRecitationLeadInMs(8000, 3000)).toBe(750);
+  });
+
+  it('builds a clean title & author recitation plan without speaking placeholder subtitles', () => {
+    const withAuthor = buildTitleRecitationPlan({
+      title: '《山行》',
+      subtitle: '唐 · 杜牧',
+      poemRecitationDirection: '秋山明朗，末句欣喜收束',
+    });
+    expect(withAuthor).not.toBeNull();
+    expect(withAuthor?.spokenText).toBe('山行。唐，杜牧。');
+    expect(withAuthor?.instructions).toContain('片头报题朗诵');
+    expect(withAuthor?.speed).toBe(0.86);
+
+    const withPlaceholder = buildTitleRecitationPlan({
+      title: '《长恨歌》（节选）',
+      subtitle: '诗境声画成片',
+    });
+    expect(withPlaceholder?.spokenText).toBe('长恨歌。');
+    expect(withPlaceholder?.spokenText).not.toContain('诗境');
+
+    expect(computeTitleCardDurationMs(undefined, 2400)).toBe(2400);
+    expect(computeTitleCardDurationMs(2200, 2400)).toBe(3330);
   });
 });

@@ -12,12 +12,25 @@
   --accent: var(--color-selected);
   --accent-foreground: var(--color-ink);
   --ring: var(--color-green);
+  position: relative;
+  isolation: isolate;
   min-height: 100dvh;
   padding: 0 max(var(--space-lg), calc((100% - 1520px) / 2)) var(--space-2xl);
   overflow-x: clip;
   background: var(--color-paper);
   color: var(--color-ink);
   font: 400 var(--text-body)/1.65 var(--font-body);
+}
+.page::before {
+  position: fixed;
+  z-index: -1;
+  inset: var(--shijing-nav-height, 64px) 0 0;
+  content: '';
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, #f7f4eb52, #f7f4ebc7 75%, var(--color-paper)),
+    linear-gradient(90deg, #f7f4ebc7, #f7f4eb94 45%, #f7f4ebad),
+    url('/poetry/classical-gallery/fuchun.webp') center 54% / cover no-repeat;
 }
 .page *,
 .page *::before,
@@ -50,7 +63,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-md);
-  min-height: 84px;
+  min-height: 64px;
   border-bottom: 1px solid var(--color-rule);
 }
 .brand {
@@ -83,7 +96,7 @@
   color: var(--color-ink);
 }
 .intro {
-  padding-block: var(--space-2xl) var(--space-xl);
+  padding-block: clamp(1.25rem, 3vw, 2rem) var(--space-lg);
 }
 .eyebrow {
   margin: 0 0 var(--space-sm);
@@ -93,7 +106,8 @@
 }
 .intro h1 {
   margin: 0;
-  font: 500 var(--text-title)/1.4 var(--font-display);
+  font: 500 clamp(1.8rem, 3vw, 3rem)/1.4 var(--font-display);
+  letter-spacing: 0.03em;
   overflow-wrap: anywhere;
 }
 .intro > p:last-child {
@@ -109,8 +123,8 @@
 }
 .context {
   min-width: 0;
-  padding: var(--space-lg) 0;
-  border-block: 1px solid var(--color-rule);
+  padding: var(--space-lg);
+  border: 1px solid var(--color-rule);
 }
 .context h2 {
   margin: 0 0 var(--space-lg);
@@ -507,8 +521,21 @@
 .workspace {
   min-width: 0;
 }
+.context,
+.results,
+.workspace {
+  border: 1px solid var(--color-rule);
+  border-radius: 12px;
+  background: var(--color-surface);
+  background: color-mix(in srgb, var(--color-surface) 96%, transparent);
+  box-shadow: 0 10px 30px #453c2a0a, inset 0 1px #fffdf7;
+}
 .results {
+  padding: var(--space-lg);
   overflow-wrap: anywhere;
+}
+.results > .sectionLabel {
+  padding: 0 0 var(--space-md);
 }
 .livePlan {
   display: grid;
@@ -884,7 +911,7 @@
     align-items: start;
   }
   .production > .context {
-    padding-bottom: 64px;
+    padding-bottom: var(--space-lg);
   }
   .production > .workspace {
     position: sticky;

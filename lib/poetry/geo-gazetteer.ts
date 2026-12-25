@@ -15,6 +15,8 @@ export interface GeoLandmarkEntry {
   readonly id: string;
   readonly name: string;
   readonly ancientNames: readonly string[];
+  /** Nearby sites and wider regions: discovery only, never coordinate aliases. */
+  readonly relatedNames?: readonly string[];
   readonly modernName: string;
   readonly province: string;
   readonly region: string;
@@ -25,6 +27,9 @@ export interface GeoLandmarkEntry {
   readonly climate: string;
   readonly sceneryTheme: SceneryTheme;
   readonly defaultImage?: string;
+  readonly locationNote?: string;
+  readonly scenicQuery?: string;
+  readonly referenceLandmarkId?: string;
 }
 
 export interface GeoPlaceResult {
@@ -48,6 +53,9 @@ export interface GeoPlaceResult {
   readonly sceneryPrompt: string;
   readonly sceneryTheme: SceneryTheme;
   readonly sceneryImageUrl?: string | null;
+  /** Regional / approximate anchors must not be presented as precise landmarks. */
+  readonly locationNote?: string;
+  readonly origin?: 'poem' | 'lecture';
 }
 
 export interface GeoRouteSegment {
@@ -55,6 +63,27 @@ export interface GeoRouteSegment {
   readonly toIndex: number;
   readonly label: string;
   readonly distanceNote: string;
+  readonly kind?: 'journey' | 'imagined';
+  readonly verseIndices?: readonly number[];
+  readonly relationId?: string;
+}
+
+export interface PoemVerseGeography {
+  readonly verseIndex: number;
+  readonly mentions: readonly {
+    readonly placeId: string;
+    readonly phrase: string;
+    readonly role: string;
+  }[];
+}
+
+export interface PoemSpatialRelation {
+  readonly id: string;
+  readonly kind: 'journey' | 'imagined' | 'message' | 'gaze' | 'reference';
+  readonly placeIds: readonly string[];
+  readonly verseIndices: readonly number[];
+  readonly label: string;
+  readonly evidence: string;
 }
 
 export interface PoetryGeographyAnalysis {
@@ -70,6 +99,14 @@ export interface PoetryGeographyAnalysis {
   readonly places: readonly GeoPlaceResult[];
   readonly routes: readonly GeoRouteSegment[];
   readonly cached?: boolean;
+  readonly geographyVersion?: number;
+  readonly verseGeography?: readonly PoemVerseGeography[];
+  readonly relations?: readonly PoemSpatialRelation[];
+  readonly expressionNotes?: readonly {
+    readonly phrase: string;
+    readonly kind: 'office' | 'generic' | 'natural' | 'other';
+    readonly explanation: string;
+  }[];
 }
 
 export const GEO_CATEGORY_META: Record<
@@ -85,7 +122,12 @@ export const GEO_CATEGORY_META: Record<
 
 export const SCENERY_THEME_META: Record<
   SceneryTheme,
-  { readonly title: string; readonly gradient: string; readonly accent: string; readonly subtitle: string }
+  {
+    readonly title: string;
+    readonly gradient: string;
+    readonly accent: string;
+    readonly subtitle: string;
+  }
 > = {
   jiangnan: {
     title: '江南水乡',
@@ -125,7 +167,7 @@ export const SCENERY_THEME_META: Record<
   },
 };
 
-export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
+const BASE_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   // 江南与吴越
   {
     id: 'hanshan-temple',
@@ -160,7 +202,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'gusu-suzhou',
     name: '姑苏',
-    ancientNames: ['姑苏', '姑苏城', '吴郡', '吴中', '平江', '苏州', '姑苏台'],
+    ancientNames: ["姑苏","姑苏城","吴郡","平江","苏州"],
+    relatedNames: ["吴中","姑苏台"],
     modernName: '江苏省苏州市',
     province: '江苏省',
     region: '江南水乡',
@@ -175,7 +218,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'jinling-nanjing',
     name: '金陵',
-    ancientNames: ['金陵', '建康', '建业', '石头城', '白下', '升州', '江宁', '南京', '冶城'],
+    ancientNames: ["金陵","建康","建业","白下","升州","江宁","南京"],
+    relatedNames: ["石头城","冶城"],
     modernName: '江苏省南京市',
     province: '江苏省',
     region: '江南六朝古都',
@@ -189,7 +233,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'qinhuai',
     name: '秦淮河',
-    ancientNames: ['秦淮', '秦淮河', '十里秦淮', '乌衣巷', '朱雀桥', '桃叶渡', '凤凰台'],
+    ancientNames: ["秦淮","秦淮河","十里秦淮"],
+    relatedNames: ["乌衣巷","朱雀桥","桃叶渡","凤凰台"],
     modernName: '江苏省南京市秦淮河',
     province: '江苏省',
     region: '江南水乡',
@@ -203,7 +248,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'guangling-yangzhou',
     name: '广陵',
-    ancientNames: ['广陵', '扬州', '维扬', '江都', '邗沟', '二十四桥', '瘦西湖'],
+    ancientNames: ["广陵","扬州","维扬","江都"],
+    relatedNames: ["邗沟","二十四桥","瘦西湖"],
     modernName: '江苏省扬州市',
     province: '江苏省',
     region: '江淮运河名城',
@@ -217,7 +263,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'jingkou-zhenjiang',
     name: '京口',
-    ancientNames: ['京口', '润州', '镇江', '北固山', '北固楼', '金山', '瓜洲', '甘露寺'],
+    ancientNames: ["京口","润州","镇江"],
+    relatedNames: ["北固山","北固楼","金山","甘露寺"],
     modernName: '江苏省镇江市',
     province: '江苏省',
     region: '江南运河渡口',
@@ -231,7 +278,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'hangzhou-xihu',
     name: '杭州西湖',
-    ancientNames: ['钱塘', '临安', '余杭', '杭州', '西湖', '西子湖', '孤山', '钱塘湖', '白堤', '苏堤'],
+    ancientNames: ["西湖","西子湖","钱塘湖"],
+    relatedNames: ["钱塘","临安","余杭","杭州","孤山","白堤","苏堤"],
     modernName: '浙江省杭州市西湖',
     province: '浙江省',
     region: '江南吴越',
@@ -245,7 +293,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'shaoxing-kuaiji',
     name: '会稽',
-    ancientNames: ['会稽', '越州', '山阴', '绍兴', '镜湖', '鉴湖', '兰亭', '若耶溪', '剡溪'],
+    ancientNames: ["会稽","越州","山阴","绍兴"],
+    relatedNames: ["镜湖","鉴湖","兰亭","若耶溪","剡溪"],
     modernName: '浙江省绍兴市',
     province: '浙江省',
     region: '浙东诗路',
@@ -259,7 +308,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'tianmu-mountain',
     name: '天姥山',
-    ancientNames: ['天姥山', '天姥', '沃洲山'],
+    ancientNames: ["天姥山","天姥"],
+    relatedNames: ["沃洲山"],
     modernName: '浙江省绍兴市新昌县天姥山',
     province: '浙江省',
     region: '浙东唐诗之路',
@@ -273,7 +323,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'xuancheng-jingting',
     name: '宣城敬亭山',
-    ancientNames: ['宣城', '宣州', '敬亭山', '谢朓楼', '宛溪', '泾县', '桃花潭'],
+    ancientNames: ["敬亭山"],
+    relatedNames: ["宣城","宣州","谢朓楼","宛溪","泾县","桃花潭"],
     modernName: '安徽省宣城市敬亭山',
     province: '安徽省',
     region: '皖南山水',
@@ -287,7 +338,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'caishi-niuzhu',
     name: '采石矶',
-    ancientNames: ['牛渚', '采石', '采石矶', '天门山', '当涂'],
+    ancientNames: ["牛渚","采石","采石矶"],
+    relatedNames: ["天门山"],
     modernName: '安徽省马鞍山市采石矶',
     province: '安徽省',
     region: '长江下游',
@@ -301,7 +353,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'chuzhou-zuiweng',
     name: '滁州琅琊山',
-    ancientNames: ['滁州', '琅琊山', '醉翁亭'],
+    ancientNames: ["琅琊山"],
+    relatedNames: ["滁州","醉翁亭"],
     modernName: '安徽省滁州市琅琊山',
     province: '安徽省',
     region: '江淮丘陵',
@@ -317,7 +370,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'baidi-city',
     name: '白帝城',
-    ancientNames: ['白帝城', '白帝', '夔州', '奉节', '瞿塘峡', '白帝山'],
+    ancientNames: ["白帝城","白帝"],
+    relatedNames: ["夔州","奉节","瞿塘峡","白帝山"],
     modernName: '重庆市奉节县白帝城',
     province: '重庆市',
     region: '长江三峡',
@@ -331,7 +385,7 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'jiangling-jingzhou',
     name: '江陵',
-    ancientNames: ['江陵', '荆州', '南郡', '荆门', '夷陵'],
+    ancientNames: ['江陵', '荆州', '南郡'],
     modernName: '湖北省荆州市',
     province: '湖北省',
     region: '江汉平原',
@@ -345,7 +399,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'wushan-three-gorges',
     name: '巫山三峡',
-    ancientNames: ['巫山', '巫峡', '三峡', '巴东', '神女峰'],
+    ancientNames: ["巫峡"],
+    relatedNames: ["巫山","三峡","巴东","神女峰"],
     modernName: '重庆市巫山县长江三峡',
     province: '重庆市',
     region: '长江三峡',
@@ -359,7 +414,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'xiangyang-lumen',
     name: '襄阳',
-    ancientNames: ['襄阳', '襄州', '鹿门山', '岘山', '汉水', '汉江'],
+    ancientNames: ["襄阳","襄州"],
+    relatedNames: ["鹿门山","岘山","汉水","汉江"],
     modernName: '湖北省襄阳市',
     province: '湖北省',
     region: '汉江流域',
@@ -373,7 +429,7 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'yellow-crane-tower',
     name: '黄鹤楼',
-    ancientNames: ['黄鹤楼', '江夏', '鄂州', '武昌', '汉阳', '鹦鹉洲', '晴川阁', '武汉'],
+    ancientNames: ['黄鹤楼'],
     modernName: '湖北省武汉市武昌区黄鹤楼',
     province: '湖北省',
     region: '江汉交汇',
@@ -387,7 +443,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'chibi',
     name: '赤壁',
-    ancientNames: ['赤壁', '黄州', '东坡', '赤鼻矶'],
+    ancientNames: ["赤壁","赤鼻矶"],
+    relatedNames: ["黄州","东坡"],
     modernName: '湖北省黄冈市黄州东坡赤壁',
     province: '湖北省',
     region: '长江中游',
@@ -401,7 +458,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'dongting-yueyang',
     name: '洞庭湖岳阳楼',
-    ancientNames: ['洞庭', '洞庭湖', '岳阳楼', '岳州', '巴陵', '君山', '岳阳'],
+    ancientNames: ["岳阳楼"],
+    relatedNames: ["洞庭","洞庭湖","岳州","巴陵","君山","岳阳"],
     modernName: '湖南省岳阳市岳阳楼与洞庭湖',
     province: '湖南省',
     region: '湘北湖区',
@@ -415,7 +473,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'changsha-xiaoxiang',
     name: '潇湘长沙',
-    ancientNames: ['长沙', '潭州', '岳麓山', '橘子洲', '潇湘', '湘江', '衡阳', '衡山', '南岳'],
+    ancientNames: ["长沙","潭州"],
+    relatedNames: ["岳麓山","橘子洲","潇湘","湘江","衡阳","衡山","南岳"],
     modernName: '湖南省长沙市',
     province: '湖南省',
     region: '潇湘流域',
@@ -429,7 +488,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'lushan-jiujiang',
     name: '庐山',
-    ancientNames: ['庐山', '香炉峰', '五老峰', '匡庐', '浔阳', '江州', '琵琶亭', '九江'],
+    ancientNames: ["庐山","匡庐"],
+    relatedNames: ["香炉峰","五老峰","琵琶亭"],
     modernName: '江西省九江市庐山',
     province: '江西省',
     region: '赣北长江南岸',
@@ -443,7 +503,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'tengwang-pavilion',
     name: '滕王阁',
-    ancientNames: ['滕王阁', '洪都', '豫章', '南昌', '赣江'],
+    ancientNames: ["滕王阁"],
+    relatedNames: ["洪都","豫章","南昌","赣江"],
     modernName: '江西省南昌市滕王阁',
     province: '江西省',
     region: '赣江流域',
@@ -457,7 +518,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'chengdu-caotang',
     name: '成都锦官城',
-    ancientNames: ['锦官城', '锦城', '益州', '成都', '蜀都', '浣花溪', '杜甫草堂', '锦江', '万里桥'],
+    ancientNames: ["锦官城","锦城","益州","成都","蜀都"],
+    relatedNames: ["浣花溪","杜甫草堂","锦江","万里桥"],
     modernName: '四川省成都市',
     province: '四川省',
     region: '天府巴蜀',
@@ -471,7 +533,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'emei-mountain',
     name: '峨眉山',
-    ancientNames: ['峨眉山', '峨眉', '青衣江', '平羌', '嘉州', '乐山'],
+    ancientNames: ["峨眉山","峨眉"],
+    relatedNames: ["青衣江","平羌","嘉州","乐山"],
     modernName: '四川省乐山市峨眉山',
     province: '四川省',
     region: '川西山地',
@@ -485,7 +548,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'shudao-jianmen',
     name: '蜀道剑门关',
-    ancientNames: ['蜀道', '剑阁', '剑门关', '剑门', '秦蜀古道', '巴山', '广元'],
+    ancientNames: ["剑门关","剑门","剑阁"],
+    relatedNames: ["蜀道","秦蜀古道","巴山","广元"],
     modernName: '四川省广元市剑阁县剑门关',
     province: '四川省',
     region: '秦巴山地',
@@ -501,7 +565,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'changan-xian',
     name: '长安',
-    ancientNames: ['长安', '京兆', '西京', '帝京', '西安', '曲江', '乐游原', '慈恩寺', '大雁塔', '杏园', '灞桥', '灞陵'],
+    ancientNames: ["长安","京兆","西京","西安"],
+    relatedNames: ["帝京","曲江","乐游原","慈恩寺","大雁塔","杏园","灞桥","灞陵"],
     modernName: '陕西省西安市',
     province: '陕西省',
     region: '关中平原',
@@ -515,7 +580,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'weicheng-xianyang',
     name: '渭城',
-    ancientNames: ['渭城', '咸阳', '渭水', '渭河', '咸阳桥'],
+    ancientNames: ["渭城","咸阳"],
+    relatedNames: ["渭水","渭河","咸阳桥"],
     modernName: '陕西省咸阳市渭城区',
     province: '陕西省',
     region: '关中丝路起点',
@@ -529,7 +595,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'zhongnan-mountain',
     name: '终南山',
-    ancientNames: ['终南山', '终南', '南山', '秦岭', '太白山', '蓝田', '辋川', '骊山', '华清宫'],
+    ancientNames: ["终南山","终南"],
+    relatedNames: ["南山","秦岭","太白山","蓝田","辋川","骊山","华清宫"],
     modernName: '陕西省西安市秦岭终南山',
     province: '陕西省',
     region: '秦岭北麓',
@@ -543,7 +610,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'huashan',
     name: '华山',
-    ancientNames: ['华山', '西岳', '太华山', '潼关'],
+    ancientNames: ["华山","西岳","太华山"],
+    relatedNames: ["潼关"],
     modernName: '陕西省渭南市华阴市华山',
     province: '陕西省',
     region: '关中东门',
@@ -557,7 +625,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'guanqu-tower',
     name: '鹳雀楼',
-    ancientNames: ['鹳雀楼', '蒲州', '永济', '河中'],
+    ancientNames: ["鹳雀楼"],
+    relatedNames: ["蒲州","永济","河中"],
     modernName: '山西省运城市永济市鹳雀楼',
     province: '山西省',
     region: '黄河中游',
@@ -571,7 +640,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'luoyang',
     name: '洛阳',
-    ancientNames: ['洛阳', '东都', '神都', '洛城', '洛水', '天津桥', '龙门', '邙山'],
+    ancientNames: ["洛阳","东都","神都","洛城"],
+    relatedNames: ["洛水","天津桥","龙门","邙山"],
     modernName: '河南省洛阳市',
     province: '河南省',
     region: '中原河洛',
@@ -585,7 +655,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'bianliang-kaifeng',
     name: '汴京',
-    ancientNames: ['汴京', '汴梁', '东京', '大梁', '开封', '陈留'],
+    ancientNames: ["汴京","汴梁","东京","大梁","开封"],
+    relatedNames: ["陈留"],
     modernName: '河南省开封市',
     province: '河南省',
     region: '中原腹地',
@@ -599,7 +670,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'taishan',
     name: '泰山',
-    ancientNames: ['泰山', '东岳', '岱宗', '岱岳', '齐鲁', '泰安'],
+    ancientNames: ["泰山","东岳","岱宗","岱岳"],
+    relatedNames: ["齐鲁","泰安"],
     modernName: '山东省泰安市泰山',
     province: '山东省',
     region: '齐鲁大地',
@@ -613,7 +685,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'youzhou-beijing',
     name: '幽州',
-    ancientNames: ['幽州', '幽州台', '蓟城', '燕京', '渔阳', '北京'],
+    ancientNames: ["幽州","蓟城","燕京","北京"],
+    relatedNames: ["幽州台","渔阳"],
     modernName: '北京市',
     province: '北京市',
     region: '华北燕山南麓',
@@ -629,7 +702,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'liangzhou-wuwei',
     name: '凉州',
-    ancientNames: ['凉州', '武威', '河西', '河西走廊', '祁连山', '姑臧'],
+    ancientNames: ["凉州","武威","姑臧"],
+    relatedNames: ["河西","河西走廊","祁连山"],
     modernName: '甘肃省武威市',
     province: '甘肃省',
     region: '河西走廊',
@@ -657,7 +731,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'yumenguan',
     name: '玉门关',
-    ancientNames: ['玉门关', '玉门', '玉关', '敦煌', '沙州'],
+    ancientNames: ["玉门关","玉门","玉关"],
+    relatedNames: ["敦煌","沙州"],
     modernName: '甘肃省敦煌市玉门关遗址',
     province: '甘肃省',
     region: '河西走廊西端',
@@ -671,7 +746,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'juyan-frontier',
     name: '居延塞外',
-    ancientNames: ['居延', '居延海', '萧关', '边塞', '大漠', '长河', '塞上', '银川', '灵州'],
+    ancientNames: ["居延","居延海"],
+    relatedNames: ["萧关","边塞","大漠","长河","塞上","银川","灵州"],
     modernName: '宁夏/内蒙古交界黄河边塞与居延地区',
     province: '宁夏回族自治区',
     region: '西北黄河边塞',
@@ -685,7 +761,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'luntai-xinjiang',
     name: '轮台天山',
-    ancientNames: ['轮台', '天山', '北庭', '交河', '楼兰', '安西', '龟兹', '瀚海', '伊州'],
+    ancientNames: ["轮台"],
+    relatedNames: ["天山","北庭","交河","楼兰","安西","龟兹","瀚海","伊州"],
     modernName: '新疆维吾尔自治区天山南北古丝路',
     province: '新疆维吾尔自治区',
     region: '西域边塞',
@@ -699,7 +776,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'yinshan-frontier',
     name: '阴山',
-    ancientNames: ['阴山', '敕勒川', '龙城', '受降城', '单于台', '云中', '大同'],
+    ancientNames: ["阴山"],
+    relatedNames: ["敕勒川","龙城","受降城","单于台","云中","大同"],
     modernName: '内蒙古自治区阴山山脉',
     province: '内蒙古自治区',
     region: '北方草原塞外',
@@ -715,7 +793,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'guilin-lijiang',
     name: '桂林漓江',
-    ancientNames: ['桂林', '桂州', '漓江', '桂水'],
+    ancientNames: ["漓江","桂水"],
+    relatedNames: ["桂林","桂州"],
     modernName: '广西壮族自治区桂林市漓江',
     province: '广西壮族自治区',
     region: '岭南喀斯特山水',
@@ -729,7 +808,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'yongzhou-xiaoshui',
     name: '永州潇水',
-    ancientNames: ['永州', '零陵', '潇水', '愚溪', '西山'],
+    ancientNames: ["永州","零陵"],
+    relatedNames: ["潇水","愚溪","西山"],
     modernName: '湖南省永州市零陵区（潇湘合流处）',
     province: '湖南省',
     region: '潇湘山水',
@@ -743,7 +823,8 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   {
     id: 'liuzhou-liujiang',
     name: '柳州柳江',
-    ancientNames: ['柳州', '龙城', '柳江', '柳州城楼', '鹅山'],
+    ancientNames: ["柳州"],
+    relatedNames: ["龙城","柳江","柳州城楼","鹅山"],
     modernName: '广西壮族自治区柳州市柳江沿岸',
     province: '广西壮族自治区',
     region: '桂中喀斯特山水',
@@ -751,13 +832,15 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
     lat: 24.3264,
     category: 'city',
     landform: '柳江曲折绕城与喀斯特孤峰丘陵',
-    climate: '亚热带湿润气候，春雨丰沛、山瘴林密，柳宗元晚年任柳州刺史写就《登柳州城楼寄漳汀封连四州》',
+    climate:
+      '亚热带湿润气候，春雨丰沛、山瘴林密，柳宗元晚年任柳州刺史写就《登柳州城楼寄漳汀封连四州》',
     sceneryTheme: 'mountain',
   },
   {
     id: 'guangzhou-lingnan',
     name: '岭南广州',
-    ancientNames: ['岭南', '广府', '番禺', '广州', '惠州', '罗浮山', '潮州', '儋州'],
+    ancientNames: ["广府","番禺","广州"],
+    relatedNames: ["岭南"],
     modernName: '广东省广州市',
     province: '广东省',
     region: '岭南珠江三角洲',
@@ -768,10 +851,83 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
     climate: '终年温暖湿润，四季常绿、荔枝丰饶',
     sceneryTheme: 'jiangnan',
   },
+{"id":"hangzhou-city","name":"杭州","ancientNames":["杭州","钱塘","临安","余杭"],"modernName":"浙江省杭州市","province":"浙江省","region":"江南吴越","lng":120.15,"lat":30.28,"category":"city","landform":"","climate":"","sceneryTheme":"lake"},
+{"id":"xuancheng-city","name":"宣州","ancientNames":["宣州","宣城"],"modernName":"安徽省宣城市","province":"安徽省","region":"皖南","lng":118.76,"lat":30.94,"category":"city","landform":"","climate":"","sceneryTheme":"mountain"},
+{"id":"chuzhou-city","name":"滁州","ancientNames":["滁州"],"modernName":"安徽省滁州市","province":"安徽省","region":"江淮","lng":118.32,"lat":32.3,"category":"city","landform":"","climate":"","sceneryTheme":"mountain"},
+{"id":"jiujiang-city","name":"浔阳","ancientNames":["浔阳","寻阳","江州","九江"],"modernName":"江西省九江市一带","province":"江西省","region":"赣北","lng":116,"lat":29.71,"category":"city","landform":"","climate":"","sceneryTheme":"jiangnan"},
+{"id":"jiangxia-city","name":"江夏","ancientNames":["江夏","武昌","武汉"],"modernName":"湖北省武汉市一带","province":"湖北省","region":"荆楚","lng":114.3,"lat":30.59,"category":"city","landform":"","climate":"","sceneryTheme":"lake"},
+{"id":"huizhou-city","name":"惠州","ancientNames":["惠州"],"modernName":"广东省惠州市一带","province":"广东省","region":"岭南","lng":114.42,"lat":23.11,"category":"city","landform":"","climate":"","sceneryTheme":"jiangnan"},
+{"id":"danzhou-city","name":"儋州","ancientNames":["儋州"],"modernName":"海南省儋州市","province":"海南省","region":"海南岛","lng":109.5763,"lat":19.5175,"category":"city","landform":"","climate":"","sceneryTheme":"frontier"},
+{"id":"chaozhou-city","name":"潮州","ancientNames":["潮州"],"modernName":"广东省潮州市","province":"广东省","region":"韩江","lng":116.62,"lat":23.66,"category":"city","landform":"","climate":"","sceneryTheme":"jiangnan"},
+{"id":"dangtu-city","name":"当涂","ancientNames":["当涂"],"modernName":"安徽省马鞍山市当涂县","province":"安徽省","region":"皖江","lng":118.49,"lat":31.57,"category":"city","landform":"","climate":"","sceneryTheme":"lake"},
+{"id":"meishan-city","name":"眉山","ancientNames":["眉山"],"modernName":"四川省眉山市","province":"四川省","region":"岷江","lng":103.85,"lat":30.08,"category":"city","landform":"","climate":"","sceneryTheme":"jiangnan"},
+{"id":"nanchang-city","name":"洪都","ancientNames":["洪都","豫章","南昌"],"modernName":"江西省南昌市","province":"江西省","region":"赣鄱","lng":115.86,"lat":28.68,"category":"city","landform":"","climate":"","sceneryTheme":"lake"},
+{"id":"fengjie-city","name":"夔州","ancientNames":["夔州","奉节"],"modernName":"重庆市奉节县一带","province":"重庆市","region":"三峡","lng":109.46,"lat":31.02,"category":"city","landform":"","climate":"","sceneryTheme":"gorge"},
+{"id":"yueyang-city","name":"岳州","ancientNames":["岳州","巴陵","岳阳"],"modernName":"湖南省岳阳市","province":"湖南省","region":"洞庭","lng":113.13,"lat":29.36,"category":"city","landform":"","climate":"","sceneryTheme":"lake"},
+{"id":"lumen-mountain","name":"鹿门山","ancientNames":["鹿门山"],"modernName":"湖北省襄阳市鹿门山","province":"湖北省","region":"汉江","lng":112.24,"lat":31.88,"category":"mountain","landform":"","climate":"","sceneryTheme":"mountain"},
+{"id":"tianmen-mountain","name":"天门山","ancientNames":["天门山"],"modernName":"安徽省马鞍山市当涂县与芜湖市长江两岸","province":"安徽省","region":"长江下游","lng":118.36,"lat":31.65,"category":"mountain","landform":"","climate":"","sceneryTheme":"gorge"},
+{"id":"huangzhou-city","name":"黄州","ancientNames":["黄州","黄冈"],"modernName":"湖北省黄冈市","province":"湖北省","region":"鄂东","lng":114.87,"lat":30.45,"category":"city","landform":"","climate":"","sceneryTheme":"lake"},
+{"id":"guilin-city","name":"桂州","ancientNames":["桂州","桂林"],"modernName":"广西壮族自治区桂林市","province":"广西壮族自治区","region":"桂北","lng":110.3,"lat":25.27,"category":"city","landform":"","climate":"","sceneryTheme":"mountain"},
+{"id":"dunhuang-city","name":"沙州","ancientNames":["沙州","敦煌"],"modernName":"甘肃省敦煌市","province":"甘肃省","region":"河西","lng":94.66,"lat":40.14,"category":"city","landform":"","climate":"","sceneryTheme":"frontier"},
+{"id":"leshan-city","name":"嘉州","ancientNames":["嘉州","乐山"],"modernName":"四川省乐山市","province":"四川省","region":"川西","lng":103.77,"lat":29.55,"category":"city","landform":"","climate":"","sceneryTheme":"mountain"}
+];
+
+
+/** Nearby reference points are explicit local associations, not equivalent place names. */
+const NEARBY_REFERENCE_NAMES: Readonly<Record<string, readonly string[]>> = {
+  'gusu-suzhou': ['姑苏台'], 'jinling-nanjing': ['石头城', '冶城'],
+  qinhuai: ['乌衣巷', '朱雀桥', '桃叶渡', '凤凰台'],
+  'guangling-yangzhou': ['二十四桥', '瘦西湖'],
+  'jingkou-zhenjiang': ['北固山', '北固楼', '金山', '甘露寺'],
+  'hangzhou-xihu': ['孤山', '白堤', '苏堤'],
+  'shaoxing-kuaiji': ['镜湖', '鉴湖', '兰亭', '若耶溪'],
+  'xuancheng-jingting': ['谢朓楼', '宛溪'], 'chuzhou-zuiweng': ['醉翁亭'],
+  'baidi-city': ['白帝山', '瞿塘峡'], 'xiangyang-lumen': ['岘山'],
+  'dongting-yueyang': ['君山', '洞庭', '洞庭湖'],
+  'changsha-xiaoxiang': ['岳麓山', '橘子洲'],
+  'lushan-jiujiang': ['香炉峰', '五老峰'], 'jiujiang-city': ['琵琶亭'],
+  'chengdu-caotang': ['浣花溪', '杜甫草堂', '锦江', '万里桥'],
+  'changan-xian': ['曲江', '乐游原', '慈恩寺', '大雁塔', '杏园', '灞桥', '灞陵'],
+  'weicheng-xianyang': ['咸阳桥'], 'yongzhou-xiaoshui': ['潇水', '愚溪'],
+  'liuzhou-liujiang': ['柳江', '柳州城楼', '鹅山'],
+};
+export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
+  ...BASE_GEO_LANDMARKS,
+  ...BASE_GEO_LANDMARKS.flatMap(reference =>
+    (NEARBY_REFERENCE_NAMES[reference.id] ?? []).map(name => ({
+      ...reference, id: 'nearby-' + reference.id + '-' + name,
+      name, ancientNames: [name], relatedNames: [],
+      modernName: reference.modernName + '附近（参考落点）',
+      category: 'landmark' as const, scenicQuery: reference.name,
+      referenceLandmarkId: reference.id,
+      locationNote: '附近参考：' + reference.name + '。地图使用附近参考落点，保留原地名「' + name + '」，并非原址精确坐标。',
+    })),
+  ),
 ];
 
 /** Standard provincial & major municipal fallback coordinates (WGS84). */
-export const CHINA_ADMIN_COORDS: Readonly<Record<string, { lng: number; lat: number; province: string; region: string; theme: SceneryTheme }>> = {
+export const CHINA_ADMIN_COORDS: Readonly<
+  Record<
+    string,
+    { lng: number; lat: number; province: string; region: string; theme: SceneryTheme }
+  >
+> = {
+  滁州: { lng:118.32, lat:32.3, province:'安徽省', region:'江淮', theme:'mountain' },
+  奉节: { lng:109.46, lat:31.02, province:'重庆市', region:'三峡', theme:'gorge' },
+  永济: { lng:110.45, lat:34.87, province:'山西省', region:'河东', theme:'capital' },
+  泰安: { lng:117.09, lat:36.2, province:'山东省', region:'齐鲁', theme:'mountain' },
+  衡阳: { lng:112.57, lat:26.89, province:'湖南省', region:'湘南', theme:'lake' },
+  广元: { lng:105.84, lat:32.44, province:'四川省', region:'蜀北', theme:'mountain' },
+  儋州: { lng: 109.5763, lat: 19.5175, province: '海南省', region: '海南岛', theme: 'frontier' },
+  惠州: { lng: 114.42, lat: 23.11, province: '广东省', region: '岭南', theme: 'jiangnan' },
+  潮州: { lng: 116.62, lat: 23.66, province: '广东省', region: '韩江流域', theme: 'jiangnan' },
+  眉山: { lng: 103.85, lat: 30.08, province: '四川省', region: '岷江流域', theme: 'jiangnan' },
+  当涂: { lng: 118.49, lat: 31.57, province: '安徽省', region: '皖江', theme: 'lake' },
+  黄冈: { lng: 114.87, lat: 30.45, province: '湖北省', region: '鄂东', theme: 'lake' },
+  池州: { lng: 117.49, lat: 30.66, province: '安徽省', region: '皖江', theme: 'mountain' },
+  建德: { lng: 119.28, lat: 29.48, province: '浙江省', region: '浙西', theme: 'lake' },
+  诸城: { lng: 119.4167, lat: 35.9931, province: '山东省', region: '齐鲁', theme: 'capital' },
+  三台: { lng: 105.09, lat: 31.09, province: '四川省', region: '四川盆地', theme: 'mountain' },
   北京: { lng: 116.41, lat: 39.9, province: '北京市', region: '华北', theme: 'capital' },
   天津: { lng: 117.2, lat: 39.08, province: '天津市', region: '华北', theme: 'lake' },
   上海: { lng: 121.47, lat: 31.23, province: '上海市', region: '江南', theme: 'jiangnan' },
@@ -783,7 +939,13 @@ export const CHINA_ADMIN_COORDS: Readonly<Record<string, { lng: number; lat: num
   太原: { lng: 112.55, lat: 37.87, province: '山西省', region: '三晋', theme: 'mountain' },
   运城: { lng: 111.01, lat: 35.03, province: '山西省', region: '河东', theme: 'capital' },
   大同: { lng: 113.3, lat: 40.08, province: '山西省', region: '塞北', theme: 'frontier' },
-  内蒙古: { lng: 111.75, lat: 40.84, province: '内蒙古自治区', region: '塞外草原', theme: 'frontier' },
+  内蒙古: {
+    lng: 111.75,
+    lat: 40.84,
+    province: '内蒙古自治区',
+    region: '塞外草原',
+    theme: 'frontier',
+  },
   辽宁: { lng: 123.43, lat: 41.8, province: '辽宁省', region: '辽东', theme: 'frontier' },
   吉林: { lng: 125.32, lat: 43.82, province: '吉林省', region: '东北', theme: 'mountain' },
   黑龙江: { lng: 126.53, lat: 45.8, province: '黑龙江省', region: '东北', theme: 'frontier' },
@@ -791,8 +953,14 @@ export const CHINA_ADMIN_COORDS: Readonly<Record<string, { lng: number; lat: num
   苏州: { lng: 120.59, lat: 31.3, province: '江苏省', region: '江南', theme: 'jiangnan' },
   南京: { lng: 118.8, lat: 32.06, province: '江苏省', region: '江南', theme: 'jiangnan' },
   扬州: { lng: 119.41, lat: 32.39, province: '江苏省', region: '江淮', theme: 'jiangnan' },
+  瓜洲渡: { lng: 119.376, lat: 32.253, province: '江苏省', region: '江淮运河渡口', theme: 'jiangnan' },
+  瓜洲: { lng: 119.376, lat: 32.253, province: '江苏省', region: '江淮运河渡口', theme: 'jiangnan' },
   镇江: { lng: 119.45, lat: 32.2, province: '江苏省', region: '江南', theme: 'jiangnan' },
   无锡: { lng: 120.31, lat: 31.49, province: '江苏省', region: '江南', theme: 'jiangnan' },
+  常州: { lng: 119.97, lat: 31.81, province: '江苏省', region: '江南', theme: 'jiangnan' },
+  南通: { lng: 120.89, lat: 31.98, province: '江苏省', region: '江海', theme: 'jiangnan' },
+  淮安: { lng: 119.02, lat: 33.61, province: '江苏省', region: '江淮', theme: 'jiangnan' },
+  泰州: { lng: 119.92, lat: 32.46, province: '江苏省', region: '江淮', theme: 'jiangnan' },
   徐州: { lng: 117.28, lat: 34.2, province: '江苏省', region: '淮海', theme: 'capital' },
   浙江: { lng: 120.15, lat: 30.28, province: '浙江省', region: '江南吴越', theme: 'jiangnan' },
   杭州: { lng: 120.15, lat: 30.28, province: '浙江省', region: '江南吴越', theme: 'lake' },
@@ -818,6 +986,7 @@ export const CHINA_ADMIN_COORDS: Readonly<Record<string, { lng: number; lat: num
   曲阜: { lng: 116.99, lat: 35.58, province: '山东省', region: '齐鲁', theme: 'capital' },
   烟台: { lng: 121.45, lat: 37.46, province: '山东省', region: '胶东', theme: 'lake' },
   河南: { lng: 113.63, lat: 34.75, province: '河南省', region: '中原', theme: 'capital' },
+  中原: { lng: 113.63, lat: 34.75, province: '河南省', region: '中原', theme: 'capital' },
   郑州: { lng: 113.63, lat: 34.75, province: '河南省', region: '中原', theme: 'capital' },
   洛阳: { lng: 112.45, lat: 34.62, province: '河南省', region: '河洛', theme: 'capital' },
   开封: { lng: 114.31, lat: 34.8, province: '河南省', region: '中原', theme: 'capital' },
@@ -834,8 +1003,20 @@ export const CHINA_ADMIN_COORDS: Readonly<Record<string, { lng: number; lat: num
   广东: { lng: 113.26, lat: 23.13, province: '广东省', region: '岭南', theme: 'jiangnan' },
   广州: { lng: 113.26, lat: 23.13, province: '广东省', region: '岭南', theme: 'jiangnan' },
   广西: { lng: 108.37, lat: 22.82, province: '广西壮族自治区', region: '岭南', theme: 'mountain' },
-  桂林: { lng: 110.3, lat: 25.27, province: '广西壮族自治区', region: '桂北山水', theme: 'mountain' },
-  柳州: { lng: 109.43, lat: 24.33, province: '广西壮族自治区', region: '桂中山水', theme: 'mountain' },
+  桂林: {
+    lng: 110.3,
+    lat: 25.27,
+    province: '广西壮族自治区',
+    region: '桂北山水',
+    theme: 'mountain',
+  },
+  柳州: {
+    lng: 109.43,
+    lat: 24.33,
+    province: '广西壮族自治区',
+    region: '桂中山水',
+    theme: 'mountain',
+  },
   海南: { lng: 110.2, lat: 20.04, province: '海南省', region: '天涯海角', theme: 'lake' },
   四川: { lng: 104.07, lat: 30.57, province: '四川省', region: '巴蜀', theme: 'mountain' },
   成都: { lng: 104.07, lat: 30.57, province: '四川省', region: '巴蜀', theme: 'jiangnan' },
@@ -847,14 +1028,25 @@ export const CHINA_ADMIN_COORDS: Readonly<Record<string, { lng: number; lat: num
   陕西: { lng: 108.94, lat: 34.34, province: '陕西省', region: '关中三秦', theme: 'capital' },
   西安: { lng: 108.94, lat: 34.34, province: '陕西省', region: '关中', theme: 'capital' },
   咸阳: { lng: 108.71, lat: 34.33, province: '陕西省', region: '关中', theme: 'capital' },
+  宝鸡: { lng: 107.24, lat: 34.36, province: '陕西省', region: '关中西部', theme: 'frontier' },
+  大散关: { lng: 107.018, lat: 34.267, province: '陕西省', region: '秦蜀咽喉', theme: 'frontier' },
+  散关: { lng: 107.018, lat: 34.267, province: '陕西省', region: '秦蜀咽喉', theme: 'frontier' },
+  渭南: { lng: 109.51, lat: 34.5, province: '陕西省', region: '关中东部', theme: 'mountain' },
   汉中: { lng: 107.02, lat: 33.07, province: '陕西省', region: '汉中盆地', theme: 'mountain' },
+  延安: { lng: 109.49, lat: 36.59, province: '陕西省', region: '陕北', theme: 'frontier' },
   甘肃: { lng: 103.83, lat: 36.06, province: '甘肃省', region: '陇右河西', theme: 'frontier' },
   兰州: { lng: 103.83, lat: 36.06, province: '甘肃省', region: '陇右', theme: 'frontier' },
   敦煌: { lng: 94.66, lat: 40.14, province: '甘肃省', region: '河西走廊', theme: 'frontier' },
   酒泉: { lng: 98.49, lat: 39.73, province: '甘肃省', region: '河西走廊', theme: 'frontier' },
   武威: { lng: 102.64, lat: 37.93, province: '甘肃省', region: '河西走廊', theme: 'frontier' },
   青海: { lng: 101.78, lat: 36.62, province: '青海省', region: '青藏高原', theme: 'frontier' },
-  宁夏: { lng: 106.23, lat: 38.49, province: '宁夏回族自治区', region: '塞上江南', theme: 'frontier' },
+  宁夏: {
+    lng: 106.23,
+    lat: 38.49,
+    province: '宁夏回族自治区',
+    region: '塞上江南',
+    theme: 'frontier',
+  },
   新疆: { lng: 87.62, lat: 43.83, province: '新疆维吾尔自治区', region: '西域', theme: 'frontier' },
   台湾: { lng: 121.56, lat: 25.03, province: '台湾省', region: '东南海岛', theme: 'lake' },
   香港: { lng: 114.17, lat: 22.32, province: '香港特别行政区', region: '岭南', theme: 'lake' },
@@ -874,6 +1066,44 @@ export interface GeoAnchorMatch {
   readonly sceneryTheme: SceneryTheme;
   readonly defaultImage?: string;
   readonly landmark?: GeoLandmarkEntry;
+  readonly locationNote?: string;
+}
+
+
+/** Historical urban seats are approximate city anchors, distinct from nearby scenic sites. */
+export const HISTORICAL_CITY_NAMES: Readonly<Record<string, string>> = {
+  广陵: '扬州', 润州: '镇江', 钱塘: '杭州', 临安: '杭州', 吴郡: '苏州',
+  浔阳: '九江', 寻阳: '九江', 江州: '九江', 江夏: '武汉', 武昌: '武汉',
+  锦官城: '成都', 夷陵: '宜昌', 黄州: '黄冈', 密州: '诸城', 梓州: '三台',
+  宣州: '宣城', 睦州: '建德', 潭州: '长沙', 京兆: '西安',
+  洪都: '南昌', 豫章: '南昌', 嘉州: '乐山', 沙州: '敦煌',
+  岳州: '岳阳', 巴陵: '岳阳', 桂州: '桂林', 夔州: '奉节',
+  蒲州: '永济', 河中: '永济', 云中: '大同',
+};
+
+/** Keep related names visible without borrowing another site's coordinates. */
+export const UNLOCATED_GEO_NAMES: Readonly<Record<string, string>> = Object.fromEntries([
+  ...POETRY_GEO_LANDMARKS.flatMap(entry => (entry.relatedNames ?? []).filter(name =>
+    !Object.hasOwn(CHINA_ADMIN_COORDS, name) && !Object.hasOwn(HISTORICAL_CITY_NAMES, name) &&
+    !POETRY_GEO_LANDMARKS.some(site => site.name === name || site.ancientNames.includes(name)),
+  ).map(name => [name, `「${name}」与${entry.name}相关，但属于独立地点或较大地域，需结合上下文确定范围。`])),
+  ['夜郎', '古夜郎存在不同时代与地域指代，需结合原文考证，暂不指定单点坐标。'],
+  ['荆门', '需区分古荆门山与今荆门市，暂不指定单点坐标。'],
+]);
+const provinceKeys = new Set([
+  '河北','山西','内蒙古','辽宁','吉林','黑龙江','江苏','浙江','安徽','福建',
+  '江西','山东','河南','湖北','湖南','广东','广西','海南','四川','贵州','云南',
+  '西藏','陕西','甘肃','青海','宁夏','新疆','台湾','中原',
+]);
+const normalizedProvince = (name: string) =>
+  name.replace(/省|市|壮族自治区|回族自治区|维吾尔自治区|自治区|特别行政区/gu, '');
+export function cityGeoAnchor(name: string, province = ''): GeoAnchorMatch | null {
+  const key = HISTORICAL_CITY_NAMES[name] ?? name.replace(/市$/u, '');
+  const hit = CHINA_ADMIN_COORDS[key];
+  if (!hit || provinceKeys.has(key)) return null;
+  if (province && normalizedProvince(province) !== normalizedProvince(hit.province)) return null;
+  return { lng: hit.lng, lat: hit.lat, province: hit.province, region: hit.region,
+    coordSource: 'admin-fallback', sceneryTheme: hit.theme };
 }
 
 /**
@@ -890,12 +1120,19 @@ export function resolveGeoAnchor(input: {
     .filter((v): v is string => Boolean(v && v.trim()))
     .map(cleanName);
 
+  if (Object.hasOwn(UNLOCATED_GEO_NAMES, cleanName(input.ancientName ?? ''))) return null;
+  const city = cityGeoAnchor(cleanName(input.ancientName ?? ''));
+  if (city) return !input.province || normalizedProvince(input.province) === normalizedProvince(city.province) ? city : null;
+
   // 1. Exact alias match in curated poetry landmark gazetteer
   for (const cand of candidates) {
     for (const entry of POETRY_GEO_LANDMARKS) {
       if (
+        (!input.province || normalizedProvince(entry.province) === normalizedProvince(input.province)) &&
+        (
         cleanName(entry.name) === cand ||
         entry.ancientNames.some((alias) => cleanName(alias) === cand)
+        )
       ) {
         return {
           lng: entry.lng,
@@ -905,7 +1142,7 @@ export function resolveGeoAnchor(input: {
           coordSource: 'gazetteer',
           sceneryTheme: entry.sceneryTheme,
           defaultImage: entry.defaultImage,
-          landmark: entry,
+          landmark: entry, locationNote: entry.locationNote,
         };
       }
     }
@@ -916,6 +1153,7 @@ export function resolveGeoAnchor(input: {
   let bestScore = 0;
   const combined = cleanName(`${input.ancientName ?? ''} ${input.modernName ?? ''}`);
   for (const entry of POETRY_GEO_LANDMARKS) {
+    if (input.province && normalizedProvince(entry.province) !== normalizedProvince(input.province)) continue;
     for (const alias of [entry.name, ...entry.ancientNames]) {
       const normalized = cleanName(alias);
       if (normalized.length < 2) continue;
@@ -934,28 +1172,27 @@ export function resolveGeoAnchor(input: {
       coordSource: 'gazetteer',
       sceneryTheme: bestEntry.sceneryTheme,
       defaultImage: bestEntry.defaultImage,
-      landmark: bestEntry,
+      landmark: bestEntry, locationNote: bestEntry.locationNote,
     };
   }
 
-  // 3. Fallback to China provincial / major city coordinate table
+  // Prefer a named city in the modern address over a province of equal length.
+  const modern = cleanName(input.modernName ?? '');
+  const keys = Object.keys(CHINA_ADMIN_COORDS).sort((a,b)=>b.length-a.length);
+  for (const key of keys.filter(key=>!provinceKeys.has(key))) {
+    if (!modern.includes(key)) continue;
+    const anchor = cityGeoAnchor(key, input.province);
+    if (anchor) return anchor;
+  }
   const adminHaystack = cleanName(
-    `${input.modernName ?? ''} ${input.province ?? ''} ${input.ancientName ?? ''}`,
+    (input.modernName ?? '') + ' ' + (input.province ?? '') + ' ' + (input.ancientName ?? ''),
   );
-  // Check longer keys first (e.g. 黑龙江, 石家庄, 内蒙古)
-  const sortedKeys = Object.keys(CHINA_ADMIN_COORDS).sort((a, b) => b.length - a.length);
-  for (const key of sortedKeys) {
-    if (adminHaystack.includes(key)) {
-      const hit = CHINA_ADMIN_COORDS[key];
-      return {
-        lng: hit.lng,
-        lat: hit.lat,
-        province: hit.province,
-        region: hit.region,
-        coordSource: 'admin-fallback',
-        sceneryTheme: hit.theme,
-      };
-    }
+  for (const key of keys) {
+    if (!adminHaystack.includes(key)) continue;
+    const hit = CHINA_ADMIN_COORDS[key];
+    if (input.province && normalizedProvince(input.province) !== normalizedProvince(hit.province)) continue;
+    return { lng: hit.lng, lat: hit.lat, province: hit.province, region: hit.region,
+      coordSource: 'admin-fallback', sceneryTheme: hit.theme };
   }
 
   return null;
@@ -980,12 +1217,15 @@ export function findGeoLandmarksInText(text: string, limit = 3): GeoLandmarkEntr
     let bestLen = 0;
     for (const alias of aliases) {
       const idx = source.indexOf(alias);
-      if (idx >= 0 && (bestIdx < 0 || idx < bestIdx || (idx === bestIdx && alias.length > bestLen))) {
+      if (
+        idx >= 0 &&
+        (bestIdx < 0 || idx < bestIdx || (idx === bestIdx && alias.length > bestLen))
+      ) {
         bestIdx = idx;
         bestLen = alias.length;
       }
     }
-    if (bestIdx >= 0) {
+    if (bestIdx >= 0 && !matches.some(match => match.index <= bestIdx && match.index + match.length > bestIdx && match.length > bestLen)) {
       matches.push({ index: bestIdx, length: bestLen, entry });
     }
   }
@@ -1017,14 +1257,28 @@ export function findGeoLandmarksInText(text: string, limit = 3): GeoLandmarkEntr
 }
 
 export function buildPoetryMapHref(options: {
+  readonly poemId?: string;
   readonly placeId?: string;
   readonly query?: string;
   readonly from?: string;
+  readonly title?: string;
+  readonly author?: string;
+  readonly verse?: string;
+  readonly verseIndex?: number;
+  readonly source?: 'poem' | 'lecture';
+  readonly excerpt?: string;
 }): string {
   const params = new URLSearchParams();
   if (options.placeId) params.set('place', options.placeId);
+  if (options.poemId) params.set('poemId', options.poemId);
   if (options.query) params.set('q', options.query);
   if (options.from) params.set('from', options.from);
+  if (options.title) params.set('title', options.title);
+  if (options.author) params.set('author', options.author);
+  if (options.verse) params.set('verse', options.verse);
+  if (options.verseIndex !== undefined) params.set('verseIndex', String(options.verseIndex));
+  if (options.source) params.set('source', options.source);
+  if (options.excerpt) params.set('excerpt', options.excerpt.slice(0, 360));
   const qs = params.toString();
   return qs ? `/map?${qs}` : '/map';
 }
@@ -1062,7 +1316,8 @@ export const FEATURED_GEO_POEMS: readonly PoetryGeographyAnalysis[] = [
         geoExplanation:
           '寒山寺紧邻京杭大运河故道与枫桥古渡，地处低平水网区，秋夜气温骤降时河面形成逆温层，使寺内钟声能沿水面清晰远传至停泊的客船。',
         historicalNote: '始建于南朝梁代，原名妙利普明塔院，唐代高僧寒山曾住持于此而更名寒山寺。',
-        sceneryPrompt: '江南深秋夜色，京杭运河古渡停泊孤舟与微弱渔火，岸边红枫霜露，远处寒山寺飞檐隐现于薄雾月色中，淡彩水墨国风画卷。',
+        sceneryPrompt:
+          '江南深秋夜色，京杭运河古渡停泊孤舟与微弱渔火，岸边红枫霜露，远处寒山寺飞檐隐现于薄雾月色中，淡彩水墨国风画卷。',
         sceneryTheme: 'jiangnan',
         sceneryImageUrl: '/poetry/fengqiao-night.webp',
       },
@@ -1084,7 +1339,8 @@ export const FEATURED_GEO_POEMS: readonly PoetryGeographyAnalysis[] = [
         geoExplanation:
           '「姑苏」源于城西南姑苏山，唐代苏州城西阊门外正是南来北往的运河水驿要冲，行旅商客常夜泊城外枫桥候潮待旦。',
         historicalNote: '春秋吴国都城，隋代改称苏州，唐代已是江南财赋与水运重镇。',
-        sceneryPrompt: '唐代姑苏城外运河夜色，古城墙远影与拱桥流水，淡雅青灰与暖黄渔火相映，国风淡彩水墨。',
+        sceneryPrompt:
+          '唐代姑苏城外运河夜色，古城墙远影与拱桥流水，淡雅青灰与暖黄渔火相映，国风淡彩水墨。',
         sceneryTheme: 'jiangnan',
         sceneryImageUrl: '/poetry/fengqiao-night.webp',
       },
@@ -1100,7 +1356,8 @@ export const FEATURED_GEO_POEMS: readonly PoetryGeographyAnalysis[] = [
       dynasty: '唐',
       verses: ['朝辞白帝彩云间，', '千里江陵一日还。', '两岸猿声啼不住，', '轻舟已过万重山。'],
     },
-    summary: '沿长江三峡顺流东下，从高山云巅的白帝城直抵江汉平原重镇江陵，展现三峡巨大落差与急流气势。',
+    summary:
+      '沿长江三峡顺流东下，从高山云巅的白帝城直抵江汉平原重镇江陵，展现三峡巨大落差与急流气势。',
     places: [
       {
         id: 'baidi-city',
@@ -1121,7 +1378,8 @@ export const FEATURED_GEO_POEMS: readonly PoetryGeographyAnalysis[] = [
           '白帝城雄踞白帝山顶，扼守长江三峡第一峡——瞿塘峡入口，因山势高峻、峡谷晨雾缭绕，从江面仰望仿佛置身彩云之间。',
         historicalNote: '西汉末公孙述筑城，唐代属夔州，是出川入楚的水路咽喉。',
         scenicQuery: '白帝城·瞿塘峡景区',
-        sceneryPrompt: '清晨长江瞿塘峡口，高耸白帝山巅古城隐现于金色朝霞与彩云之间，山下碧江奔涌，一叶轻舟启航，青绿水墨国风画卷。',
+        sceneryPrompt:
+          '清晨长江瞿塘峡口，高耸白帝山巅古城隐现于金色朝霞与彩云之间，山下碧江奔涌，一叶轻舟启航，青绿水墨国风画卷。',
         sceneryTheme: 'gorge',
       },
       {
@@ -1142,7 +1400,8 @@ export const FEATURED_GEO_POEMS: readonly PoetryGeographyAnalysis[] = [
         geoExplanation:
           '白帝城至江陵水程约七百至一千二百里（唐代古里），三峡段河道狭窄、水位落差极大，顺水轻舟日行千里成为可能。',
         historicalNote: '楚国故都郢都所在，唐代置江陵府，为长江中游政治与水运中心。',
-        sceneryPrompt: '长江冲出峡谷后豁然开朗的江汉平原，远方江陵古城轮廓与轻舟江面，淡墨青绿国风画卷。',
+        sceneryPrompt:
+          '长江冲出峡谷后豁然开朗的江汉平原，远方江陵古城轮廓与轻舟江面，淡墨青绿国风画卷。',
         sceneryTheme: 'lake',
       },
     ],
@@ -1162,9 +1421,15 @@ export const FEATURED_GEO_POEMS: readonly PoetryGeographyAnalysis[] = [
       title: '使至塞上',
       author: '王维',
       dynasty: '唐',
-      verses: ['单车欲问边，属国过居延。', '征蓬出汉塞，归雁入胡天。', '大漠孤烟直，长河落日圆。', '萧关逢候骑，都护在燕然。'],
+      verses: [
+        '单车欲问边，属国过居延。',
+        '征蓬出汉塞，归雁入胡天。',
+        '大漠孤烟直，长河落日圆。',
+        '萧关逢候骑，都护在燕然。',
+      ],
     },
-    summary: '王维奉命出塞宣慰河西边军，途经萧关、居延与黄河上游大漠，绘出中国诗歌最雄浑的塞外地理画卷。',
+    summary:
+      '王维奉命出塞宣慰河西边军，途经萧关、居延与黄河上游大漠，绘出中国诗歌最雄浑的塞外地理画卷。',
     places: [
       {
         id: 'juyan-frontier',
@@ -1185,7 +1450,8 @@ export const FEATURED_GEO_POEMS: readonly PoetryGeographyAnalysis[] = [
           '「长河」即横贯塞上的黄河，「大漠」为紧邻河岸的荒漠戈壁；黄昏无风时边塞烽烟笔直升腾，低空水汽稀薄让地平线上的落日格外硕大浑圆。',
         historicalNote: '唐玄宗开元二十五年（737 年），王维以监察御史身份出使凉州河西节度使幕府。',
         scenicQuery: '',
-        sceneryPrompt: '苍茫西北大漠黄昏，宽阔平静的黄河蜿蜒流过金色沙海，一缕孤烟笔直升入晴空，硕大浑圆的夕阳低垂地平线，淡彩国风工笔画卷。',
+        sceneryPrompt:
+          '苍茫西北大漠黄昏，宽阔平静的黄河蜿蜒流过金色沙海，一缕孤烟笔直升入晴空，硕大浑圆的夕阳低垂地平线，淡彩国风工笔画卷。',
         sceneryTheme: 'frontier',
       },
     ],
@@ -1221,7 +1487,8 @@ export const FEATURED_GEO_POEMS: readonly PoetryGeographyAnalysis[] = [
           '庐山北临长江、东濒鄱阳湖，湿润气流沿陡峻山体剧烈抬升，在香炉峰一带凝成缭绕云雾，日光折射呈淡紫色，丰沛溪水从断层悬崖直泻而下形成壮观瀑布。',
         historicalNote: '庐山自东晋慧远、陶渊明以来便是江南文化名山，李白曾五游庐山。',
         scenicQuery: '庐山香炉峰',
-        sceneryPrompt: '朝阳映照庐山香炉峰，山岚云雾泛起淡紫金光，一道银白飞瀑自绝壁直泻深潭，青绿山水国风长卷质感。',
+        sceneryPrompt:
+          '朝阳映照庐山香炉峰，山岚云雾泛起淡紫金光，一道银白飞瀑自绝壁直泻深潭，青绿山水国风长卷质感。',
         sceneryTheme: 'mountain',
       },
     ],
@@ -1256,7 +1523,8 @@ export const FEATURED_GEO_POEMS: readonly PoetryGeographyAnalysis[] = [
         geoExplanation:
           '渭城位于长安西北、渭水北岸，是唐代赴西域的必经第一程；春日细雨打湿黄土驿道浮尘，新柳含烟，反衬出即将远行西北荒漠的离情。',
         historicalNote: '秦都咸阳旧址，汉改渭城，唐代送别西行友人的著名驿站。',
-        sceneryPrompt: '唐代渭城春晨细雨，青石驿道微湿，古朴客舍旁翠柳低垂，两位文人举杯惜别，淡彩水墨国风画卷。',
+        sceneryPrompt:
+          '唐代渭城春晨细雨，青石驿道微湿，古朴客舍旁翠柳低垂，两位文人举杯惜别，淡彩水墨国风画卷。',
         sceneryTheme: 'capital',
       },
       {
@@ -1277,7 +1545,8 @@ export const FEATURED_GEO_POEMS: readonly PoetryGeographyAnalysis[] = [
         geoExplanation:
           '阳关因在玉门关之南得名，向西越过阳关便进入塔克拉玛干沙漠边缘与西域诸国，人烟稀少、音讯难通，故有「无故人」的苍茫之叹。',
         historicalNote: '汉武帝列河西四郡时置关，为中原通往安西都护府的咽喉。',
-        sceneryPrompt: '敦煌阳关古烽燧矗立于苍茫戈壁沙丘之上，远方丝绸古道蜿蜒伸向天际，孤骑西行，苍浑淡彩国风画卷。',
+        sceneryPrompt:
+          '敦煌阳关古烽燧矗立于苍茫戈壁沙丘之上，远方丝绸古道蜿蜒伸向天际，孤骑西行，苍浑淡彩国风画卷。',
         sceneryTheme: 'frontier',
       },
     ],
@@ -1320,7 +1589,8 @@ export const FEATURED_GEO_POEMS: readonly PoetryGeographyAnalysis[] = [
           '襄阳地处秦岭淮河以南的汉江谷地，春季冷暖空气交替频繁，夜间常有潇潇春雨，次日天明林间群鸟齐鸣、落英满地，正是《春晓》最真切的自然底色。',
         historicalNote: '孟浩然为襄州襄阳人，中年后长期隐居襄阳城南鹿门山，多写汉江山水田园诗。',
         scenicQuery: '鹿门山风景区',
-        sceneryPrompt: '襄阳春晨小院，夜雨初歇，温暖晨光透过木窗洒向庭院，湿润青石板上散落粉色落花，枝头春鸟轻啼，淡雅工笔水墨画卷。',
+        sceneryPrompt:
+          '襄阳春晨小院，夜雨初歇，温暖晨光透过木窗洒向庭院，湿润青石板上散落粉色落花，枝头春鸟轻啼，淡雅工笔水墨画卷。',
         sceneryTheme: 'jiangnan',
       },
     ],

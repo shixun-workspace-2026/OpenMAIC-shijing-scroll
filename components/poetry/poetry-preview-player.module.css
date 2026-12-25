@@ -1,0 +1,137 @@
+.player {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #182320;
+}
+.player video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+.toggle {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.center {
+  display: grid;
+  justify-items: center;
+  opacity: 0;
+  transform: scale(0.96);
+  transition: opacity 200ms ease, transform 200ms ease;
+}
+.disc {
+  display: grid;
+  place-items: center;
+  width: clamp(44px, 4vw, 52px);
+  aspect-ratio: 1;
+  border: 1px solid #fff9ed55;
+  border-radius: 50%;
+  background: #182b233d;
+  color: #fff9ed;
+  box-shadow: 0 2px 8px #14252114;
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+.player .disc svg {
+  width: 21px;
+  height: 21px;
+  stroke-width: 1.5;
+  filter: drop-shadow(0 1px 2px #14252166);
+}
+.player[data-controls-visible='true'] .center,
+.toggle[data-loading='true'] .center,
+.toggle:focus-visible .center {
+  opacity: 1;
+  transform: none;
+}
+.toggle:focus-visible {
+  outline: 2px solid #fff5de;
+  outline-offset: -5px;
+}
+.tools {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  gap: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+.player[data-controls-visible='true'] .tools,
+.tools:focus-within,
+.player:has(.toggle:focus-visible) .tools {
+  opacity: 1;
+  pointer-events: auto;
+}
+.tool {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #efe4cf66;
+  border-radius: 50%;
+  background: #dcd2bfda;
+  color: #244c40;
+  cursor: pointer;
+}
+.player .tool svg {
+  width: 19px;
+  height: 19px;
+}
+.tool:focus-visible {
+  outline: 2px solid #fff5de;
+  outline-offset: 3px;
+}
+.error {
+  position: absolute;
+  z-index: 3;
+  right: 12px;
+  bottom: 12px;
+  left: 12px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #faf3e5f5;
+  color: #823e31;
+  font-size: 13px;
+  text-align: center;
+  pointer-events: none;
+}
+.player:fullscreen {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+.player:fullscreen video {
+  width: 100%;
+  height: 100dvh;
+  object-fit: contain;
+}
+.spin {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+@media (hover: hover) and (pointer: fine) {
+  .toggle:hover .disc { background: #182b2366; border-color: #fff9ed88; }
+  .tool:hover { background: #e4dac7e6; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .center, .tools, .disc { transition: none; }
+  .spin { animation: none; }
+}

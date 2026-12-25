@@ -3,15 +3,16 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiError } from '@/lib/server/api-response';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
-import {
-  analyzePoetryGeography,
-  findRelatedPoemsByPlace,
-} from '@/lib/server/poetry-geography';
+import { analyzePoetryGeography, findRelatedPoemsByPlace } from '@/lib/server/poetry-geography';
 
 export const runtime = 'nodejs';
 
 const postSchema = z.object({
-  query: z.string().trim().min(2, '请输入至少 2 个字的诗句或诗名。').max(600),
+  poemId: z
+    .string()
+    .regex(/^cp-[a-f0-9]{24}$/)
+    .optional(),
+  query: z.string().trim().min(1, '请输入诗句或诗名。').max(600),
   title: z.string().trim().max(80).optional(),
   author: z.string().trim().max(40).optional(),
 });

@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePlaybackFullscreen } from '@/lib/hooks/use-playback-fullscreen';
+import { VideoFullscreenButton } from './video-fullscreen-button';
 import { saveAs } from 'file-saver';
 import {
   ArrowRight,
@@ -68,6 +70,9 @@ export interface PoetryRecitationStageProps {
   readonly active: boolean;
   readonly ttsEnabled: boolean;
   readonly ttsProviderId?: string;
+  readonly muted?: boolean;
+  readonly volume?: number;
+  readonly onMutedChange?: (muted: boolean) => void;
   readonly pauseRequest: number;
   readonly togglePlayRequest?: number;
   readonly seekToShotRequest?: { readonly shotIndex: number; readonly nonce: number } | null;
@@ -139,7 +144,9 @@ function probeMediaElementDurationMs(url: string, kind: 'video' | 'audio'): Prom
     };
     const timer = setTimeout(() => finish(null), 8000);
     el.onloadedmetadata = () =>
-      finish(Number.isFinite(el.duration) && el.duration > 0 ? Math.round(el.duration * 1000) : null);
+      finish(
+        Number.isFinite(el.duration) && el.duration > 0 ? Math.round(el.duration * 1000) : null,
+      );
     el.onerror = () => finish(null);
     el.src = url;
   });
@@ -199,6 +206,9 @@ export function PoetryRecitationStage({
   active,
   ttsEnabled,
   ttsProviderId,
+  muted,
+  volume = 1,
+  onMutedChange,
   pauseRequest,
   togglePlayRequest = 0,
   seekToShotRequest = null,
@@ -206,9 +216,8 @@ export function PoetryRecitationStage({
   onContextChange,
   onSwitchToLecture,
 }: PoetryRecitationStageProps) {
-  const isBrowserNativeTts = ttsProviderId === 'browser-native-tts';
-  const [serverTtsUnsupported, setServerTtsUnsupported] = useState(false);
-  const useBrowserSpeech = isBrowserNativeTts || serverTtsUnsupported;
+  const videoFullscreen = usePlaybackFullscreen();
+  const canGenerateRecitation = ttsEnabled && ttsProviderId !== 'browser-native-tts';
   const [yunjianPersona, setYunjianPersona] = useState<YunjianPersona>('female');
   const personaProfile = getYunjianPersona(yunjianPersona);
   const [loadingMedia, setLoadingMedia] = useState(true);
@@ -222,7 +231,8 @@ export function PoetryRecitationStage({
   const [recitationNotice, setRecitationNotice] = useState('');
   const [serverExportAvailable, setServerExportAvailable] = useState<boolean | null>(null);
 
-  const [audioMode, setAudioMode] = useState<RecitationAudioMode>('recitation');
+  const [localAudioMode, setAudioMode] = useState<RecitationAudioMode>('recitation');
+  const audioMode: RecitationAudioMode = muted === undefined ? localAudioMode : muted || volume <= 0 ? 'muted' : 'recitation';
   const [burnSubtitles, setBurnSubtitles] = useState(true);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playheadMs, setPlayheadMs] = useState(0);
@@ -232,6 +242,8 @@ export function PoetryRecitationStage({
   const [exportError, setExportError] = useState('');
 
   const videoRefs = useRef<Array<HTMLVideoElement | null>>([]);
+  const narrationElementRef = useRef<HTMLAudioElement>(null);
+  const audioRequestRef = useRef(0);
   const activeAudioRef = useRef<{
     shotIndex: number;
     mode: RecitationAudioMode;
@@ -253,8 +265,7 @@ export function PoetryRecitationStage({
   // a new `manifest` object with identical video refs never tear down
   // blob URLs, flash the loading overlay, or reset playback to 0.
   const mediaSignature = useMemo(
-    () =>
-      `${manifest.stageId}::${manifest.shots.map((s) => `${s.id}|${s.videoRef}`).join(';;')}`,
+    () => `${manifest.stageId}::${manifest.shots.map((s) => `${s.id}|${s.videoRef}`).join(';;')}`,
     [manifest],
   );
   const recitationSignature = useMemo(
@@ -269,7 +280,6 @@ export function PoetryRecitationStage({
   );
 
   const leadInTimerRef = useRef<number | null>(null);
-  const lastSpokenKeyRef = useRef<string | null>(null);
 
   // Sync live Female <-> Male Yunjian persona so recitation TTS voice switches immediately
   useEffect(() => {
@@ -292,6 +302,7 @@ export function PoetryRecitationStage({
   }, []);
 
   const stopActiveAudio = useCallback(() => {
+    audioRequestRef.current += 1;
     if (leadInTimerRef.current !== null) {
       window.clearTimeout(leadInTimerRef.current);
       leadInTimerRef.current = null;
@@ -299,15 +310,41 @@ export function PoetryRecitationStage({
     const current = activeAudioRef.current;
     if (current) {
       current.audio.onended = null;
+      current.audio.onerror = null;
       current.audio.pause();
       current.audio.currentTime = 0;
       activeAudioRef.current = null;
     }
-    lastSpokenKeyRef.current = null;
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
   }, []);
+
+  const playRecording = useCallback((item: ResolvedAudioItem, shotIndex: number, seekMs: number, ended?: () => void) => {
+    const audio = narrationElementRef.current;
+    if (!audio) return;
+    const request = ++audioRequestRef.current;
+    audio.onended = null;
+    audio.onerror = null;
+    audio.src = item.url;
+    audio.muted = false;
+    audio.volume = Math.max(0, Math.min(1, volume));
+    audio.currentTime = Math.max(0, seekMs / 1000);
+    activeAudioRef.current = { shotIndex, mode: audioMode, persona: yunjianPersona, audio };
+    audio.onended = () => { if (request === audioRequestRef.current) ended?.(); };
+    const failed = (error: unknown) => {
+      if (request !== audioRequestRef.current) return;
+      console.warn('[Poetry recitation] Recording playback failed', error);
+      const reason = error instanceof Error ? error.name : '';
+      setRecitationNotice(reason === 'NotAllowedError'
+        ? '浏览器拦截了朗诵音频播放，请允许此网站播放声音后再次点击播放。'
+        : reason === 'NotSupportedError' || audio.error?.code === 4
+          ? '当前朗诵录音无法解码，请检查音频文件或浏览器格式支持。'
+          : '朗诵录音播放失败，请点击播放重试，并检查浏览器是否将此页面静音。');
+      setIsPlaying(false);
+    };
+    audio.onerror = failed;
+    // The first call also runs directly from the Play click. Later segments
+    // reuse this same element, as classroom narration does.
+    void audio.play().catch(failed);
+  }, [audioMode, volume, yunjianPersona]);
 
   // Load clip blobs + existing lecture narration blobs only when the actual
   // video/audio refs change (keyed by `mediaSignature`, not object identity).
@@ -470,7 +507,16 @@ export function PoetryRecitationStage({
 
         let loaded = false;
         try {
-          const cached = await db.audioFiles.get(cacheId);
+          // Earlier releases keyed an existing recording by verse alone. Reuse
+          // those exact course/shot/persona bytes before requesting new speech.
+          let cached = await db.audioFiles.get(cacheId);
+          if (!cached?.blob?.size) {
+            const previousId = `poetry-recite:${currentManifest.stageId}:${shot.shotIndex}:${activePersona}:${simpleTextHash(verse)}`;
+            const previous = await db.audioFiles.get(previousId);
+            if (previous?.blob?.size && (!previous.stageId || previous.stageId === currentManifest.stageId) && previous.text?.trim() === verse) {
+              cached = previous;
+            }
+          }
           if (cached?.blob && cached.blob.size > 0) {
             const url = URL.createObjectURL(cached.blob);
             createdUrls.push(url);
@@ -497,8 +543,7 @@ export function PoetryRecitationStage({
       if (
         !active ||
         audioMode !== 'recitation' ||
-        !ttsEnabled ||
-        useBrowserSpeech ||
+        !canGenerateRecitation ||
         missing.length === 0
       ) {
         setRecitationNotice('');
@@ -506,9 +551,7 @@ export function PoetryRecitationStage({
       }
 
       setSynthesizingRecitation(true);
-      setRecitationNotice(
-        `正在生成${personaProfile.label}云间朗诵配音（首次生成后本地缓存）…`,
-      );
+      setRecitationNotice(`正在生成${personaProfile.label}云间朗诵配音（首次生成后本地缓存）…`);
       let anyFailed = false;
 
       for (const item of missing) {
@@ -528,7 +571,7 @@ export function PoetryRecitationStage({
           });
           if (!response.ok) {
             if (response.status === 400) {
-              setServerTtsUnsupported(true);
+              anyFailed = true;
               break;
             }
             anyFailed = true;
@@ -580,9 +623,7 @@ export function PoetryRecitationStage({
 
       if (!cancelled) {
         setSynthesizingRecitation(false);
-        setRecitationNotice(
-          anyFailed ? '部分诗句朗诵配音暂不可用，已自动切换为浏览器朗读。' : '',
-        );
+        setRecitationNotice(anyFailed ? '部分朗诵配音未能加载，请稍后重新打开课堂重试。已有录音会继续保留。' : '');
       }
     };
 
@@ -596,8 +637,7 @@ export function PoetryRecitationStage({
     loadingMedia,
     resolvedShots,
     audioMode,
-    ttsEnabled,
-    useBrowserSpeech,
+    canGenerateRecitation,
     recitationSignature,
     yunjianPersona,
     personaProfile.label,
@@ -667,9 +707,9 @@ export function PoetryRecitationStage({
   }, [timeline, playheadMs]);
 
   const activeShotMedia =
-    activeSegment?.kind === 'shot' ? resolvedShots[activeSegment.shotIndex] ?? null : null;
+    activeSegment?.kind === 'shot' ? (resolvedShots[activeSegment.shotIndex] ?? null) : null;
   const activeShotManifest =
-    activeShotMedia !== null ? manifest.shots[activeShotMedia.shotIndex] ?? null : null;
+    activeShotMedia !== null ? (manifest.shots[activeShotMedia.shotIndex] ?? null) : null;
 
   // Pause immediately whenever stage becomes inactive or parent requests pause (e.g. opening Yunjian)
   useEffect(() => {
@@ -711,7 +751,15 @@ export function PoetryRecitationStage({
       setPlayheadMs(Math.max(0, Math.min(timeline.totalDurationMs, targetMs)));
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [seekToShotRequest, active, resolvedShots, shotSegs, timeline.crossfadeMs, timeline.totalDurationMs, stopActiveAudio]);
+  }, [
+    seekToShotRequest,
+    active,
+    resolvedShots,
+    shotSegs,
+    timeline.crossfadeMs,
+    timeline.totalDurationMs,
+    stopActiveAudio,
+  ]);
 
   // Report live playing state & current paused verse/shot context to parent (for Yunjian)
   useEffect(() => {
@@ -729,7 +777,14 @@ export function PoetryRecitationStage({
       caption: activeShotManifest?.caption ?? '',
       narrationText: activeShotManifest?.narrationText ?? '',
     });
-  }, [manifest.title, manifest.subtitle, manifest.shots.length, activeSegment, activeShotManifest, resolvedShots.length]);
+  }, [
+    manifest.title,
+    manifest.subtitle,
+    manifest.shots.length,
+    activeSegment,
+    activeShotManifest,
+    resolvedShots.length,
+  ]);
 
   // Playback clock
   useEffect(() => {
@@ -763,8 +818,7 @@ export function PoetryRecitationStage({
       const visible = active && playheadMs >= seg.startMs - 80 && playheadMs <= seg.endMs + 80;
       if (visible) {
         const localSec = Math.max(0, (playheadMs - seg.startMs) / 1000);
-        const clipSec =
-          Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 5;
+        const clipSec = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 5;
         const segSec = Math.max(0.1, seg.durationMs / 1000);
         const desiredRate = segSec > clipSec + 0.08 ? Math.max(0.65, clipSec / segSec) : 1;
         if (Math.abs(video.playbackRate - desiredRate) > 0.03) {
@@ -795,7 +849,8 @@ export function PoetryRecitationStage({
     });
   }, [active, playheadMs, isPlaying, shotSegs]);
 
-  // Sync sequential audio tracks (or browser-native speech synthesis) per segment
+  // Sync generated recordings per segment. Background manifest updates must
+  // not stop an unchanged recording or reset its delayed start.
   const activeShotIndex = activeSegment?.kind === 'shot' ? activeSegment.shotIndex : -1;
   const activePhase = activeSegment?.kind ?? 'title';
   // Duck BGM during voiced title card & shots; let BGM frame the end card and muted playback.
@@ -805,48 +860,11 @@ export function PoetryRecitationStage({
       isPlaying &&
       audioMode !== 'muted' &&
       (activePhase === 'shot' ||
-        (activePhase === 'title' && (Boolean(titleRecitationAudio) || useBrowserSpeech))),
+        (activePhase === 'title' && Boolean(titleRecitationAudio))),
   );
   useEffect(() => {
     if (!active || !isPlaying || audioMode === 'muted') {
       stopActiveAudio();
-      return;
-    }
-
-    // Browser-native TTS fallback for pure poetry recitation (when server TTS is unavailable)
-    if (audioMode === 'recitation' && useBrowserSpeech) {
-      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-      const speakKey = `${activePhase}:${activeShotIndex}:${yunjianPersona}`;
-      if (lastSpokenKeyRef.current === speakKey) return;
-
-      const titlePlan = buildTitleRecitationPlan({
-        title: manifest.title,
-        subtitle: manifest.subtitle,
-        poemRecitationDirection: manifest.recitationDirection,
-      });
-      const textToRead =
-        activePhase === 'title'
-          ? (titlePlan?.spokenText ?? '')
-          : activePhase === 'shot'
-            ? (manifest.shots[resolvedShots[activeShotIndex]?.shotIndex ?? -1]?.verseText ?? '')
-            : '';
-
-      window.speechSynthesis.cancel();
-      lastSpokenKeyRef.current = speakKey;
-      if (!textToRead.trim()) return;
-
-      const utterance = new SpeechSynthesisUtterance(textToRead);
-      utterance.lang = 'zh-CN';
-      utterance.rate = 0.86;
-      const voices = window.speechSynthesis.getVoices();
-      const zhVoice =
-        voices.find(
-          (v) => /zh[-_]CN/i.test(v.lang) && personaProfile.browserVoicePattern.test(v.name),
-        ) ??
-        voices.find((v) => /zh[-_]CN/i.test(v.lang) && /Microsoft|Google/i.test(v.name)) ??
-        voices.find((v) => /zh/i.test(v.lang));
-      if (zhVoice) utterance.voice = zhVoice;
-      window.speechSynthesis.speak(utterance);
       return;
     }
 
@@ -884,20 +902,9 @@ export function PoetryRecitationStage({
     let cancelled = false;
     const playTrack = (idx: number, seekMs: number) => {
       if (cancelled || !isPlayingRef.current || idx >= tracks.length) return;
-      const audio = new Audio(tracks[idx].url);
-      activeAudioRef.current = {
-        shotIndex: trackShotIndex,
-        mode: audioMode,
-        persona: yunjianPersona,
-        audio,
-      };
-      audio.onended = () => {
+      playRecording(tracks[idx], trackShotIndex, seekMs, () => {
         if (!cancelled) playTrack(idx + 1, 0);
-      };
-      if (seekMs > 120) {
-        audio.currentTime = seekMs / 1000;
-      }
-      void audio.play().catch(() => undefined);
+      });
     };
 
     if (localMs < startDelayMs) {
@@ -929,19 +936,14 @@ export function PoetryRecitationStage({
     activeShotIndex,
     isPlaying,
     audioMode,
-    useBrowserSpeech,
+    volume,
     yunjianPersona,
-    personaProfile.browserVoicePattern,
     activeAudioTracksForShot,
     titleRecitationAudio,
     titleSeg,
-    manifest.title,
-    manifest.subtitle,
-    manifest.recitationDirection,
-    manifest.shots,
-    resolvedShots,
     shotSegs,
     stopActiveAudio,
+    playRecording,
   ]);
 
   const togglePlayback = () => {
@@ -951,9 +953,19 @@ export function PoetryRecitationStage({
       stopActiveAudio();
       return;
     }
-    if (playheadMs >= timeline.totalDurationMs - 80) {
-      setPlayheadMs(0);
+    const restart = playheadMs >= timeline.totalDurationMs - 80;
+    const segment = restart ? titleSeg ?? shotSegs[0] : activeSegment;
+    const trackIndex = segment?.kind === 'shot' ? segment.shotIndex : -1;
+    const recording = segment?.kind === 'title' ? titleRecitationAudio : segment?.kind === 'shot' ? recitationAudioByShot[trackIndex] : null;
+    let targetMs = restart ? 0 : playheadMs;
+    if (audioMode === 'recitation' && recording && segment) {
+      stopActiveAudio();
+      const delay = segment.kind === 'title' ? TITLE_RECITATION_LEAD_IN_MS : computeRecitationLeadInMs(segment.durationMs, recording.durationMs);
+      targetMs = Math.max(targetMs, segment.startMs + delay);
+      playRecording(recording, trackIndex, targetMs - segment.startMs - delay);
     }
+    if (targetMs !== playheadMs) setPlayheadMs(targetMs);
+    isPlayingRef.current = true;
     setIsPlaying(true);
   };
 
@@ -1088,6 +1100,7 @@ export function PoetryRecitationStage({
       aria-hidden={!active}
       lang="zh-CN"
     >
+      <audio ref={narrationElementRef} preload="auto" data-recitation-audio="" hidden />
       {/* Decorative Song-style gongbi corner accents (top-left willow, top-right sparse plum) */}
       <img
         src="/poetry/stage/willow-tl.png"
@@ -1106,6 +1119,7 @@ export function PoetryRecitationStage({
 
       <div className={styles.stageInner}>
         <div
+          ref={videoFullscreen.containerRef}
           className={styles.cinemaFrame}
           onClick={() => {
             if (!loadingMedia && !loadError && isPlaying) togglePlayback();
@@ -1221,7 +1235,7 @@ export function PoetryRecitationStage({
           {!loadingMedia && atEnd && (
             <div
               className={styles.endActionRow}
-              style={{ right: 20, bottom: 20 }}
+              style={{ right: 72, bottom: videoFullscreen.fullscreen ? 84 : 20 }}
             >
               <button
                 type="button"
@@ -1241,6 +1255,41 @@ export function PoetryRecitationStage({
             <div className={styles.loadingOverlay}>
               <Loader2 size={24} className={styles.spin} />
               <span>正在载入全诗完整朗诵影片…</span>
+            </div>
+          )}
+          <VideoFullscreenButton controller={videoFullscreen} label="朗诵视频" />
+          {videoFullscreen.fullscreen && (
+            <div
+              className={styles.fullscreenTransport}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <button
+                type="button"
+                className={styles.playBtn}
+                aria-label={isPlaying ? '暂停朗诵' : '播放朗诵'}
+                disabled={loadingMedia || resolvedShots.length === 0}
+                onClick={togglePlayback}
+                onKeyDown={(event) => {
+                  if (event.key === ' ' || event.key === 'Spacebar') event.stopPropagation();
+                }}
+              >
+                {isPlaying ? <Pause size={16} /> : <Play size={16} />}
+              </button>
+              <input
+                type="range"
+                className={styles.scrubber}
+                min={0}
+                max={Math.max(1, timeline.totalDurationMs)}
+                step={50}
+                value={Math.min(playheadMs, timeline.totalDurationMs)}
+                disabled={loadingMedia || resolvedShots.length === 0}
+                aria-label="全屏朗诵播放进度"
+                onKeyDown={(event) => event.stopPropagation()}
+                onChange={(event) => seekToMs(Number(event.target.value))}
+              />
+              <span>
+                {formatTime(playheadMs)} / {formatTime(timeline.totalDurationMs)}
+              </span>
             </div>
           )}
         </div>
@@ -1293,10 +1342,11 @@ export function PoetryRecitationStage({
               )}
               {shotSegs.map((seg, idx) => {
                 const shotMeta = manifest.shots[resolvedShots[idx].shotIndex];
-                const label = (shotMeta?.verseText || shotMeta?.caption || `第 ${idx + 1} 镜`).slice(
-                  0,
-                  14,
-                );
+                const label = (
+                  shotMeta?.verseText ||
+                  shotMeta?.caption ||
+                  `第 ${idx + 1} 镜`
+                ).slice(0, 14);
                 return (
                   <button
                     key={shotMeta?.id ?? idx}
@@ -1338,6 +1388,7 @@ export function PoetryRecitationStage({
                   onClick={() => {
                     stopActiveAudio();
                     setAudioMode('recitation');
+                    onMutedChange?.(false);
                   }}
                 >
                   {synthesizingRecitation ? (
@@ -1354,6 +1405,7 @@ export function PoetryRecitationStage({
                   onClick={() => {
                     stopActiveAudio();
                     setAudioMode('muted');
+                    onMutedChange?.(true);
                   }}
                 >
                   <VolumeX size={12} />

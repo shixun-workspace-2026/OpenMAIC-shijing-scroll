@@ -1,9 +1,10 @@
 .wrap {
+  flex: 1 1 0;
   --map-paper: #f7f2e6;
   position: relative;
   width: 100%;
-  height: 100%;
-  min-height: 540px;
+  height: auto;
+  min-height: 0;
   border-radius: 20px;
   overflow: hidden;
   border: 1px solid rgba(114, 100, 77, 0.22);
@@ -37,7 +38,9 @@
   stroke: rgba(112, 100, 82, 0.42);
   stroke-width: 0.75;
   vector-effect: non-scaling-stroke;
-  transition: fill 180ms ease, stroke 180ms ease;
+  transition:
+    fill 180ms ease,
+    stroke 180ms ease;
   cursor: pointer;
 }
 
@@ -51,10 +54,115 @@
   stroke: rgba(43, 91, 76, 0.7);
 }
 
+.demReliefImage {
+  mix-blend-mode: multiply;
+  opacity: 0.78;
+}
+
+.reliefLayer {
+  mix-blend-mode: multiply;
+}
+
+.terrainPlateau {
+  fill: rgba(114, 152, 138, 0.24);
+}
+
+.terrainHighland {
+  fill: rgba(140, 168, 146, 0.18);
+}
+
+.terrainHill {
+  fill: rgba(128, 162, 138, 0.16);
+}
+
+.terrainBasin {
+  fill: rgba(218, 200, 166, 0.16);
+}
+
+.contourGroup {
+  opacity: 0.48;
+}
+
+.terrainContour {
+  fill: none;
+  stroke: rgba(82, 114, 98, 0.24);
+  stroke-width: 0.7;
+  stroke-dasharray: 3 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.ridgeShadeMajor {
+  fill: none;
+  stroke: rgba(62, 92, 80, 0.34);
+  stroke-width: 5.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ridgeShadeSecondary {
+  fill: none;
+  stroke: rgba(74, 104, 90, 0.24);
+  stroke-width: 3.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ridgeSunMajor {
+  fill: none;
+  stroke: rgba(253, 250, 242, 0.62);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ridgeSunSecondary {
+  fill: none;
+  stroke: rgba(253, 250, 242, 0.45);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ridgeCrestMajor {
+  fill: none;
+  stroke: rgba(52, 86, 74, 0.32);
+  stroke-width: 1.05;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.ridgeCrestSecondary {
+  fill: none;
+  stroke: rgba(68, 100, 86, 0.24);
+  stroke-width: 0.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.yellowRiverGlow {
+  fill: none;
+  stroke: rgba(186, 146, 82, 0.18);
+  stroke-width: 4.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.yangtzeRiverGlow {
+  fill: none;
+  stroke: rgba(64, 126, 148, 0.18);
+  stroke-width: 4.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
 .yellowRiver {
   fill: none;
-  stroke: rgba(173, 134, 74, 0.52);
-  stroke-width: 1.5;
+  stroke: rgba(168, 124, 60, 0.64);
+  stroke-width: 1.65;
   stroke-linecap: round;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
@@ -62,8 +170,8 @@
 
 .yangtzeRiver {
   fill: none;
-  stroke: rgba(54, 114, 138, 0.5);
-  stroke-width: 1.5;
+  stroke: rgba(46, 108, 134, 0.62);
+  stroke-width: 1.65;
   stroke-linecap: round;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
@@ -71,11 +179,17 @@
 
 .tributaryRiver {
   fill: none;
-  stroke: rgba(74, 128, 148, 0.28);
-  stroke-width: 0.95;
+  stroke: rgba(74, 128, 148, 0.24);
+  stroke-width: 0.9;
   stroke-linecap: round;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
+  transition: stroke 180ms ease;
+}
+
+.tributaryRiver[data-zoomed='true'] {
+  stroke: rgba(62, 118, 140, 0.42);
+  stroke-width: 1.1;
 }
 
 .lakePoly {
@@ -108,22 +222,37 @@
   font-weight: 700;
 }
 
+.mountainPeakBack {
+  fill: rgba(74, 124, 106, 0.22);
+  stroke: none;
+}
+
 .mountainGlyph {
-  fill: none;
-  stroke: rgba(55, 96, 82, 0.46);
+  fill: rgba(246, 241, 230, 0.68);
+  stroke: rgba(45, 88, 74, 0.58);
   stroke-width: 1.25;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
 .mountainLabel {
-  fill: rgba(52, 86, 74, 0.68);
+  fill: rgba(46, 80, 68, 0.78);
   font-size: 9px;
   font-family: var(--shijing-serif);
   letter-spacing: 0.06em;
   paint-order: stroke;
-  stroke: rgba(248, 244, 234, 0.85);
-  stroke-width: 2.2px;
+  stroke: rgba(248, 244, 234, 0.88);
+  stroke-width: 2.3px;
+}
+
+.mountainLabelSecondary {
+  fill: rgba(56, 92, 80, 0.64);
+  font-size: 8.5px;
+  font-family: var(--shijing-serif);
+  letter-spacing: 0.05em;
+  paint-order: stroke;
+  stroke: rgba(248, 244, 234, 0.88);
+  stroke-width: 2.1px;
 }
 
 .waterLabel {
@@ -152,13 +281,61 @@
   fill: rgba(252, 248, 238, 0.92);
   stroke: rgba(145, 72, 56, 0.58);
   stroke-width: 1.3;
-  transition: fill 150ms ease, stroke 150ms ease;
+  transition:
+    fill 150ms ease,
+    stroke 150ms ease;
 }
 
 .starDot[data-hovered='true'] {
   fill: #a83b2d;
   stroke: #fdfaf2;
   stroke-width: 1.6;
+}
+
+.starBadge {
+  fill: rgba(252, 248, 238, 0.94);
+  stroke: rgba(138, 74, 58, 0.52);
+  stroke-width: 1.15;
+  transition:
+    fill 150ms ease,
+    stroke 150ms ease;
+}
+
+.starBadge[data-hovered='true'] {
+  fill: #a83b2d;
+  stroke: #fdfaf2;
+  stroke-width: 1.4;
+}
+
+.clusterGroup {
+  cursor: pointer;
+}
+
+.clusterHalo {
+  fill: rgba(47, 94, 71, 0.14);
+  transition: fill 160ms ease;
+}
+
+.clusterHalo[data-hovered='true'] {
+  fill: rgba(168, 59, 45, 0.2);
+}
+
+.clusterCircle {
+  fill: rgba(47, 94, 71, 0.88);
+  stroke: #fdfbf5;
+  stroke-width: 1.7;
+  transition: fill 160ms ease;
+}
+
+.clusterCircle[data-hovered='true'] {
+  fill: #a83b2d;
+}
+
+.clusterCount {
+  fill: #fdfbf5;
+  font-size: 9.2px;
+  font-weight: 700;
+  pointer-events: none;
 }
 
 .starLabel {
@@ -179,31 +356,34 @@
 
 .routeMuted {
   fill: none;
-  stroke: rgba(168, 59, 45, 0.2);
-  stroke-width: 1.25;
+  stroke: rgba(156, 52, 38, 0.22);
+  opacity: 0.26;
+  stroke-width: 1.15;
   stroke-dasharray: 4 5;
   vector-effect: non-scaling-stroke;
 }
 
 .routeUnder {
   fill: none;
-  stroke: rgba(168, 59, 45, 0.16);
-  stroke-width: 3.4;
+  stroke: rgba(251, 247, 236, 0.82);
+  stroke-width: 3.6;
+  stroke-linecap: round;
   vector-effect: non-scaling-stroke;
 }
 
 .routeFlow {
   fill: none;
-  stroke: #a83b2d;
-  stroke-width: 1.8;
-  stroke-dasharray: 6 5;
+  stroke: #9c3426;
+  stroke-width: 1.55;
+  stroke-dasharray: 6 4;
+  stroke-linecap: round;
   vector-effect: non-scaling-stroke;
-  animation: routeDash 1.4s linear infinite;
+  animation: routeDash 1.5s linear infinite;
 }
 
 @keyframes routeDash {
   from {
-    stroke-dashoffset: 22;
+    stroke-dashoffset: 20;
   }
   to {
     stroke-dashoffset: 0;
@@ -211,12 +391,13 @@
 }
 
 .routeLabel {
-  fill: #7f2f24;
+  fill: #8c3124;
   font-family: var(--shijing-serif);
   font-weight: 600;
+  font-style: italic;
   paint-order: stroke;
-  stroke: rgba(251, 248, 240, 0.94);
-  stroke-width: 3.2px;
+  stroke: rgba(251, 247, 236, 0.96);
+  stroke-width: 3.8px;
   stroke-linejoin: round;
 }
 
@@ -225,10 +406,27 @@
 }
 
 .markerText {
-  font-size: 11.5px;
+  font-size: 12px;
   font-family: var(--shijing-serif);
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
+  fill: #332c23;
+  paint-order: stroke;
+  stroke: rgba(251, 247, 236, 0.96);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.markerTextSelected {
+  font-size: 13.5px;
+  font-family: var(--shijing-serif);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  fill: #1f1a14;
+  paint-order: stroke;
+  stroke: rgba(251, 247, 236, 0.98);
+  stroke-width: 4.5px;
+  stroke-linejoin: round;
 }
 
 .markerStepNum {
@@ -295,7 +493,9 @@
   color: #6a5e4e;
   font-size: 11.5px;
   cursor: pointer;
-  transition: background 150ms ease, color 150ms ease;
+  transition:
+    background 150ms ease,
+    color 150ms ease;
 }
 
 .layerBtn:hover {
@@ -383,7 +583,9 @@
   background: transparent;
   color: #3a342c;
   cursor: pointer;
-  transition: background 150ms ease, color 150ms ease;
+  transition:
+    background 150ms ease,
+    color 150ms ease;
 }
 
 .zoomBtns button:hover {

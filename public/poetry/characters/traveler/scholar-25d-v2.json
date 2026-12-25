@@ -1,0 +1,22 @@
+{
+  "version": 2,
+  "url": "/poetry/characters/traveler/scholar-25d-v2.webp",
+  "frameWidth": 160,
+  "frameHeight": 192,
+  "columns": 17,
+  "rows": 8,
+  "walkFrames": 16,
+  "footY": 180,
+  "directions": [
+    "s",
+    "se",
+    "e",
+    "ne",
+    "n",
+    "nw",
+    "w",
+    "sw"
+  ],
+  "source": "Seedream direction paintings; deterministic layered gait",
+  "bytes": 1033320
+}

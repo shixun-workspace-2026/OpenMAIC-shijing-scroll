@@ -137,6 +137,43 @@
   transition: opacity 120ms linear;
 }
 
+.cinemaFrame:fullscreen {
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+}
+
+.cinemaFrame:fullscreen .videoLayer {
+  object-fit: contain;
+  transform: none !important;
+}
+
+.cinemaFrame:fullscreen .subtitleScrim { bottom: 76px; }
+
+.fullscreenTransport {
+  position: absolute;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  left: max(12px, env(safe-area-inset-left));
+  right: calc(max(12px, env(safe-area-inset-right)) + 56px);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: #1c2922a6;
+  color: #fffdf8;
+  font-size: 12px;
+}
+
+.fullscreenTransport .playBtn { width: 44px; height: 44px; }
+.fullscreenTransport .scrubber { min-width: 0; }
+.fullscreenTransport span { white-space: nowrap; }
+
 .paperCard {
   position: absolute;
   inset: 0;

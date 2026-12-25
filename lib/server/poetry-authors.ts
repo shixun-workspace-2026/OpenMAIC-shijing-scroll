@@ -57,6 +57,134 @@ let dynastyStatsCache:
   | { expires: number; dynasties: Array<{ name: string; count: number }>; total: number }
   | undefined;
 
+// Next may bundle instrumentation and page handlers separately in the same process.
+const AUTHORS_CACHE = Symbol.for('openmaic.poetry-authors.cache');
+type AuthorCache<T> = Map<string, { expires: number; value: T }>;
+const authorRuntime = globalThis as typeof globalThis & {
+  [AUTHORS_CACHE]?: {
+    searches: AuthorCache<PoetAuthorSearchResult>;
+    details: AuthorCache<PoetAuthorDetailResult>;
+  };
+};
+const { searches: authorSearchCache, details: authorDetailCache } = (authorRuntime[AUTHORS_CACHE] ??= {
+  searches: new Map(),
+  details: new Map(),
+});
+const AUTHOR_SEARCH_CACHE_MAX = 96;
+const AUTHOR_SEARCH_CACHE_TTL_MS = 60 * 60_000;
+
+const AUTHOR_DETAIL_CACHE_MAX = 128;
+const AUTHOR_DETAIL_CACHE_TTL_MS = 60 * 60_000;
+
+function stripPunctuationCore(text: string): string {
+  return text.replace(/[^\p{L}\p{N}]/gu, '');
+}
+
+function punctuationRichness(text: string): number {
+  const matches = text.match(/[《》“”「」『』：；]/gu);
+  return (matches ? matches.length * 3 : 0) + text.length * 0.01;
+}
+
+function bigramDiceSimilarity(a: string, b: string): number {
+  if (a.length < 2 || b.length < 2) return a === b ? 1 : 0;
+  const counts = new Map<string, number>();
+  for (let i = 0; i < a.length - 1; i++) {
+    const bg = a.slice(i, i + 2);
+    counts.set(bg, (counts.get(bg) ?? 0) + 1);
+  }
+  let overlap = 0;
+  for (let i = 0; i < b.length - 1; i++) {
+    const bg = b.slice(i, i + 2);
+    const left = counts.get(bg) ?? 0;
+    if (left > 0) {
+      overlap++;
+      counts.set(bg, left - 1);
+    }
+  }
+  return (2 * overlap) / (a.length - 1 + (b.length - 1));
+}
+
+/**
+ * Remove near-duplicate repeated biography copies that exist in upstream open-source
+ * poetry corpora (e.g., identical 全唐诗 biographies pasted 2-3x with/without 《》/“”),
+ * always retaining the version with richer classical punctuation while preserving
+ * genuinely distinct biographical paragraphs.
+ */
+export function deduplicateBiographyText(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+
+  const rawParagraphs = trimmed
+    .split(/\n+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  interface KeptSentence {
+    text: string;
+    core: string;
+    paraIndex: number;
+  }
+
+  const kept: KeptSentence[] = [];
+  const exactIndex = new Map<string, number>();
+
+  rawParagraphs.forEach((paragraph, paraIndex) => {
+    const sentences = paragraph
+      .split(/(?<=[。！？；])\s*/u)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    for (const sentence of sentences) {
+      const core = stripPunctuationCore(sentence);
+      if (!core) continue;
+
+      let dupIdx = core.length >= 6 ? exactIndex.get(core) : undefined;
+      if (dupIdx === undefined && core.length >= 16) {
+        for (let i = 0; i < kept.length; i++) {
+          const existing = kept[i];
+          if (existing.core.length < 14) continue;
+          const lenRatio =
+            Math.min(core.length, existing.core.length) /
+            Math.max(core.length, existing.core.length);
+          if (lenRatio >= 0.72 && bigramDiceSimilarity(core, existing.core) >= 0.8) {
+            dupIdx = i;
+            break;
+          }
+        }
+      }
+
+      if (dupIdx !== undefined) {
+        if (punctuationRichness(sentence) > punctuationRichness(kept[dupIdx].text)) {
+          kept[dupIdx].text = sentence;
+          kept[dupIdx].core = core;
+          exactIndex.set(core, dupIdx);
+        }
+        continue;
+      }
+
+      const nextIdx = kept.length;
+      kept.push({ text: sentence, core, paraIndex });
+      if (core.length >= 6) exactIndex.set(core, nextIdx);
+    }
+  });
+
+  if (kept.length === 0) return trimmed;
+
+  const grouped: string[] = [];
+  let currentPara = kept[0].paraIndex;
+  let buffer: string[] = [];
+  for (const item of kept) {
+    if (item.paraIndex !== currentPara && buffer.length > 0) {
+      grouped.push(buffer.join(''));
+      buffer = [];
+      currentPara = item.paraIndex;
+    }
+    buffer.push(item.text);
+  }
+  if (buffer.length > 0) grouped.push(buffer.join(''));
+  return grouped.join('\n\n');
+}
+
 function toSummary(row: AuthorRow): PoetAuthorSummary {
   return {
     id: row.id,
@@ -69,12 +197,14 @@ function toSummary(row: AuthorRow): PoetAuthorSummary {
 }
 
 function toDetail(row: AuthorRow): PoetAuthorDetail {
+  const cleanBio = deduplicateBiographyText(row.bio ?? '');
+  const cleanBioOriginal = deduplicateBiographyText(row.bio_original ?? '');
   return {
     ...toSummary(row),
     nameOriginal: row.name_original,
-    bio: row.bio,
-    bioOriginal: row.bio_original,
-    hasBio: Boolean(row.bio && row.bio.trim().length > 0),
+    bio: cleanBio,
+    bioOriginal: cleanBioOriginal,
+    hasBio: Boolean(cleanBio && cleanBio.trim().length > 0),
   };
 }
 
@@ -84,7 +214,6 @@ export async function searchPoetryAuthors(
   page: number,
   pageSize = 18,
 ): Promise<PoetAuthorSearchResult> {
-  const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
   const safePage = Math.max(1, page);
   const safePageSize = Math.min(48, Math.max(6, pageSize));
   query = simplifyLookup(query);
@@ -92,11 +221,19 @@ export async function searchPoetryAuthors(
   const exactTerm = normalizePoetryQuery(query);
   const cleanDynasty = dynasty.trim();
 
+  const cacheKey = `${terms.join(' ')}|${cleanDynasty}|${safePage}|${safePageSize}`;
+  const cached = authorSearchCache.get(cacheKey);
+  if (cached && cached.expires > Date.now()) {
+    return cached.value;
+  }
+
+  const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
+
   const result = await pool.query<AuthorRow>(
     `
     SELECT
       id, name, name_original, normalized_name, dynasty,
-      short_bio, bio, bio_original, sources, poem_count,
+      short_bio, sources, poem_count,
       count(*) OVER()::integer AS total
     FROM poetry_authors
     WHERE ($2 = '' OR dynasty = $2)
@@ -156,13 +293,13 @@ export async function searchPoetryAuthors(
       `,
     );
     dynastyStatsCache = {
-      expires: Date.now() + 60_000,
+      expires: Date.now() + 60 * 60_000,
       dynasties: grouped.rows,
       total: grouped.rows.reduce((sum, item) => sum + item.count, 0),
     };
   }
 
-  return {
+  const response: PoetAuthorSearchResult = {
     authors: result.rows.map(toSummary),
     total: result.rows[0]?.total ?? 0,
     authorTotal: dynastyStatsCache.total,
@@ -170,6 +307,15 @@ export async function searchPoetryAuthors(
     page: safePage,
     pageSize: safePageSize,
   };
+  if (authorSearchCache.size >= AUTHOR_SEARCH_CACHE_MAX) {
+    const oldestKey = authorSearchCache.keys().next().value;
+    if (oldestKey !== undefined) authorSearchCache.delete(oldestKey);
+  }
+  authorSearchCache.set(cacheKey, {
+    expires: Date.now() + AUTHOR_SEARCH_CACHE_TTL_MS,
+    value: response,
+  });
+  return response;
 }
 
 export async function readPoetryAuthorDetail(
@@ -185,11 +331,18 @@ export async function readPoetryAuthorDetail(
   const normName = normalizePoetryQuery(cleanName);
   if (!normName) return null;
 
-  const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
   const requestedDynasty = (options?.dynasty ?? '').trim();
   const poemQuery = simplifyLookup((options?.query ?? '').trim());
   const safePage = Math.max(1, options?.page ?? 1);
   const safePageSize = Math.min(36, Math.max(6, options?.pageSize ?? 12));
+
+  const detailCacheKey = `${normName}|${requestedDynasty}|${normalizePoetryQuery(poemQuery)}|${safePage}|${safePageSize}`;
+  const cachedDetail = authorDetailCache.get(detailCacheKey);
+  if (cachedDetail && cachedDetail.expires > Date.now()) {
+    return cachedDetail.value;
+  }
+
+  const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
 
   const authorRes = await pool.query<AuthorRow>(
     `
@@ -292,7 +445,7 @@ export async function readPoetryAuthorDetail(
 
   const totalPoems = poemsRes.rows[0]?.total ?? 0;
 
-  return {
+  const detailResult: PoetAuthorDetailResult = {
     author: {
       ...author,
       poemCount: poemQuery ? author.poemCount : Math.max(author.poemCount, totalPoems),
@@ -304,4 +457,31 @@ export async function readPoetryAuthorDetail(
     pageSize: safePageSize,
     query: poemQuery,
   };
+
+  if (authorDetailCache.size >= AUTHOR_DETAIL_CACHE_MAX) {
+    const oldestKey = authorDetailCache.keys().next().value;
+    if (oldestKey !== undefined) authorDetailCache.delete(oldestKey);
+  }
+  authorDetailCache.set(detailCacheKey, {
+    expires: Date.now() + AUTHOR_DETAIL_CACHE_TTL_MS,
+    value: detailResult,
+  });
+
+  return detailResult;
+}
+
+const WARMUP_POETS = ['李白', '杜甫', '苏轼', '王维', '白居易', '李清照'] as const;
+
+/** Best-effort background warmup so the very first visit to /poets hits warm memory caches. */
+export async function warmPoetryAuthorsCache(): Promise<void> {
+  try {
+    const directory = await searchPoetryAuthors('', '', 1, 18);
+    for (const poet of WARMUP_POETS) {
+      const card = directory.authors.find((author) => author.name === poet);
+      if (!card) continue;
+      await readPoetryAuthorDetail(card.name, { dynasty: card.dynasty, page: 1, pageSize: 12 });
+    }
+  } catch {
+    // Non-fatal: DB may still be starting or unconfigured in minimal setups.
+  }
 }

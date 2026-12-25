@@ -346,9 +346,9 @@ const InteractiveWhiteboardCanvas = forwardRef<
       onPointerCancel={handlePointerUp}
       onDoubleClick={handleDoubleClick}
     >
-      {/* Bounded canvas — white background, positioned and scaled. No overflow-hidden so elements can spill into transparent space. */}
+      {/* Bounded rice-paper sheet — positioned and scaled. No overflow-hidden so elements can spill into transparent space. */}
       <div
-        className="absolute bg-white shadow-2xl rounded-lg border border-gray-200 dark:border-gray-600"
+        className="absolute bg-[#fdfbf5] dark:bg-[#222926] shadow-[0_18px_42px_-14px_rgba(40,53,47,0.16)] rounded-xl border border-[#d9d1c0] dark:border-[#3c4842] ring-1 ring-inset ring-[#ede6d6] dark:ring-white/5"
         style={{
           width: canvasWidth,
           height: canvasHeight,
@@ -359,6 +359,10 @@ const InteractiveWhiteboardCanvas = forwardRef<
           transition: isResetting ? 'transform 0.25s ease-out' : undefined,
         }}
       >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-3 rounded-lg border border-[#e6dfd0]/85 dark:border-[#34403b]/80"
+        />
         {/* Empty state placeholder */}
         <AnimatePresence>
           {elements.length === 0 && !isClearing && (
@@ -372,9 +376,19 @@ const InteractiveWhiteboardCanvas = forwardRef<
               exit={{ opacity: 0, transition: { duration: 0.15 } }}
               className="absolute inset-0 flex items-center justify-center"
             >
-              <div className="text-center text-gray-400">
-                <p className="text-lg font-medium">{readyText}</p>
-                <p className="text-sm mt-1">{readyHintText}</p>
+              <div className="text-center px-6">
+                <span
+                  aria-hidden="true"
+                  className="inline-flex items-center justify-center w-8 h-8 mb-3 rounded-[6px] border border-[#9c3426]/35 bg-[#9c3426]/8 text-[#9c3426] font-serif text-sm font-semibold"
+                >
+                  书
+                </span>
+                <p className="font-serif text-lg font-medium tracking-widest text-[#4c5951] dark:text-[#c7d1ca]">
+                  {readyText}
+                </p>
+                <p className="text-sm mt-1.5 text-[#858e86] dark:text-[#8f9b93] tracking-wide">
+                  {readyHintText}
+                </p>
               </div>
             </motion.div>
           )}

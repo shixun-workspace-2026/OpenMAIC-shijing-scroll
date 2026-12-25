@@ -1,0 +1,34 @@
+{
+  "focusedTypeScript": "passed",
+  "browserVerified": [
+    "atlas loaded at 2720x1536",
+    "camera rotation changed se to nw",
+    "route replay used directional climb frame 8",
+    "first stop idle frame 0",
+    "water route retained original boat-idle"
+  ],
+  "scope": "Land traveler artwork, gait and camera-relative direction; existing map mouse controls preserved",
+  "standingFramesPerDirection": 1,
+  "directions": 8,
+  "walkFramesPerDirection": 16,
+  "tests": {
+    "files": 5,
+    "passed": 68
+  },
+  "atlas": "public/poetry/characters/traveler/scholar-25d-v1.webp",
+  "eslint": "passed",
+  "strideV2": {
+    "atlas": "public/poetry/characters/traveler/scholar-25d-v2.webp",
+    "horizontalCoefficient": "33 -> 58",
+    "footLiftCoefficient": "12 -> 25",
+    "browserVerified": [
+      "v2 atlas loaded in map",
+      "directional climb frames 1 and 6 observed"
+    ],
+    "targetedTests": {
+      "passed": 25,
+      "files": 2
+    },
+    "priorChecks": "Other top-level checks document the preceding v1 integration"
+  }
+}

@@ -8,6 +8,19 @@ import {
 import { projectChina } from '@/components/poetry/china-scroll-map';
 
 describe('poetry geography gazetteer and projection', () => {
+  it('uses an explicitly labeled local reference and never mistakes faraway related places for aliases', () => {
+    const nearby = resolveGeoAnchor({ ancientName: '醉翁亭' })!;
+    expect(nearby.lng).not.toBeNull();
+    expect(nearby.landmark?.name).toBe('醉翁亭');
+    expect(nearby.landmark?.referenceLandmarkId).toBe('chuzhou-zuiweng');
+    expect(nearby.locationNote).toContain('附近参考');
+    expect(findGeoLandmarksInText('游醉翁亭。')[0].name).toBe('醉翁亭');
+    expect(resolveGeoAnchor({ ancientName: '楼兰' })).toBeNull();
+    expect(resolveGeoAnchor({ ancientName: '荆门' })).toBeNull();
+    expect(resolveGeoAnchor({ ancientName: '衡阳' })?.lat).toBeCloseTo(26.89, 1);
+    expect(resolveGeoAnchor({ ancientName: '敦煌' })?.lng).toBeCloseTo(94.66, 1);
+    expect(resolveGeoAnchor({ ancientName: '杭州', province: '广东省' })).toBeNull();
+  });
   it('resolves ancient poetry aliases accurately to authoritative WGS84 coordinates', () => {
     const hanshan = resolveGeoAnchor({ ancientName: '寒山寺', modernName: '江苏省苏州市' });
     expect(hanshan?.coordSource).toBe('gazetteer');

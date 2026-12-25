@@ -1,0 +1,22 @@
+{
+  "version": 2,
+  "url": "/poetry/characters/traveler/scholar-boat-25d-v2.webp",
+  "directions": [
+    "s",
+    "se",
+    "e",
+    "ne",
+    "n",
+    "nw",
+    "w",
+    "sw"
+  ],
+  "columns": 25,
+  "rows": 8,
+  "frameWidth": 256,
+  "frameHeight": 192,
+  "rowFrames": 24,
+  "waterline": 140,
+  "sideRowSource": "Seedream single-frame action set, repeated 3x per key pose",
+  "fallback": "/poetry/characters/traveler/scholar-boat-25d-v1.webp"
+}

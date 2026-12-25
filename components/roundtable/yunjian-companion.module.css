@@ -30,18 +30,33 @@
   gap: 2px;
   pointer-events: auto;
   user-select: none;
+  touch-action: none;
 }
 
 .figureButton {
   position: relative;
+  z-index: 30;
   display: block;
   width: 192px;
   height: 240px;
   padding: 0;
   border: 0;
   background: transparent;
-  cursor: pointer;
+  mix-blend-mode: multiply;
+  cursor: grab;
   outline: none;
+  -webkit-mask-image: radial-gradient(ellipse 70% 76% at 50% 58%, #000 48%, transparent 88%);
+  mask-image: radial-gradient(ellipse 70% 76% at 50% 58%, #000 48%, transparent 88%);
+}
+
+:global(.dark) .figureButton {
+  mix-blend-mode: normal;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.standee[data-dragging='true'] .figureButton {
+  cursor: grabbing;
 }
 
 .figureButton:focus-visible {
@@ -50,7 +65,8 @@
   border-radius: 16px;
 }
 
-/* Frameless rice-paper cutout: lift video backdrop to pure white and multiply into stage */
+/* Frameless rice-paper cutout. Keep the video layers stacked and blend the
+   near-white poster into the page instead of showing a rectangular backdrop. */
 .videoFrame {
   position: relative;
   display: block;
@@ -221,6 +237,8 @@
   align-items: center;
   gap: 8px;
   pointer-events: auto;
+  touch-action: none;
+  user-select: none;
 }
 
 .dockedButton {
@@ -234,10 +252,14 @@
   background: rgb(255 253 248 / 96%);
   color: var(--yj-ink);
   box-shadow: 0 6px 20px rgb(40 53 47 / 12%);
-  cursor: pointer;
+  cursor: grab;
   transition:
     transform 160ms ease,
     border-color 160ms ease;
+}
+
+.dockedWrap[data-dragging='true'] .dockedButton {
+  cursor: grabbing;
 }
 
 .dockedButton:hover {
@@ -313,6 +335,37 @@
   width: min(376px, calc(100% - 32px));
   height: min(420px, calc(100% - 92px));
 }
+
+.resizeTop,
+.resizeBottom,
+.resizeLeft,
+.resizeRight,
+.resizeCornerNW,
+.resizeCornerNE,
+.resizeCornerSW,
+.resizeCornerSE {
+  position: absolute;
+  z-index: 5;
+  user-select: none;
+  touch-action: none;
+}
+
+.resizeTop,
+.resizeBottom { left: 12px; right: 12px; height: 8px; }
+.resizeTop { top: 0; cursor: ns-resize; }
+.resizeBottom { bottom: 0; cursor: ns-resize; }
+.resizeLeft,
+.resizeRight { top: 12px; bottom: 12px; width: 8px; }
+.resizeLeft { left: 0; cursor: ew-resize; }
+.resizeRight { right: 0; cursor: ew-resize; }
+.resizeCornerNW,
+.resizeCornerNE,
+.resizeCornerSW,
+.resizeCornerSE { width: 14px; height: 14px; }
+.resizeCornerNW { top: 0; left: 0; cursor: nwse-resize; }
+.resizeCornerNE { top: 0; right: 0; cursor: nesw-resize; }
+.resizeCornerSW { bottom: 0; left: 0; cursor: nesw-resize; }
+.resizeCornerSE { bottom: 0; right: 0; cursor: nwse-resize; }
 
 .panelHeader {
   display: flex;

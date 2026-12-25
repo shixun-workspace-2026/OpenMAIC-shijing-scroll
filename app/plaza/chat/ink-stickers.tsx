@@ -1,10 +1,18 @@
 import { ShijingLink } from '@/components/poetry/shijing-link';
+import { readChatShare } from '@/lib/poetry/chat-share';
+import { SharedContentCard } from './shared-content-card';
+import sharing from './content-sharing.module.css';
 // Original inline art. Only exact, known tokens can render an illustration.
 export const stickers = ['好诗', '收到', '多谢', '晚安', '喝茶', '妙啊', '想想', '再会'];
 export function token(name: string) {
   return '[墨团·' + name + ']';
 }
 export function InkMessage({ text }: { text: string }) {
+  const shared = readChatShare(text);
+  if (shared.card) return <span className={sharing.message}>
+    {shared.text && <span className={sharing.messageText}><InkMessage text={shared.text} /></span>}
+    <SharedContentCard card={shared.card} />
+  </span>;
   const i = stickers.findIndex((name) => token(name) === text);
   if (i < 0)
     return (

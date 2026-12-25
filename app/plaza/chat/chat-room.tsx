@@ -15,6 +15,7 @@ import type { ChatMessage, ChatPerson, SocialSnapshot } from '@/lib/poetry/socia
 import { CallCard } from './call-card';
 import { socialPost, socialRequest } from './social-client';
 import { usePeerCall } from './use-peer-call';
+import { chatSharePreview } from '@/lib/poetry/chat-share';
 import styles from './chat.module.css';
 
 function clock(date: string) {
@@ -155,10 +156,10 @@ function ChatWorkspace({ id }: { id: string }) {
   const delivery = useRoomDelivery(id, room, refresh);
   const preview = (target: string | null, base: string) => {
     const box = delivery.boxes.get(target);
-    if (box?.pending?.error) return '[待重试] ' + box.pending.text;
-    if (box?.pending) return '[发送中] ' + box.pending.text;
-    if (box?.draft) return '[草稿] ' + box.draft;
-    return base;
+    if (box?.pending?.error) return '[待重试] ' + chatSharePreview(box.pending.text);
+    if (box?.pending) return '[发送中] ' + chatSharePreview(box.pending.text);
+    if (box?.draft) return '[草稿] ' + chatSharePreview(box.draft);
+    return chatSharePreview(base);
   };
   useEffect(() => {
     if (startingView === 'friends') finder.current?.focus();
@@ -189,7 +190,7 @@ function ChatWorkspace({ id }: { id: string }) {
   const personContact = snapshot.contacts.find((c) => c.id === person?.id);
   const group = snapshot.groupLatest;
   const groupPreview = group
-    ? (group.author.id === id ? '我' : group.author.displayName) + '：' + group.text
+    ? (group.author.id === id ? '我' : group.author.displayName) + '：' + chatSharePreview(group.text)
     : '所有诗友可见';
   const read = useCallback(() => {
     if (

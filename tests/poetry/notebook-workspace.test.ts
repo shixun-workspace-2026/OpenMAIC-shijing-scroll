@@ -58,7 +58,7 @@ describe('notebook picker and excerpt queue', () => {
     await act(async () =>
       requestNotebookExcerpt({ stageId: 'lesson', kind: 'verse', text: '床前明月光，' }),
     );
-    expect(host.querySelector('section[aria-label="课堂札记"]')?.hasAttribute('hidden')).toBe(
+    expect(host.querySelector('section[aria-label="课堂札记"]')?.hasAttribute('inert')).toBe(
       false,
     );
     expect(host.textContent).toContain('请打开一本札记');
@@ -81,7 +81,7 @@ describe('notebook picker and excerpt queue', () => {
     await act(async () =>
       requestNotebookExcerpt({ stageId: 'other', kind: 'verse', text: '不应插入' }),
     );
-    expect(host.querySelector('section[aria-label="课堂札记"]')?.hasAttribute('hidden')).toBe(true);
+    expect(host.querySelector('section[aria-label="课堂札记"]')?.hasAttribute('inert')).toBe(true);
     expect(host.textContent).not.toContain('不应插入');
   });
   it('retains a failed save and offers cloud comparison after a create conflict', async () => {

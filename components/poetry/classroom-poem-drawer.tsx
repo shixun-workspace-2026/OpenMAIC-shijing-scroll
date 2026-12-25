@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Compass, ExternalLink } from 'lucide-react';
 import type { PPTTextElement } from '@openmaic/dsl';
 import type { Scene } from '@/lib/types/stage';
 import { poems as catalogPoems } from '@/lib/poetry/catalog';
+import { buildPoetryMapHref } from '@/lib/poetry/geo-gazetteer';
+import { currentClassroomVerses, verseHasGeography } from '@/lib/poetry/classroom-geography';
 import { poetBioHref } from '@/lib/poetry/author-types';
 import type { PoetryFilmManifest } from '@/lib/poetry/film';
 import type { LibraryPoem, PoetrySearchResult } from '@/lib/poetry/library-types';
@@ -21,7 +23,7 @@ import actionStyles from './study-notes/sentence-actions.module.css';
 const DRAWER_OPEN_KEY = 'shijing_classroom_poem_drawer_open_v1';
 const DRAWER_LARGE_KEY = 'shijing_classroom_poem_drawer_large_v1';
 
-interface ResolvedClassroomPoem {
+export interface ResolvedClassroomPoem {
   readonly title: string;
   readonly author: string;
   readonly dynasty: string;
@@ -39,6 +41,9 @@ export interface ClassroomPoemDrawerProps {
   readonly poetryFilmManifest: PoetryFilmManifest | null;
   readonly mode: 'recitation' | 'lecture';
   readonly activeRecitationVerse?: string;
+  readonly activeLectureText?: string;
+  readonly onOpenMap?: () => void;
+  readonly onPoemResolved?: (poem: ResolvedClassroomPoem) => void;
   readonly onJumpToShot?: (shotIndex: number) => void;
   readonly onJumpToScene?: (sceneId: string) => void;
 }
@@ -97,14 +102,37 @@ function splitToVerses(lines: readonly string[]): string[] {
   return out;
 }
 
+function extractManifestVerses(manifest: PoetryFilmManifest | null): string[] {
+  if (!manifest?.shots.length) return [];
+  const lines: string[] = [];
+  for (const shot of manifest.shots) {
+    if (shot.verseText) lines.push(shot.verseText);
+  }
+  return splitToVerses(lines).slice(0, 24);
+}
+
+function matchesManifestEdition(
+  candidateVerses: readonly string[],
+  manifestVerses: readonly string[],
+): boolean {
+  if (manifestVerses.length === 0) return true;
+  const candidateNorm = candidateVerses.map(normalizeForMatch).join('');
+  return manifestVerses.every((line) => {
+    const norm = normalizeForMatch(line);
+    return norm.length < 4 || candidateNorm.includes(norm);
+  });
+}
+
 function extractLocalPoem(
   stageTitle: string,
   scenes: readonly Scene[],
   manifest: PoetryFilmManifest | null,
 ): ResolvedClassroomPoem {
   const cleanTitle = cleanPoemTitle(manifest?.title || stageTitle || '当前诗词');
+  const manifestVerses = extractManifestVerses(manifest);
 
-  // 1. Exact match against built-in curated catalog (gives verses + author + notes immediately)
+  // 1. Exact match against built-in curated catalog (gives author + notes immediately),
+  //    while keeping the classroom's actual recited verses when the film manifest uses a variant edition.
   const curated = catalogPoems.find(
     (p) =>
       p.title === cleanTitle ||
@@ -112,11 +140,15 @@ function extractLocalPoem(
       (manifest?.title && manifest.title.includes(p.title)),
   );
   if (curated) {
+    const useManifestVerses =
+      manifestVerses.length >= 2 &&
+      (manifestVerses.length >= curated.verses.length ||
+        !matchesManifestEdition(curated.verses, manifestVerses));
     return {
       title: curated.title,
       author: curated.author,
       dynasty: '唐',
-      verses: curated.verses,
+      verses: useManifestVerses ? manifestVerses : curated.verses,
       notes: curated.notes,
       excerpt: 'excerpt' in curated ? curated.excerpt : undefined,
     };
@@ -137,12 +169,7 @@ function extractLocalPoem(
   }
 
   // 3. Collect verse lines from poetry film shots first, then early slide text elements
-  const candidateLines: string[] = [];
-  if (manifest?.shots.length) {
-    for (const shot of manifest.shots) {
-      if (shot.verseText) candidateLines.push(shot.verseText);
-    }
-  }
+  const candidateLines: string[] = [...manifestVerses];
   if (candidateLines.length < 2) {
     for (const scene of scenes.slice(0, 6)) {
       if (scene?.content?.type !== 'slide') continue;
@@ -159,7 +186,7 @@ function extractLocalPoem(
     title: cleanTitle || stageTitle || '当前诗词',
     author,
     dynasty,
-    verses: splitToVerses(candidateLines).slice(0, 24),
+    verses: manifestVerses.length >= 2 ? manifestVerses : splitToVerses(candidateLines).slice(0, 24),
     notes: [],
   };
 }
@@ -187,10 +214,16 @@ export function ClassroomPoemDrawer({
   poetryFilmManifest,
   mode,
   activeRecitationVerse = '',
+  activeLectureText = '',
+  onOpenMap,
+  onPoemResolved,
   onJumpToShot,
   onJumpToScene,
 }: ClassroomPoemDrawerProps) {
   const [open, setOpen] = useState(true);
+  const drawerId = useId();
+  const collapsedTriggerRef = useRef<HTMLButtonElement>(null);
+  const collapseButtonRef = useRef<HTMLButtonElement>(null);
   const [largeFont, setLargeFont] = useState(false);
   const [selectedVerses, setSelectedVerses] = useState('');
   const [enriched, setEnriched] = useState<{
@@ -271,6 +304,10 @@ export function ClassroomPoemDrawer({
           .flatMap((p) => p.split(/(?<=[，。！？；!?;])/u))
           .map((s) => s.trim())
           .filter(Boolean);
+        const manifestVerses = extractManifestVerses(poetryFilmManifest);
+        const shouldUseFullVerses =
+          fullVerses.length > 0 &&
+          (manifestVerses.length < 2 || matchesManifestEdition(fullVerses, manifestVerses));
 
         setEnriched({
           forTitle: title,
@@ -278,7 +315,7 @@ export function ClassroomPoemDrawer({
             title: full.title,
             author: full.author || localPoem.author,
             dynasty: full.dynasty || localPoem.dynasty,
-            verses: fullVerses.length > 0 ? fullVerses : localPoem.verses,
+            verses: shouldUseFullVerses ? fullVerses : localPoem.verses,
             notes: localPoem.notes,
           },
         });
@@ -288,16 +325,29 @@ export function ClassroomPoemDrawer({
       });
 
     return () => controller.abort();
-  }, [localPoem.title, localPoem.author, localPoem.dynasty, localPoem.verses, localPoem.notes]);
+  }, [
+    localPoem.title,
+    localPoem.author,
+    localPoem.dynasty,
+    localPoem.verses,
+    localPoem.notes,
+    poetryFilmManifest,
+  ]);
 
   const poem = enriched && enriched.forTitle === localPoem.title ? enriched.poem : localPoem;
+
+  useEffect(() => {
+    if (poem === enriched?.poem || catalogPoems.some((entry) => entry.title === poem.title)) {
+      onPoemResolved?.(poem);
+    }
+  }, [poem, enriched, onPoemResolved]);
 
   const activeContextNorm = useMemo(() => {
     if (mode === 'recitation') {
       return normalizeForMatch(activeRecitationVerse);
     }
-    return extractCurrentSlideText(currentScene);
-  }, [mode, activeRecitationVerse, currentScene]);
+    return normalizeForMatch(activeLectureText) || extractCurrentSlideText(currentScene);
+  }, [mode, activeRecitationVerse, currentScene, activeLectureText]);
 
   const isVerseHighlighted = (verse: string): boolean => {
     if (!activeContextNorm) return false;
@@ -311,6 +361,9 @@ export function ClassroomPoemDrawer({
 
   const handleToggleOpen = (next: boolean) => {
     setOpen(next);
+    requestAnimationFrame(() => {
+      (next ? collapseButtonRef : collapsedTriggerRef).current?.focus({ preventScroll: true });
+    });
     try {
       window.localStorage.setItem(DRAWER_OPEN_KEY, next ? 'true' : 'false');
     } catch {
@@ -360,17 +413,34 @@ export function ClassroomPoemDrawer({
   };
 
   const authorHref = poetBioHref(poem.author, poem.dynasty);
-  const mapHref = `/map?q=${encodeURIComponent(poem.title)}`;
+  const currentMapVerses = currentClassroomVerses(
+    poem.verses,
+    mode === 'recitation' ? activeRecitationVerse : activeLectureText,
+    mode === 'lecture' ? extractCurrentSlideText(currentScene) : '',
+  );
+  const mapHrefForVerse = (verse?: string) =>
+    buildPoetryMapHref({
+      query: poem.title,
+      title: poem.title,
+      author: poem.author,
+      verse,
+      source: 'poem',
+      from: '/classroom/' + encodeURIComponent(stageId),
+    });
+  const mapHref = mapHrefForVerse(currentMapVerses.length === 1 ? currentMapVerses[0] : undefined);
 
   return (
-    <aside className={styles.anchor} aria-label="当前所学诗词原文" lang="zh-CN">
-      {!open && (
+    <aside className={styles.anchor} data-open={open} aria-label="当前所学诗词原文" lang="zh-CN">
         <button
           type="button"
           className={styles.collapsedTab}
+          ref={collapsedTriggerRef}
+          inert={open}
+          aria-hidden={open}
           onClick={() => handleToggleOpen(true)}
           title={`展开《${poem.title}》原文`}
-          aria-expanded={false}
+          aria-expanded={open}
+          aria-controls={drawerId}
         >
           <span className={styles.tabSeal} aria-hidden="true">
             诗
@@ -378,8 +448,7 @@ export function ClassroomPoemDrawer({
           <span className={styles.tabLabel}>诗卷</span>
           <ChevronRight size={14} aria-hidden="true" />
         </button>
-      )}
-      <div className={styles.drawer} style={!open ? { display: 'none' } : undefined}>
+      <div id={drawerId} className={styles.drawer} inert={!open} aria-hidden={!open}>
         <div className={styles.header}>
           <div className={styles.titleGroup}>
             <div className={styles.titleRow}>
@@ -414,6 +483,7 @@ export function ClassroomPoemDrawer({
           <button
             type="button"
             className={styles.collapseBtn}
+            ref={collapseButtonRef}
             onClick={() => handleToggleOpen(false)}
             title="收到左边栏"
             aria-expanded={true}
@@ -499,28 +569,50 @@ export function ClassroomPoemDrawer({
                 };
                 const className = `${styles.verseLine} ${studyNotes || jumpTarget ? styles.verseClickable : ''} ${active ? styles.verseActive : ''}`;
                 if (!studyNotes)
-                  return jumpTarget ? (
-                    <button
-                      key={`${idx}-${line}`}
-                      type="button"
-                      className={className}
-                      data-verse-text={line}
-                      title={
-                        jumpTarget.kind === 'shot' ? '点击跳至该句朗诵分镜' : '点击跳至该句讲解课件'
-                      }
-                      onClick={jumpToVerse}
-                    >
-                      {line}
-                    </button>
-                  ) : (
-                    <p key={`${idx}-${line}`} className={className} data-verse-text={line}>
-                      {line}
-                    </p>
+                  return (
+                    <div key={`${idx}-${line}`}>
+                      {jumpTarget ? (
+                        <button
+                          key={`${idx}-${line}`}
+                          type="button"
+                          className={className}
+                          data-verse-text={line}
+                          title={
+                            jumpTarget.kind === 'shot'
+                              ? '点击跳至该句朗诵分镜'
+                              : '点击跳至该句讲解课件'
+                          }
+                          onClick={jumpToVerse}
+                        >
+                          {line}
+                        </button>
+                      ) : (
+                        <p key={`${idx}-${line}`} className={className} data-verse-text={line}>
+                          {line}
+                        </p>
+                      )}
+                      {verseHasGeography(line) && (
+                        <a
+                          href={mapHrefForVerse(line)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={onOpenMap}
+                          className={styles.mapLink}
+                        >
+                          查看本句地理 ↗
+                        </a>
+                      )}
+                    </div>
                   );
                 return (
                   <SentenceActions
                     key={`${idx}-${line}`}
                     label="诗句操作"
+                    geography={
+                      verseHasGeography(line)
+                        ? { href: mapHrefForVerse(line), onSelect: onOpenMap }
+                        : undefined
+                    }
                     count={count}
                     onExcerpt={() =>
                       verseIndex === null
@@ -602,13 +694,14 @@ export function ClassroomPoemDrawer({
             </button>
             <a
               href={mapHref}
+              onClick={onOpenMap}
               target="_blank"
               rel="noopener noreferrer"
               className={styles.mapLink}
               title={`在诗境舆图寻迹《${poem.title}》`}
             >
               <Compass size={11} aria-hidden="true" />
-              舆图
+              {currentMapVerses.length === 1 ? '本句舆图' : '全诗舆图'}
             </a>
           </div>
         </div>

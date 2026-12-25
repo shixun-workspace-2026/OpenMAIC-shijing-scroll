@@ -2,6 +2,7 @@ import type { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { callLLM } from '@/lib/ai/llm';
 import { isProviderKeyRequired } from '@/lib/ai/providers';
+import { sameBiographyDynasty } from '@/lib/poetry/biography-geography';
 import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
 import { resolveGeoAnchor } from '@/lib/poetry/geo-gazetteer';
 import {
@@ -12,6 +13,7 @@ import {
 } from '@/lib/poetry/poet-itineraries';
 import { normalizePoetryQuery } from '@/lib/server/poetry-library';
 import { resolveModelFromRequest } from '@/lib/server/resolve-model';
+import { readStoredPoetItinerary, writeStoredPoetItinerary } from './poetry-itinerary-cache';
 
 const itineraryStopSchema = z.object({
   placeName: z.string().trim().min(1).max(40),
@@ -41,66 +43,8 @@ const itineraryResponseSchema = z.object({
   stops: z.array(itineraryStopSchema).min(1).max(8),
 });
 
-function cacheKeyForPoet(name: string): string {
-  return `poet-itinerary:v1:${normalizePoetryQuery(name)}`;
-}
 
-async function ensureItineraryCacheTable() {
-  const databaseUrl = process.env.DATABASE_URL?.trim();
-  if (!databaseUrl) return null;
-  try {
-    const { pool } = await getServerPersistenceProvider(databaseUrl);
-    await pool.query(`
-      CREATE TABLE IF NOT EXISTS poetry_geography_cache (
-        query_key TEXT PRIMARY KEY,
-        query_text TEXT NOT NULL,
-        result_json JSONB NOT NULL,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      );
-    `);
-    return pool;
-  } catch {
-    return null;
-  }
-}
-
-async function readCachedItinerary(key: string): Promise<PoetItinerary | null> {
-  const pool = await ensureItineraryCacheTable();
-  if (!pool) return null;
-  try {
-    const res = await pool.query<{ result_json: PoetItinerary }>(
-      'SELECT result_json FROM poetry_geography_cache WHERE query_key = $1',
-      [key],
-    );
-    const cached = res.rows[0]?.result_json;
-    return cached && Array.isArray(cached.stops) && cached.stops.length > 0 ? cached : null;
-  } catch {
-    return null;
-  }
-}
-
-async function writeCachedItinerary(
-  key: string,
-  poetName: string,
-  itinerary: PoetItinerary,
-): Promise<void> {
-  const pool = await ensureItineraryCacheTable();
-  if (!pool) return;
-  try {
-    await pool.query(
-      `INSERT INTO poetry_geography_cache (query_key, query_text, result_json, updated_at)
-       VALUES ($1, $2, $3::jsonb, NOW())
-       ON CONFLICT (query_key)
-       DO UPDATE SET query_text = EXCLUDED.query_text, result_json = EXCLUDED.result_json, updated_at = NOW()`,
-      [key, poetName, JSON.stringify(itinerary)],
-    );
-  } catch {
-    // Non-fatal cache write error
-  }
-}
-
-async function fetchPoetReferenceFromDb(poetName: string): Promise<{
+async function fetchPoetReferenceFromDb(poetName: string, dynasty = ''): Promise<{
   dynasty: string;
   bio: string;
   samplePoems: Array<{ title: string; preview: string }>;
@@ -110,15 +54,18 @@ async function fetchPoetReferenceFromDb(poetName: string): Promise<{
   try {
     const { pool } = await getServerPersistenceProvider(databaseUrl);
     const norm = normalizePoetryQuery(poetName);
+    const dynasties = dynasty === '宋' ? ['宋', '北宋', '南宋'] :
+      ['北宋', '南宋'].includes(dynasty) ? [dynasty, '宋'] : dynasty ? [dynasty] : [];
     const [authorRes, poemsRes] = await Promise.all([
       pool
         .query<{ dynasty: string; bio: string; short_bio: string }>(
           `SELECT dynasty, COALESCE(bio, '') AS bio, COALESCE(short_bio, '') AS short_bio
            FROM poetry_authors
            WHERE normalized_name = $1
+             AND (cardinality($2::text[])=0 OR dynasty=ANY($2::text[]))
            ORDER BY poem_count DESC, id
            LIMIT 1`,
-          [norm],
+          [norm, dynasties],
         )
         .catch(() => ({ rows: [] as Array<{ dynasty: string; bio: string; short_bio: string }> })),
       pool
@@ -127,11 +74,12 @@ async function fetchPoetReferenceFromDb(poetName: string): Promise<{
              left(coalesce(paragraphs->>0, '') || coalesce(paragraphs->>1, ''), 60) AS preview
            FROM poetry_library
            WHERE normalized_author = $1
+             AND (cardinality($2::text[])=0 OR dynasty=ANY($2::text[]))
              AND normalized_title <> ''
              AND char_length(coalesce(paragraphs->>0, '')) >= 4
            ORDER BY length(title), id
            LIMIT 8`,
-          [norm],
+          [norm, dynasties],
         )
         .catch(() => ({ rows: [] as Array<{ title: string; preview: string }> })),
     ]);
@@ -175,6 +123,7 @@ const ITINERARY_SYSTEM_PROMPT = [
 export async function getOrGeneratePoetItinerary(
   req: NextRequest,
   rawPoetName: string,
+  dynasty = '',
 ): Promise<{
   itinerary: PoetItinerary;
   analysis: ReturnType<typeof itineraryToGeographyAnalysis>;
@@ -187,7 +136,7 @@ export async function getOrGeneratePoetItinerary(
 
   // 1. Instant curated showcase poets
   const curated = findPoetItinerary(poetName);
-  if (curated) {
+  if (curated && (!dynasty || sameBiographyDynasty(curated.dynasty,dynasty))) {
     return {
       itinerary: curated,
       analysis: itineraryToGeographyAnalysis(curated),
@@ -196,8 +145,7 @@ export async function getOrGeneratePoetItinerary(
   }
 
   // 2. PostgreSQL cache check
-  const key = cacheKeyForPoet(poetName);
-  const cached = await readCachedItinerary(key);
+  const cached = await readStoredPoetItinerary(poetName,dynasty);
   if (cached) {
     return {
       itinerary: cached,
@@ -207,7 +155,7 @@ export async function getOrGeneratePoetItinerary(
   }
 
   // 3. Gather local DB bio + poems and synthesize structured itinerary via LLM
-  const ref = await fetchPoetReferenceFromDb(poetName);
+  const ref = await fetchPoetReferenceFromDb(poetName, dynasty);
   const { model, providerId, apiKey, thinkingConfig, serverManaged } =
     await resolveModelFromRequest(req, {}, 'chat-adapter');
   if (isProviderKeyRequired(providerId) && !apiKey) {
@@ -216,7 +164,7 @@ export async function getOrGeneratePoetItinerary(
 
   const promptLines = [
     `诗人姓名：${poetName}`,
-    ref.dynasty ? `朝代：${ref.dynasty}` : '',
+    dynasty || ref.dynasty ? `朝代：${dynasty || ref.dynasty}` : '',
     ref.bio ? `人物小传：\n${ref.bio}` : '',
     ref.samplePoems.length > 0
       ? `馆藏作品参考：\n${ref.samplePoems.map((p) => `- 《${p.title}》：${p.preview}`).join('\n')}`
@@ -239,6 +187,10 @@ export async function getOrGeneratePoetItinerary(
   );
 
   const parsed = itineraryResponseSchema.parse(extractJsonObject(result.text));
+  if (normalizePoetryQuery(parsed.name)!==normalizePoetryQuery(poetName) ||
+      (dynasty && !sameBiographyDynasty(parsed.dynasty || ref.dynasty,dynasty))) {
+    throw new Error('行迹结果与请求的诗人或朝代不一致，请重新查询。');
+  }
   const groundedStops: PoetItineraryStop[] = [];
   parsed.stops.forEach((stop, index) => {
     const anchor = resolveGeoAnchor({
@@ -247,20 +199,21 @@ export async function getOrGeneratePoetItinerary(
       province: stop.province,
       category: 'city',
     });
-    if (!anchor) return;
     groundedStops.push({
-      id: `${normalizePoetryQuery(parsed.name)}-${index + 1}-${anchor.landmark?.id ?? index}`,
-      ...(anchor.landmark ? { landmarkId: anchor.landmark.id } : {}),
-      placeName: anchor.landmark?.name ?? stop.placeName,
-      modernName: stop.modernName || anchor.landmark?.modernName || stop.placeName,
-      province: stop.province || anchor.province,
-      region: anchor.region,
-      lng: anchor.lng,
-      lat: anchor.lat,
-      category: anchor.landmark?.category ?? 'city',
-      landform: anchor.landmark?.landform ?? '',
-      climate: anchor.landmark?.climate ?? '',
-      sceneryTheme: anchor.sceneryTheme,
+      id: `${normalizePoetryQuery(parsed.name)}-${index + 1}-${anchor?.landmark?.id ?? index}`,
+      ...(anchor?.landmark ? { landmarkId: anchor.landmark.id } : {}),
+      placeName: stop.placeName,
+      modernName: stop.modernName || anchor?.landmark?.modernName || stop.placeName,
+      province: anchor?.province || stop.province,
+      region: anchor?.region,
+      lng: anchor?.lng,
+      lat: anchor?.lat,
+      category: anchor?.landmark?.category ?? 'city',
+      landform: anchor?.landmark?.landform ?? '',
+      climate: anchor?.landmark?.climate ?? '',
+      sceneryTheme: anchor?.sceneryTheme,
+      locationNote: anchor?.locationNote || (!anchor ? '具体位置待考，保留该站与原文。' : undefined),
+      scenicQuery: anchor?.landmark?.scenicQuery,
       yearLabel: stop.yearLabel,
       stage: stop.stage,
       stageNote: stop.stageNote,
@@ -283,7 +236,7 @@ export async function getOrGeneratePoetItinerary(
     stops: groundedStops,
   };
 
-  await writeCachedItinerary(key, poetName, itinerary);
+  await writeStoredPoetItinerary(itinerary);
   return {
     itinerary,
     analysis: itineraryToGeographyAnalysis(itinerary),

@@ -34,11 +34,26 @@ import {
   type MotuanViewport,
 } from '@/lib/poetry/motuan';
 import styles from './motuan-companion.module.css';
+import {
+  resizeMotuanPanel,
+  type MotuanPanelRect,
+  type PanelResizeEdge,
+} from '@/lib/poetry/motuan-panel';
 
 const POSITION_KEY = 'openmaic.motuan.position';
 const MESSAGES_KEY_PREFIX = 'openmaic.motuan.messages:';
 const MAX_STORED_MESSAGES = 20;
 const QUESTION_LIMIT = 800;
+const RESIZE_EDGES: readonly { edge: PanelResizeEdge; label: string }[] = [
+  { edge: 'top', label: '上边' },
+  { edge: 'bottom', label: '下边' },
+  { edge: 'left', label: '左边' },
+  { edge: 'right', label: '右边' },
+  { edge: 'nw', label: '左上角' },
+  { edge: 'ne', label: '右上角' },
+  { edge: 'sw', label: '左下角' },
+  { edge: 'se', label: '右下角' },
+];
 
 interface LightMessage {
   id: string;
@@ -103,22 +118,40 @@ export interface MotuanCompanionProps {
   /** Optional real page/course status signal (generation preview or classroom media). */
   readonly hostSignal?: MotuanHostSignal;
   /** Default anchor side when no saved position exists. */
+  readonly suspended?: boolean;
   readonly defaultCorner?: 'bottom-left' | 'bottom-right';
   /** Extra bottom clearance (e.g. above the classroom roundtable bar). */
   readonly defaultBottomOffset?: number;
-  /** Classroom handoff callback ("请先生讲解") to summon Master Yunjian. */
+  /** Minimum distance from top edge so host top-left toolbars never get overlapped. */
+  readonly minTopOffset?: number;
+  /** Classroom or page handoff callback ("请先生讲解") to summon Master Yunjian. */
   readonly onRequestYunjian?: () => void;
+  /** Optional custom handoff prompt text inside the Motuan dialog. */
+  readonly handoffPrompt?: string;
+  /** Optional custom handoff button label inside the Motuan dialog. */
+  readonly handoffLabel?: string;
 }
 
 export function MotuanCompanion({
   hostSignal,
+  suspended = false,
   defaultCorner = 'bottom-right',
   defaultBottomOffset = 20,
+  minTopOffset = MOTUAN_MARGIN,
   onRequestYunjian,
+  handoffPrompt = '想精读本节诗句或看批注？',
+  handoffLabel = '请先生讲解',
 }: MotuanCompanionProps) {
   const [viewport, setViewport] = useState<MotuanViewport | null>(null);
   const [placement, setPlacement] = useState<MotuanPlacement | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [panelSize, setPanelSize] = useState<{ width: number; height: number } | null>(null);
+  const [resizedPanel, setResizedPanel] = useState<
+    (MotuanPanelRect & { anchorX: number; anchorY: number }) | null
+  >(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const resizeCleanupRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => resizeCleanupRef.current?.(), [panelOpen, suspended]);
   const [waving, setWaving] = useState(false);
   const [dragDirection, setDragDirection] = useState<'left' | 'right' | null>(null);
   const [hovered, setHovered] = useState(false);
@@ -197,8 +230,22 @@ export function MotuanCompanion({
   const cellH = MOTUAN_ATLAS.displayHeight;
   const totalHeight = cellH + MOTUAN_LABEL_HEIGHT;
 
+  const constrainWithTop = (
+    point: MotuanPlacement | { x: number; y: number; dockSide?: MotuanDockSide },
+  ) => {
+    if (!viewport) return point;
+    const base = constrainMotuanPosition(point, viewport);
+    const maxAllowedY = Math.max(MOTUAN_MARGIN, viewport.height - totalHeight - MOTUAN_MARGIN);
+    const minAllowedY = Math.min(Math.max(MOTUAN_MARGIN, minTopOffset), maxAllowedY);
+    return {
+      ...point,
+      x: base.x,
+      y: Math.max(minAllowedY, base.y),
+    };
+  };
+
   const anchorPet = viewport
-    ? constrainMotuanPosition(
+    ? constrainWithTop(
         placement ?? {
           x:
             defaultCorner === 'bottom-left'
@@ -206,7 +253,6 @@ export function MotuanCompanion({
               : viewport.width - cellW - (MOTUAN_MARGIN + 8),
           y: viewport.height - totalHeight - defaultBottomOffset,
         },
-        viewport,
       )
     : null;
   const anchorXRef = useRef(0);
@@ -214,7 +260,12 @@ export function MotuanCompanion({
   if (anchorPet) anchorXRef.current = anchorPet.x;
   if (viewport) viewportWidthRef.current = viewport.width;
 
+  useEffect(() => {
+    if (suspended) setPanelOpen(false);
+  }, [suspended]);
+
   const canRunIdleRoutine =
+    !suspended &&
     Boolean(viewport) &&
     !dockSide &&
     !panelOpen &&
@@ -304,7 +355,10 @@ export function MotuanCompanion({
           }
 
           setIdleAction(actualDir === 'right' ? 'stroll-right' : 'stroll-left');
-          const durationMs = Math.max(900, Math.min(2000, Math.round((Math.abs(deltaX) / 36) * 1000)));
+          const durationMs = Math.max(
+            900,
+            Math.min(2000, Math.round((Math.abs(deltaX) / 36) * 1000)),
+          );
           const startOffset = currentOffset;
           const endOffset = targetX - anchorX;
           const startedAt = performance.now();
@@ -314,9 +368,7 @@ export function MotuanCompanion({
             const progress = Math.min(1, (now - startedAt) / durationMs);
             // Smooth ease-in-out waddle
             const eased =
-              progress < 0.5
-                ? 2 * progress * progress
-                : 1 - Math.pow(-2 * progress + 2, 2) / 2;
+              progress < 0.5 ? 2 * progress * progress : 1 - Math.pow(-2 * progress + 2, 2) / 2;
             setStrollOffsetX(startOffset + (endOffset - startOffset) * eased);
             if (progress < 1) {
               rafId = requestAnimationFrame(step);
@@ -367,12 +419,9 @@ export function MotuanCompanion({
     if (el) el.scrollTop = el.scrollHeight;
   }, [panelOpen, pending, messages.length]);
 
-  if (!viewport || !anchorPet) return null;
+  if (suspended || !viewport || !anchorPet) return null;
 
-  const pet = constrainMotuanPosition(
-    { x: anchorPet.x + strollOffsetX, y: anchorPet.y },
-    viewport,
-  );
+  const pet = constrainMotuanPosition({ x: anchorPet.x + strollOffsetX, y: anchorPet.y }, viewport);
 
   const state = resolveMotuanState({
     dragDirection,
@@ -396,15 +445,15 @@ export function MotuanCompanion({
     '--mt-iterations': anim.loop ? 'infinite' : '1',
   } as CSSProperties;
 
-  const panelWidth = Math.min(336, viewport.width - 2 * MOTUAN_MARGIN);
+  const panelWidth = Math.min(panelSize?.width ?? 336, viewport.width - 2 * MOTUAN_MARGIN);
   const fitsLeft = pet.x >= panelWidth + 2 * MOTUAN_MARGIN;
   const fitsRight = viewport.width - pet.x - cellW >= panelWidth + 2 * MOTUAN_MARGIN;
   const beside = fitsLeft || fitsRight;
   const roomAbove = pet.y - 2 * MOTUAN_MARGIN;
   const roomBelow = viewport.height - pet.y - totalHeight - 2 * MOTUAN_MARGIN;
   const panelHeight = Math.min(
-    380,
-    !beside && Math.max(roomAbove, roomBelow) >= 200
+    panelSize?.height ?? 380,
+    !panelSize && !beside && Math.max(roomAbove, roomBelow) >= 200
       ? Math.max(roomAbove, roomBelow)
       : viewport.height - 2 * MOTUAN_MARGIN,
   );
@@ -420,6 +469,55 @@ export function MotuanCompanion({
         : pet.y + totalHeight + MOTUAN_MARGIN,
     viewport.height - panelHeight,
   );
+  const keepResizedPosition = resizedPanel?.anchorX === pet.x && resizedPanel?.anchorY === pet.y;
+  const panelBounds = {
+    left: keepResizedPosition ? clampAxis(resizedPanel.left, viewport.width - panelWidth) : panelX,
+    top: keepResizedPosition ? clampAxis(resizedPanel.top, viewport.height - panelHeight) : panelY,
+    width: panelWidth,
+    height: panelHeight,
+  };
+  const applyPanelBounds = (bounds: MotuanPanelRect) => {
+    setPanelSize({ width: bounds.width, height: bounds.height });
+    setResizedPanel({ ...bounds, anchorX: pet.x, anchorY: pet.y });
+  };
+  const resizePanel = (edge: PanelResizeEdge, event: PointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const panel = panelRef.current;
+    if (!panel) return;
+    resizeCleanupRef.current?.();
+    const start = panel.getBoundingClientRect();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const pointerId = event.pointerId;
+    const handle = event.currentTarget;
+    handle.setPointerCapture?.(pointerId);
+    const move = (next: globalThis.PointerEvent) => {
+      if (next.pointerId !== pointerId) return;
+      next.preventDefault();
+      applyPanelBounds(
+        resizeMotuanPanel(start, edge, next.clientX - startX, next.clientY - startY, {
+          width: window.innerWidth,
+          height: window.innerHeight,
+        }),
+      );
+    };
+    const stop = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+      if (handle.hasPointerCapture?.(pointerId)) handle.releasePointerCapture(pointerId);
+      resizeCleanupRef.current = null;
+    };
+    const finish = (next: globalThis.PointerEvent) => {
+      if (next.pointerId === pointerId) stop();
+    };
+    resizeCleanupRef.current = stop;
+    window.addEventListener('pointermove', move, { passive: false });
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+  };
 
   const dockPet = (point: MotuanPoint, side: MotuanDockSide) => {
     const next: MotuanPlacement = { ...point, dockSide: side };
@@ -633,17 +731,44 @@ export function MotuanCompanion({
 
       {panelOpen && !dockSide && (
         <section
+          ref={panelRef}
           id={dialogId}
           role="dialog"
           aria-label={`${MOTUAN_NAME}陪伴小笺`}
           className={styles.panel}
-          style={{ left: panelX, top: panelY, width: panelWidth, height: panelHeight }}
+          style={panelBounds}
           onKeyDown={(event) => {
             if (event.key !== 'Escape') return;
             event.stopPropagation();
             closePanel();
           }}
         >
+          {RESIZE_EDGES.map(({ edge, label }) => (
+            <button
+              key={edge}
+              type="button"
+              className={styles.resizeHandle}
+              data-edge={edge}
+              aria-label={`调整墨团聊天框${label}`}
+              title="拖动调整大小，方向键微调"
+              onPointerDown={(event) => resizePanel(edge, event)}
+              onKeyDown={(event) => {
+                const steps: Record<string, [number, number]> = {
+                  ArrowLeft: [-16, 0],
+                  ArrowRight: [16, 0],
+                  ArrowUp: [0, -16],
+                  ArrowDown: [0, 16],
+                };
+                const delta = steps[event.key];
+                if (!delta) return;
+                event.preventDefault();
+                event.stopPropagation();
+                applyPanelBounds(
+                  resizeMotuanPanel(panelBounds, edge, delta[0], delta[1], viewport),
+                );
+              }}
+            />
+          ))}
           <header className={styles.header}>
             <div className={styles.headerIdentity}>
               <img
@@ -739,7 +864,7 @@ export function MotuanCompanion({
 
           {onRequestYunjian && (
             <div className={styles.handoffBar}>
-              <span>想精读本节诗句或看批注？</span>
+              <span>{handoffPrompt}</span>
               <button
                 type="button"
                 className={styles.handoffBtn}
@@ -748,7 +873,7 @@ export function MotuanCompanion({
                   onRequestYunjian();
                 }}
               >
-                请先生讲解
+                {handoffLabel}
               </button>
             </div>
           )}

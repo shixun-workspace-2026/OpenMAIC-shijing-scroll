@@ -8,7 +8,11 @@
  */
 
 import {
+  CHINA_ADMIN_COORDS,
   POETRY_GEO_LANDMARKS,
+  resolveGeoAnchor,
+  cityGeoAnchor,
+  HISTORICAL_CITY_NAMES,
   type GeoCategory,
   type GeoPlaceResult,
   type GeoRouteSegment,
@@ -34,6 +38,13 @@ export interface PoetItineraryPoem {
   readonly verse: string;
 }
 
+export interface VerifiedItineraryWork {
+  readonly poemId: string;
+  readonly title: string;
+  readonly paragraphs: readonly string[];
+  readonly collection: string;
+}
+
 export interface PoetItineraryStop {
   readonly id: string;
   readonly landmarkId?: string;
@@ -47,11 +58,21 @@ export interface PoetItineraryStop {
   readonly landform?: string;
   readonly climate?: string;
   readonly sceneryTheme?: SceneryTheme;
+  readonly visitLabel?: string;
+  readonly visitCues?: readonly string[];
+  readonly locationNote?: string;
+  readonly scenicQuery?: string;
+  /** Match a biographical event independently of places named for other people. */
+  readonly biographyEvents?: readonly {
+    readonly context: readonly string[];
+    readonly actions: readonly string[];
+  }[];
   readonly yearLabel: string;
   readonly stage: PoetLifeStage;
   readonly stageNote: string;
   readonly event: string;
   readonly poems: readonly PoetItineraryPoem[];
+  readonly relatedWorks?: readonly VerifiedItineraryWork[];
 }
 
 export interface PoetItinerary {
@@ -62,6 +83,7 @@ export interface PoetItinerary {
   readonly lifespan: string;
   readonly summary: string;
   readonly stops: readonly PoetItineraryStop[];
+  readonly relatedWorksStatus?: 'verified' | 'unavailable';
 }
 
 export const POET_ITINERARIES: readonly PoetItinerary[] = [
@@ -76,7 +98,7 @@ export const POET_ITINERARIES: readonly PoetItinerary[] = [
       {
         id: 'libai-1-emei',
         landmarkId: 'emei-mountain',
-        yearLabel: '开元十二年 · 724年',
+        yearLabel: '开元十二至十三年（724—725年）',
         stage: 'youth',
         stageNote: '仗剑去国，辞亲远游',
         event: '青年李白自蜀中出发，夜发清溪、顺岷江出三峡，开启一生壮游。',
@@ -111,7 +133,7 @@ export const POET_ITINERARIES: readonly PoetItinerary[] = [
       {
         id: 'libai-4-tianmu',
         landmarkId: 'tianmu-mountain',
-        yearLabel: '天宝四—五年 · 745年',
+        yearLabel: '天宝四年至五年（745—746年）',
         stage: 'travel',
         stageNote: '梦游吴越，傲岸不羁',
         event: '离开长安后漫游齐鲁、吴越，以梦游天姥寄托对权贵的蔑视与自由向往。',
@@ -131,6 +153,29 @@ export const POET_ITINERARIES: readonly PoetItinerary[] = [
         ],
       },
       {
+        id: 'libai-yongwang',
+        placeName: '浔阳',
+        modernName: '江西省九江市一带',
+        province: CHINA_ADMIN_COORDS.九江.province,
+        region: CHINA_ADMIN_COORDS.九江.region,
+        lng: CHINA_ADMIN_COORDS.九江.lng,
+        lat: CHINA_ADMIN_COORDS.九江.lat,
+        category: 'city',
+        sceneryTheme: CHINA_ADMIN_COORDS.九江.theme,
+        yearLabel: '至德元年至二年（756—757年）',
+        stage: 'official',
+        visitLabel: '入永王幕府',
+        stageNote: '入永王幕府，兵败系浔阳',
+        // 王琦《李太白年谱》至德元载、二载：受辟为府僚佐，后系寻阳狱。
+        // https://zh.wikisource.org/zh-hans/李太白全集/卷三十五
+        event: '安史之乱中，李白受永王璘征辟为僚佐，随军东下；永王兵败后，李白系浔阳狱。本期以浔阳（今九江）为地理锚点，原传中的江陵另作永王职任地点查看。',
+        biographyEvents: [{
+          context: ['永王'],
+          actions: ['辟为僚佐', '辟为府僚佐', '辟白为僚佐', '辟白为府僚佐', '李白入幕', '白入幕'],
+        }],
+        poems: [],
+      },
+      {
         id: 'libai-6-baidi',
         landmarkId: 'baidi-city',
         yearLabel: '乾元二年 · 759年',
@@ -143,7 +188,10 @@ export const POET_ITINERARIES: readonly PoetItinerary[] = [
       },
       {
         id: 'libai-7-caishi',
-        landmarkId: 'caishi-niuzhu',
+        placeName: '当涂',
+        modernName: '安徽省马鞍山市当涂县一带',
+        province: '安徽省', region: '皖江', lng: 118.49, lat: 31.57,
+        category: 'city', sceneryTheme: 'lake',
         yearLabel: '宝应元年 · 762年',
         stage: 'recluse',
         stageNote: '流寓宣城当涂，终老江畔',
@@ -194,6 +242,32 @@ export const POET_ITINERARIES: readonly PoetItinerary[] = [
         ],
       },
       {
+        id: 'dufu-zizhou',
+        placeName: '梓州',
+        modernName: '四川省三台县一带',
+        province: '四川省',
+        region: '四川盆地',
+        lng: 105.09,
+        lat: 31.09,
+        category: 'city',
+        sceneryTheme: 'mountain',
+        yearLabel: '宝应元年至二年（762—763年）',
+        stage: 'exile',
+        stageNote: '寓居梓州，闻官军收复河南河北',
+        event: '杜甫寓居梓州期间听闻安史之乱平定，写下《闻官军收河南河北》。',
+        poems: [],
+      },
+      {
+        id: 'dufu-chengdu-return',
+        landmarkId: 'chengdu-caotang',
+        yearLabel: '广德二年至永泰元年（764—765年）',
+        stage: 'official',
+        stageNote: '重返成都，佐严武幕府',
+        event: '严武镇成都，奏为参谋，杜甫重返成都后再度寓居浣花溪。 ',
+        visitCues: ['镇成都', '奏为参谋'],
+        poems: [],
+      },
+      {
         id: 'dufu-4-baidi',
         landmarkId: 'baidi-city',
         yearLabel: '大历元—三年 · 766—768年',
@@ -232,12 +306,13 @@ export const POET_ITINERARIES: readonly PoetItinerary[] = [
     stops: [
       {
         id: 'sushi-1-chengdu',
-        landmarkId: 'chengdu-caotang',
+        placeName: '眉山', modernName: '四川省眉山市一带', province: '四川省', region: '岷江流域',
+        lng: 103.85, lat: 30.08, category: 'city', sceneryTheme: 'jiangnan',
         yearLabel: '景祐至嘉祐初 · 1037—1056年',
         stage: 'youth',
         stageNote: '眉山读书，出蜀赴试',
         event: '生于蜀中眉山，随父苏洵、弟苏辙出蜀入京，一举名动天下。',
-        poems: [{ title: '和子由渑池怀旧', verse: '人生到处知何似，应似飞鸿踏雪泥。' }],
+        poems: [],
       },
       {
         id: 'sushi-2-bianliang',
@@ -246,16 +321,37 @@ export const POET_ITINERARIES: readonly PoetItinerary[] = [
         stage: 'official',
         stageNote: '汴京登科，欧阳修激赏',
         event: '二十一岁在东京汴梁进士及第，获主考官欧阳修高度赞誉，开启仕途。',
-        poems: [{ title: '水调歌头', verse: '但愿人长久，千里共婵娟。' }],
+        poems: [],
       },
       {
         id: 'sushi-3-hangzhou',
         landmarkId: 'hangzhou-xihu',
-        yearLabel: '熙宁四年 & 元祐四年',
+        yearLabel: '熙宁四年至七年（1071—1074年）',
         stage: 'official',
-        stageNote: '两度治杭，疏浚西湖',
-        event: '任杭州通判与知州，修筑苏堤、造福百姓，留下无数脍炙人口的西湖诗。',
+        stageNote: '初任杭州通判，访察民情',
+        event: '熙宁四年到任杭州通判，访察民情、关注水利，留下《饮湖上初晴后雨》等西湖诗篇；熙宁七年改知密州。',
+        visitCues: ['通判杭州'],
         poems: [{ title: '饮湖上初晴后雨', verse: '欲把西湖比西子，淡妆浓抹总相宜。' }],
+      },
+
+      {
+        id: 'sushi-mizhou',
+        placeName: '密州',
+        modernName: '山东省诸城市一带',
+        province: '山东省',
+        region: '齐鲁',
+        lng: 119.4167,
+        lat: 35.9931,
+        category: 'city',
+        yearLabel: '熙宁七年至九年（1074—1076年）',
+        stage: 'official',
+        stageNote: '任密州知州',
+        event: '任密州知州，写下《江城子·密州出猎》《江城子·乙卯正月二十日夜记梦》等作品。',
+        visitCues: ['知密州', '任密州'],
+        poems: [
+          { title: '江城子·乙卯正月二十日夜记梦', verse: '十年生死两茫茫，不思量，自难忘。' },
+          { title: '江城子·密州出猎', verse: '老夫聊发少年狂，左牵黄，右擎苍。' },
+        ],
       },
       {
         id: 'sushi-4-chibi',
@@ -279,13 +375,42 @@ export const POET_ITINERARIES: readonly PoetItinerary[] = [
         poems: [{ title: '题西林壁', verse: '不识庐山真面目，只缘身在此山中。' }],
       },
       {
+        id: 'sushi-hangzhou-return',
+        landmarkId: 'hangzhou-xihu',
+        yearLabel: '元祐四年至六年（1089—1091年）',
+        stage: 'official',
+        stageNote: '再知杭州，疏湖筑苏堤',
+        // 苏轼年谱：1089年到任，1090年疏湖建堤，1091年离任。
+        // https://www.wcai.net/poetry/sudongpo/nianpu1.htm
+        event: '元祐四年再知杭州，疏浚西湖、重修六井，并在此次任期修筑苏堤；元祐六年被召还京。',
+        visitCues: ['知杭州'],
+        poems: [],
+      },
+      {
         id: 'sushi-6-lingnan',
-        landmarkId: 'guangzhou-lingnan',
-        yearLabel: '绍圣元—元符三年 · 1094—1100年',
+        placeName: '惠州', modernName: '广东省惠州市一带', province: '广东省', region: '岭南',
+        lng: 114.42, lat: 23.11, category: 'city', sceneryTheme: 'jiangnan',
+        yearLabel: '绍圣元年至四年（1094—1097年）',
         stage: 'exile',
-        stageNote: '远贬惠州、儋州，随遇而安',
-        event: '晚年再贬岭南惠州、海南儋州，仍兴学讲艺、乐天知命，自言「此心安处是吾乡」。',
+        stageNote: '贬居惠州，随遇而安',
+        event: '绍圣元年到达惠州贬所，关心当地民生，留下荔枝诗等作品；绍圣四年再贬儋州。',
         poems: [{ title: '惠州一绝', verse: '日啖荔枝三百颗，不辞长作岭南人。' }],
+      },
+      {
+        id: 'sushi-danzhou',
+        placeName: '儋州',
+        modernName: '海南省儋州市',
+        province: '海南省',
+        region: '海南岛',
+        lng: 109.5763,
+        lat: 19.5175,
+        category: 'city',
+        sceneryTheme: 'frontier',
+        yearLabel: '绍圣四年至元符三年（1097—1100年）',
+        stage: 'exile',
+        stageNote: '再贬儋州，居海南',
+        event: '再贬儋州，居海南期间讲学著述，留下具有代表性的岭南作品。',
+        poems: [],
       },
     ],
   },
@@ -402,7 +527,8 @@ export const POET_ITINERARIES: readonly PoetItinerary[] = [
       },
       {
         id: 'bai-2-jiujiang',
-        landmarkId: 'lushan-jiujiang',
+        placeName: '江州', modernName: '江西省九江市一带', province: '江西省', region: '赣北',
+        lng: 116, lat: 29.71, category: 'city', sceneryTheme: 'jiangnan',
         yearLabel: '元和十—十三年 · 815—818年',
         stage: 'exile',
         stageNote: '贬江州司马，浔阳听琵琶',
@@ -451,7 +577,7 @@ export const POET_ITINERARIES: readonly PoetItinerary[] = [
     stops: [
       {
         id: 'meng-1-xiangyang',
-        landmarkId: 'xiangyang-lumen',
+        landmarkId: 'lumen-mountain',
         yearLabel: '早年及晚年归隐',
         stage: 'recluse',
         stageNote: '隐居鹿门山，淡泊明志',
@@ -521,11 +647,14 @@ export const POET_ITINERARIES: readonly PoetItinerary[] = [
       },
       {
         id: 'dumu-3-xuancheng',
-        landmarkId: 'xuancheng-jingting',
-        yearLabel: '会昌二—大中二年 · 842—848年',
+        placeName: '宣州', modernName: '安徽省宣城市一带', province: '安徽省', region: '皖南',
+        lng: 118.76, lat: 30.94, category: 'city', sceneryTheme: 'mountain',
+        yearLabel: '宣州团练判官时期（具体起讫待考）',
         stage: 'official',
-        stageNote: '出守宣池江南，秋山赏枫',
-        event: '历任黄州、池州、睦州等地刺史，漫步江南秋山古道，写就明朗清新的《山行》《清明》。',
+        stageNote: '任宣州团练判官',
+        // 《旧唐书》卷147：宣州判官、黄池睦三郡与湖州为不同职任。
+        // https://zh.wikisource.org/zh-hans/舊唐書/卷147
+        event: '复任宣州团练判官，后迁左补阙等职。黄州、池州、睦州刺史另列行迹，不再合并为宣州一站。',
         poems: [
           { title: '山行', verse: '停车坐爱枫林晚，霜叶红于二月花。' },
           { title: '江南春', verse: '南朝四百八十寺，多少楼台烟雨中。' },
@@ -540,6 +669,15 @@ export const POET_ITINERARIES: readonly PoetItinerary[] = [
         event: '往来金陵秦淮河畔，借六朝兴废讽喻晚唐时局，写出深沉警醒的咏史绝唱。',
         poems: [{ title: '泊秦淮', verse: '商女不知亡国恨，隔江犹唱后庭花。' }],
       },
+      ...(['黄州', '池州', '睦州', '湖州'] as const).map((name, index): PoetItineraryStop => {
+        const key = name === '黄州' ? '黄冈' : name === '睦州' ? '建德' : name;
+        const city = CHINA_ADMIN_COORDS[key];
+        return { id: `dumu-prefecture-${index + 1}`, placeName: name,
+          modernName: city.province + key + '一带', province: city.province, region: city.region,
+          lng: city.lng, lat: city.lat, category: 'city', sceneryTheme: city.theme,
+          yearLabel: `出守${name}时期（具体起讫待考）`, stage: 'official',
+          stageNote: `任${name}刺史`, event: `据《旧唐书》卷147，杜牧曾任${name}刺史。`, poems: [] };
+      }),
     ],
   },
   {
@@ -552,7 +690,8 @@ export const POET_ITINERARIES: readonly PoetItinerary[] = [
     stops: [
       {
         id: 'xin-1-bianliang',
-        landmarkId: 'taishan',
+        placeName: '历城', modernName: '山东省济南市历城区一带', province: '山东省', region: '齐鲁',
+        lng: 117.12, lat: 36.65, category: 'city', sceneryTheme: 'capital',
         yearLabel: '绍兴三十一—三十二年 · 1161—1162年',
         stage: 'youth',
         stageNote: '齐鲁起义，率众南归',
@@ -591,7 +730,10 @@ export const POET_ITINERARIES: readonly PoetItinerary[] = [
       },
       {
         id: 'xin-5-lushan',
-        landmarkId: 'tengwang-pavilion',
+        placeName: '上饶', modernName: '江西省上饶市一带（带湖、瓢泉分处不同地点）',
+        province: '江西省', region: '赣东', lng: 117.94, lat: 28.45,
+        category: 'city', sceneryTheme: 'mountain',
+        locationNote: '带湖与瓢泉为不同时段的居所；此站使用上饶地区参考落点，不以南昌滕王阁代替。',
         yearLabel: '淳熙八—开禧三年',
         stage: 'recluse',
         stageNote: '退居赣东带湖瓢泉，诗酒田园',
@@ -613,7 +755,8 @@ export const POET_ITINERARIES: readonly PoetItinerary[] = [
     stops: [
       {
         id: 'liqz-1-taishan',
-        landmarkId: 'taishan',
+        placeName: '济南', modernName: '山东省济南市一带', province: '山东省', region: '齐鲁',
+        lng: 117.12, lat: 36.65, category: 'city', sceneryTheme: 'lake',
         yearLabel: '元祐至崇宁初 · 1084—1101年',
         stage: 'youth',
         stageNote: '齐鲁明湖，少女明丽词风',
@@ -664,6 +807,32 @@ export function findPoetItinerary(nameOrId: string | null | undefined): PoetItin
   );
 }
 
+/** Reground old generated rows while retaining stop IDs used by existing deep links. */
+export function normalizeStoredItinerary(itinerary: PoetItinerary): PoetItinerary {
+  return {
+    ...itinerary,
+    stops: itinerary.stops.map(stop => {
+      const oldLandmark = POETRY_GEO_LANDMARKS.find(entry => entry.id === stop.landmarkId);
+      const name = stop.placeName || oldLandmark?.name;
+      if (!name) return stop;
+      const anchor = resolveGeoAnchor({ ancientName: name, modernName: stop.modernName,
+        province: stop.province, category: stop.category });
+      const city = cityGeoAnchor(name, stop.province);
+      return {
+        ...stop, placeName: name, landmarkId: anchor?.landmark?.id,
+        lng: anchor?.lng, lat: anchor?.lat,
+        modernName: city ? city.province + (HISTORICAL_CITY_NAMES[name] || name) + '一带' :
+          stop.modernName || anchor?.landmark?.modernName || name,
+        province: anchor?.province || stop.province, region: anchor?.region || stop.region,
+        category: city ? 'city' : anchor?.landmark?.category || stop.category,
+        landform: anchor?.landmark?.landform || '', climate: anchor?.landmark?.climate || '',
+        locationNote: anchor?.locationNote || stop.locationNote || (!anchor ? '具体位置待考，保留该站与原文。' : undefined),
+        scenicQuery: anchor?.landmark?.scenicQuery || stop.scenicQuery,
+      };
+    }),
+  };
+}
+
 /**
  * Convert a curated `PoetItinerary` into a `PoetryGeographyAnalysis` so
  * `ChinaScrollMap` renders all stops, ordered routes, and scenic photos natively.
@@ -676,10 +845,10 @@ export function itineraryToGeographyAnalysis(itinerary: PoetItinerary): PoetryGe
     const landmark = stop.landmarkId
       ? POETRY_GEO_LANDMARKS.find((item) => item.id === stop.landmarkId)
       : undefined;
-    const name = landmark?.name ?? stop.placeName ?? '';
+    const name = stop.placeName ?? landmark?.name ?? '';
     const lng = landmark?.lng ?? stop.lng ?? null;
     const lat = landmark?.lat ?? stop.lat ?? null;
-    if (!name || lng === null || lat === null) return;
+    if (!name) return;
 
     const modernName = landmark?.modernName ?? stop.modernName ?? name;
     const province = landmark?.province ?? stop.province ?? '';
@@ -701,7 +870,11 @@ export function itineraryToGeographyAnalysis(itinerary: PoetItinerary): PoetryGe
       confidence: 'explicit',
       lng,
       lat,
-      coordSource: landmark ? 'gazetteer' : 'admin-fallback',
+      coordSource: lng !== null && lat !== null
+        ? landmark
+          ? 'gazetteer'
+          : 'admin-fallback'
+        : 'none',
       landform,
       climateSeason: climate,
       sceneryTags: [stop.yearLabel, stageMeta.label, region].filter(Boolean),
@@ -709,12 +882,20 @@ export function itineraryToGeographyAnalysis(itinerary: PoetItinerary): PoetryGe
         ? `${stop.event}（今${modernName}，${landform}）`
         : `${stop.event}（今${modernName}）`,
       historicalNote: `${stop.yearLabel} · ${stageMeta.label}：${stop.stageNote}`,
-      scenicQuery: name,
+      scenicQuery: stop.scenicQuery || landmark?.scenicQuery || name,
+      locationNote: stop.locationNote || landmark?.locationNote,
       sceneryPrompt: '',
       sceneryTheme,
     });
 
-    if (places.length >= 2) {
+    const previous = places.at(-2);
+    if (
+      previous &&
+      previous.lng !== null &&
+      previous.lat !== null &&
+      lng !== null &&
+      lat !== null
+    ) {
       routes.push({
         fromIndex: places.length - 2,
         toIndex: places.length - 1,

@@ -2,6 +2,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { ArrowDown, Flag, Quote, Search, X } from 'lucide-react';
 import type { ChatMessage, ChatPerson } from '@/lib/poetry/social-types';
+import { chatSharePreview } from '@/lib/poetry/chat-share';
 import { InkMessage } from './ink-stickers';
 import styles from './chat.module.css';
 
@@ -217,7 +218,8 @@ export function RoomFeed({
           const prior = shown[index - 1];
           const date = day(message.createdAt);
           const person = message.author;
-          const quote = message.text.replace(/\s+/g, ' ').slice(0, 70);
+          const quoteText = chatSharePreview(message.text).replace(/\s+/g, ' ');
+          const quote = quoteText.slice(0, 70);
           return (
             <div key={message.id} data-message={message.id}>
               {(!prior || day(prior.createdAt) !== date) && (
@@ -259,7 +261,7 @@ export function RoomFeed({
                           person.displayName +
                           '：' +
                           quote +
-                          (message.text.length > 70 ? '…' : '') +
+                          (quoteText.length > 70 ? '…' : '') +
                           '」\n',
                       )
                     }

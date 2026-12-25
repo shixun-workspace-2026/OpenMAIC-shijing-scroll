@@ -138,20 +138,27 @@ export function Whiteboard({
               y: 16,
               transition: { duration: 0.5, ease: [0.4, 0, 0.2, 1] },
             }}
-            className="absolute inset-4 pointer-events-auto bg-white/95 dark:bg-gray-800/95 backdrop-blur-2xl rounded-3xl shadow-[0_32px_80px_-20px_rgba(0,0,0,0.25)] border-2 border-purple-200/60 dark:border-purple-700/60 flex flex-col overflow-hidden z-[120] ring-4 ring-purple-100/40 dark:ring-purple-800/40"
+            className="absolute inset-4 pointer-events-auto bg-[#fbf8f1]/96 dark:bg-[#1e2421]/95 backdrop-blur-xl rounded-2xl shadow-[0_24px_60px_-18px_rgba(40,53,47,0.22)] border border-[#d6cfc0] dark:border-[#394540] flex flex-col overflow-hidden z-[120] ring-1 ring-inset ring-[#fffdf8]/90 dark:ring-white/5"
           >
             {/* Header */}
-            <div className="h-14 px-6 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between shrink-0 bg-white/50 dark:bg-gray-800/50">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-purple-100 dark:bg-purple-900/30 flex items-center justify-center text-purple-600 dark:text-purple-400">
-                  <PencilLine className="w-4 h-4" />
-                </div>
-                <span className="font-bold text-gray-800 dark:text-gray-200 tracking-tight">
+            <div className="h-13 px-5 border-b border-[#dfd8c8] dark:border-[#38433e] flex items-center justify-between shrink-0 bg-[#f4efe4]/85 dark:bg-[#232b27]/85">
+              <div className="flex items-center gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className="inline-flex items-center justify-center w-6 h-6 rounded-[5px] bg-[#9c3426] text-[#fdfaf2] text-xs font-serif font-semibold shadow-sm"
+                >
+                  书
+                </span>
+                <span className="font-serif font-semibold text-[15px] text-[#26322c] dark:text-[#ece6d9] tracking-wider">
                   {t('whiteboard.title')}
                 </span>
+                <PencilLine
+                  className="w-3.5 h-3.5 text-[#315246]/70 dark:text-[#98b8a8]"
+                  aria-hidden="true"
+                />
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <AnimatePresence>
                   {viewModified && (
                     <motion.button
@@ -162,7 +169,7 @@ export function Whiteboard({
                       transition={{ duration: 0.15 }}
                       onClick={() => canvasRef.current?.resetView()}
                       whileTap={{ scale: 0.9 }}
-                      className="p-2 text-gray-400 dark:text-gray-500 hover:text-purple-500 dark:hover:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-900/20 rounded-lg transition-colors"
+                      className="p-2 text-[#69746e] dark:text-gray-400 hover:text-[#2f5e47] dark:hover:text-[#9fc4b0] hover:bg-[#edf2ec] dark:hover:bg-[#2f5e47]/20 rounded-lg transition-colors"
                       title={t('whiteboard.resetView')}
                     >
                       <RotateCcw className="w-4 h-4" />
@@ -176,7 +183,7 @@ export function Whiteboard({
                       onClick={handleClear}
                       disabled={isClearing || elementCount === 0}
                       whileTap={{ scale: 0.9 }}
-                      className="p-2 text-gray-400 dark:text-gray-500 hover:text-red-500 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors disabled:opacity-40 disabled:pointer-events-none"
+                      className="p-2 text-[#69746e] dark:text-gray-400 hover:text-[#9c3426] dark:hover:text-[#e38b7d] hover:bg-[#f7ece8] dark:hover:bg-[#9c3426]/20 rounded-lg transition-colors disabled:opacity-35 disabled:pointer-events-none"
                       title={t('whiteboard.clear')}
                     >
                       <motion.div
@@ -193,12 +200,12 @@ export function Whiteboard({
                         type="button"
                         onClick={() => setHistoryOpen(!historyOpen)}
                         whileTap={{ scale: 0.9 }}
-                        className="relative p-2 text-gray-400 dark:text-gray-500 hover:text-purple-500 dark:hover:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-900/20 rounded-lg transition-colors"
+                        className="relative p-2 text-[#69746e] dark:text-gray-400 hover:text-[#2f5e47] dark:hover:text-[#9fc4b0] hover:bg-[#edf2ec] dark:hover:bg-[#2f5e47]/20 rounded-lg transition-colors"
                         title={t('whiteboard.history')}
                       >
                         <History className="w-4 h-4" />
                         {snapshotCount > 0 && (
-                          <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-purple-500 text-white text-[10px] font-bold flex items-center justify-center">
+                          <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#2f5e47] text-[#fdfaf2] text-[10px] font-bold flex items-center justify-center">
                             {snapshotCount}
                           </span>
                         )}
@@ -210,14 +217,14 @@ export function Whiteboard({
                     </div>
                   </>
                 )}
-                <div className="w-px h-4 bg-gray-200 dark:bg-gray-700 mx-1" />
+                <div className="w-px h-4 bg-[#d9d2c2] dark:bg-[#38433e] mx-1" />
                 <button
                   type="button"
                   onClick={onClose}
-                  className="p-2 text-gray-400 dark:text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
+                  className="p-2 text-[#69746e] dark:text-gray-400 hover:text-[#26322c] dark:hover:text-[#ece6d9] hover:bg-[#eae3d4] dark:hover:bg-[#323d38] rounded-lg transition-colors"
                   title={t('whiteboard.minimize')}
                 >
-                  <Minimize2 className="w-5 h-5" />
+                  <Minimize2 className="w-4 h-4" />
                 </button>
               </div>
             </div>
@@ -225,7 +232,7 @@ export function Whiteboard({
             {/* Whiteboard Content Area */}
             <div
               ref={contentRef}
-              className="flex-1 relative bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] dark:bg-[radial-gradient(#374151_1px,transparent_1px)] [background-size:24px_24px] overflow-hidden"
+              className="flex-1 relative bg-[#f4efe3] dark:bg-[#191f1c] bg-[radial-gradient(#d8d0bf_1px,transparent_1px)] dark:bg-[radial-gradient(#2d3833_1px,transparent_1px)] [background-size:24px_24px] overflow-hidden"
             >
               <WhiteboardCanvas
                 ref={canvasRef}

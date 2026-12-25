@@ -1,0 +1,17 @@
+{
+  "directions": [
+    "s",
+    "se",
+    "e",
+    "ne",
+    "n",
+    "nw",
+    "w",
+    "sw"
+  ],
+  "columns": 25,
+  "rows": 8,
+  "frameWidth": 256,
+  "frameHeight": 192,
+  "waterline": 140
+}

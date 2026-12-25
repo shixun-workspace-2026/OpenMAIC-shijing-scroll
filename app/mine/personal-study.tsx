@@ -789,7 +789,12 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
                       <KeyRound size={14} />
                       修改密码
                     </button>
-                    <ShijingAuthMenu compact hideAvatar triggerLabel="切换账号" />
+                    <ShijingAuthMenu
+                      compact
+                      hideAvatar
+                      triggerLabel="切换账号"
+                      triggerClassName={styles.quietAction}
+                    />
                     <button
                       type="button"
                       className={styles.quietAction}

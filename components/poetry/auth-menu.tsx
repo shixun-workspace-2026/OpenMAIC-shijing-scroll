@@ -26,6 +26,7 @@ export interface ShijingAuthMenuProps {
   readonly compact?: boolean;
   readonly hideAvatar?: boolean;
   readonly triggerLabel?: string;
+  readonly triggerClassName?: string;
   readonly onRoute?: (event: MouseEvent<HTMLAnchorElement>, href: string) => void;
 }
 
@@ -33,6 +34,7 @@ export function ShijingAuthMenu({
   compact = false,
   hideAvatar = false,
   triggerLabel,
+  triggerClassName,
   onRoute,
 }: ShijingAuthMenuProps) {
   const {
@@ -209,7 +211,7 @@ export function ShijingAuthMenu({
       {isSignedIn && !triggerLabel ? (
         <button
           type="button"
-          className={styles.pill}
+          className={triggerClassName || styles.pill}
           data-compact={compact ? 'true' : 'false'}
           data-testid="shijing-auth-pill"
           aria-expanded={menuOpen}
@@ -224,7 +226,7 @@ export function ShijingAuthMenu({
       ) : (
         <button
           type="button"
-          className={styles.pill}
+          className={triggerClassName || styles.pill}
           data-compact={compact ? 'true' : 'false'}
           data-testid="shijing-auth-pill"
           onClick={() => openModal('login')}

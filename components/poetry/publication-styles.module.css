@@ -84,7 +84,7 @@
   display: flex;
   align-items: center;
   gap: 17px;
-  font: 500 46px var(--font-display);
+  font: var(--shijing-heading-weight) 46px var(--font-display);
   margin: 12px 0;
 }
 .hero p:last-child {
@@ -337,7 +337,7 @@
   max-width: 850px;
 }
 .readerIntro h1 {
-  font: 500 37px/1.5 var(--font-display);
+  font: var(--shijing-heading-weight) 37px/1.5 var(--font-display);
   margin: 12px 0;
   overflow-wrap: anywhere;
 }

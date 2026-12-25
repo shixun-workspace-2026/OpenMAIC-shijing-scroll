@@ -1,31 +1,40 @@
 import type { Metadata } from 'next';
 import '../../tokens.css';
+import { readLibraryFilters } from '@/lib/poetry/library-filters';
+import { readPoetryFacets } from '@/lib/server/poetry-library';
 import { PoetryPicker } from './poetry-picker';
 
-export const metadata: Metadata = { title: '选择诗词 · 诗境' };
+export const metadata: Metadata = { title: '选诗 · 诗境' };
 
 export default async function PoemsPage({
   searchParams,
 }: {
-  searchParams: Promise<{
-    q?: string;
-    poemId?: string;
-    missed?: string;
-    collection?: string;
-    page?: string;
-    manual?: string;
-  }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  const value = (field: unknown) => (typeof field === 'string' ? field.slice(0, 100) : '');
+  const read = (key: string) => (typeof params[key] === 'string' ? params[key] : undefined);
+  const missed = read('missed')?.slice(0, 100) ?? '';
+  const query = read('q')?.slice(0, 100) ?? missed;
+  const poemId = read('poemId') ?? '';
+  const collection = read('collection')?.slice(0, 40) ?? '';
+  const page = Math.max(1, Math.min(10000, Number.parseInt(read('page') ?? '', 10) || 1));
+  const filters = readLibraryFilters(read);
+  const facets = await readPoetryFacets().catch(() => ({ dynasties: [], genres: [] }));
   return (
     <PoetryPicker
-      initialManual={params.manual === '1'}
-      initialCollection={value(params.collection).slice(0, 40)}
-      initialPage={Math.max(1, Math.min(10000, parseInt(value(params.page)) || 1))}
-      initialQuery={value(params.q)}
-      initialPoemId={value(params.poemId)}
-      missedQuery={value(params.missed)}
+      key={JSON.stringify(params)}
+      initial={{
+        query,
+        poemId,
+        collection,
+        page,
+        filters,
+        missed,
+        manual: read('manual') === '1',
+        sourceText: read('text') === 'source',
+        advanced: read('advanced') === '1',
+      }}
+      facets={{ dynasties: facets.dynasties, genres: facets.genres }}
     />
   );
 }

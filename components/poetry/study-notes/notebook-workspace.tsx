@@ -24,6 +24,7 @@ import { useNotesResource } from './use-study-notes';
 import { NotebookEditor } from './notebook-editor';
 import styles from './study-notes.module.css';
 
+type ClassroomSource = Omit<NotebookSource, 'id'>;
 type Draft = Notebook & { dirty: boolean };
 function readDrafts(key: string): Record<string, Draft> {
   try {
@@ -52,9 +53,11 @@ function readDrafts(key: string): Record<string, Draft> {
 export function NotebookWorkspace({
   pending,
   onInserted,
+  classroomSource,
 }: {
   pending?: NotebookSource | null;
   onInserted?: (id: string) => void;
+  classroomSource?: ClassroomSource;
 }) {
   const auth = useShijingAuth();
   const identity = `${auth.authVersion}:${auth.ownerId}`;
@@ -65,6 +68,7 @@ export function NotebookWorkspace({
       identity={identity}
       pending={pending}
       onInserted={onInserted}
+      classroomSource={classroomSource}
     />
   );
 }
@@ -73,11 +77,13 @@ function Workspace({
   identity,
   pending,
   onInserted,
+  classroomSource,
 }: {
   owner: string;
   identity: string;
   pending?: NotebookSource | null;
   onInserted?: (id: string) => void;
+  classroomSource?: ClassroomSource;
 }) {
   const [q, setQ] = useState(''),
     [page, setPage] = useState(1),
@@ -167,17 +173,20 @@ function Workspace({
     if (busy) return;
     const id = crypto.randomUUID(),
       now = new Date().toISOString();
+    const document = emptyNotebook();
+    const source = !pending && classroomSource ? { ...classroomSource, id: crypto.randomUUID() } : null;
+    if (source) document.content.unshift({ type: "excerpt", attrs: { source } });
     const next: Draft = {
       id,
       title: '未题名札记',
-      document: emptyNotebook(),
+      document,
       revision: 0,
       preview: '',
       poemCount: 0,
       createdAt: now,
       updatedAt: now,
       dirty: true,
-      availableSourceIds: [],
+      availableSourceIds: source ? [source.id] : [],
     };
     setBook(next);
     remember(next);
@@ -413,7 +422,7 @@ function Workspace({
                   <strong>{n.title}</strong>
                   <span>{n.preview.slice(0, 110) || '尚未落笔'}</span>
                   <small>
-                    {n.poemCount} 首诗 · {new Date(n.updatedAt).toLocaleDateString('zh-CN')}
+                    关联 {n.poemCount} 首诗 · {new Date(n.updatedAt).toLocaleDateString('zh-CN')}
                   </small>
                 </button>
               </article>

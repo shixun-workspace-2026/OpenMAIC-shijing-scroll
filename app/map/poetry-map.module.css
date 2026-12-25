@@ -74,9 +74,9 @@
 
 .brand h1 {
   margin: 0;
-  font-family: var(--shijing-serif);
+  font-family: var(--shijing-heading-font);
   font-size: 17px;
-  font-weight: 700;
+  font-weight: var(--shijing-heading-weight);
   letter-spacing: 0.06em;
   line-height: 1.2;
 }

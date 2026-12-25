@@ -210,7 +210,7 @@ function toDetail(row: AuthorRow): PoetAuthorDetail {
 
 export async function searchPoetryAuthors(
   query: string,
-  dynasty: string,
+  dynasty: string | readonly string[],
   page: number,
   pageSize = 18,
 ): Promise<PoetAuthorSearchResult> {
@@ -219,9 +219,9 @@ export async function searchPoetryAuthors(
   query = simplifyLookup(query);
   const terms = query.trim().split(/\s+/).map(normalizePoetryQuery).filter(Boolean).slice(0, 6);
   const exactTerm = normalizePoetryQuery(query);
-  const cleanDynasty = dynasty.trim();
+  const dynasties = typeof dynasty === 'string' ? [dynasty.trim()].filter(Boolean) : dynasty;
 
-  const cacheKey = `${terms.join(' ')}|${cleanDynasty}|${safePage}|${safePageSize}`;
+  const cacheKey = JSON.stringify([terms, dynasties, safePage, safePageSize]);
   const cached = authorSearchCache.get(cacheKey);
   if (cached && cached.expires > Date.now()) {
     return cached.value;
@@ -236,7 +236,7 @@ export async function searchPoetryAuthors(
       short_bio, sources, poem_count,
       count(*) OVER()::integer AS total
     FROM poetry_authors
-    WHERE ($2 = '' OR dynasty = $2)
+    WHERE (cardinality($2::text[]) = 0 OR dynasty = ANY($2::text[]))
       AND NOT EXISTS (
         SELECT 1 FROM unnest($1::text[]) term WHERE strpos(search_text, term) = 0
       )
@@ -262,7 +262,7 @@ export async function searchPoetryAuthors(
     `,
     [
       terms,
-      cleanDynasty,
+      dynasties,
       exactTerm,
       safePageSize,
       (safePage - 1) * safePageSize,
@@ -316,6 +316,16 @@ export async function searchPoetryAuthors(
     value: response,
   });
   return response;
+}
+
+export async function readPoetryAuthorIdentities(names: readonly string[]) {
+  if (!names.length) return [];
+  const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
+  const result = await pool.query<{ name: string; dynasty: string }>(
+    'SELECT name, dynasty FROM poetry_authors WHERE name = ANY($1::text[]) ORDER BY poem_count DESC, name, dynasty',
+    [names],
+  );
+  return result.rows;
 }
 
 export async function readPoetryAuthorDetail(

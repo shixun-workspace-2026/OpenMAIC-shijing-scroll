@@ -1,3 +1,4 @@
+import { readLibraryFilters } from '@/lib/poetry/library-filters';
 import type { NextRequest } from 'next/server';
 import {
   resolvePoetryQuery,
@@ -32,7 +33,14 @@ export async function GET(request: NextRequest) {
         ? Response.json({ poem })
         : Response.json({ error: 'POEM_NOT_FOUND' }, { status: 404 });
     }
-    return Response.json(await searchPoetryLibrary(query, collection, page));
+    return Response.json(
+      await searchPoetryLibrary(
+        query,
+        collection,
+        page,
+        readLibraryFilters((key) => params.get(key)),
+      ),
+    );
   } catch {
     return Response.json({ error: 'POETRY_LIBRARY_UNAVAILABLE' }, { status: 503 });
   }

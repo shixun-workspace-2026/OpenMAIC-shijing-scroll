@@ -230,7 +230,11 @@ function BiographySentence({
   );
 }
 
-export function PoetBiography({ initialData, initialItinerary }: { readonly initialData: PoetAuthorDetailResult; readonly initialItinerary?: PoetItinerary | null }) {
+export function PoetBiography({ initialData, initialItinerary, back = '/poets' }: {
+  readonly initialData: PoetAuthorDetailResult;
+  readonly initialItinerary?: PoetItinerary | null;
+  readonly back?: string;
+}) {
   const [data, setData] = useState<PoetAuthorDetailResult>(initialData);
   const [poemQueryInput, setPoemQueryInput] = useState(initialData.query);
   const [activePoemQuery, setActivePoemQuery] = useState(initialData.query);
@@ -342,7 +346,7 @@ export function PoetBiography({ initialData, initialItinerary }: { readonly init
     <main className={`${styles.page} shijingTokens`} lang="zh-CN">
       <div className={`${styles.container} ${styles.biographyLayout}`}>
         <div className={styles.breadcrumb}>
-          <Link href="/poets" className={styles.backLink}>
+          <Link href={back} className={styles.backLink}>
             <ArrowLeft size={15} />
             返回诗人列传
           </Link>

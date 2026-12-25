@@ -1,0 +1,461 @@
+.shell {
+  --foil: #ffe7aa;
+  --outline: #3f2a14;
+  --mount: #967246;
+  --era-accent: #8b4236;
+  --era-accent-soft: #c59b5c;
+  --display: var(--shijing-inscription-font);
+  min-height: calc(100svh - var(--shijing-nav-height));
+  color: var(--shijing-ink);
+  background: var(--shijing-wash);
+  font-family: var(--shijing-sans);
+}
+.shell[data-era='xianqin'] { --era-accent: #333c36; --era-accent-soft: #8e7850 }
+.shell[data-era='qinhan'] { --era-accent: #9b3e30; --era-accent-soft: #c79a58 }
+.shell[data-era='weijin'] { --era-accent: #4c6c79; --era-accent-soft: #7f9f95 }
+.shell[data-era='suitang'] { --era-accent: #3e7262; --era-accent-soft: #d5a24a }
+.shell[data-era='wudai'] { --era-accent: #4c433e; --era-accent-soft: #a45142 }
+.shell[data-era='songyuan'] { --era-accent: #3f6f65; --era-accent-soft: #c29b59 }
+.shell[data-era='mingqing'] { --era-accent: #8f683a; --era-accent-soft: #cfa96b }
+.shell :focus-visible { outline: 2px solid var(--shijing-seal); outline-offset: 4px }
+.mural {
+  position: relative;
+  width: 100%;
+  height: calc(100svh - var(--shijing-nav-height));
+  min-height: 360px;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--shijing-paper);
+}
+.muralArt {
+  object-fit: cover;
+  object-position: center;
+  animation: muralSettle 700ms cubic-bezier(.22, .68, .28, 1) both;
+}
+.effect { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none }
+.label {
+  position: absolute;
+  z-index: 1;
+  left: var(--x);
+  top: var(--y);
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0 .2em;
+  background-color: transparent;
+  color: var(--foil);
+  font: 400 clamp(26px, 3.25vw, 53px)/1.1 var(--display);
+  letter-spacing: .06em;
+  white-space: nowrap;
+  -webkit-text-stroke: 2.8px var(--outline);
+  paint-order: stroke fill;
+  text-shadow: 0 1px 2px #3f2a14, 0 2px 5px #28170194;
+  transition: color 180ms ease, filter 220ms ease, transform 220ms cubic-bezier(.22, .68, .28, 1), opacity 260ms ease;
+  animation: labelReveal 560ms cubic-bezier(.22, .68, .28, 1) calc(var(--order, 0) * 55ms + 80ms) both;
+}
+.longLabel { font-size: clamp(21px, 2.35vw, 36px); -webkit-text-stroke-width: 2.3px }
+.label:is(:hover, :focus-visible) {
+  color: #fff6dc;
+  transform: translate(-50%, -54%) scale(1.06);
+  filter: drop-shadow(0 0 8px #ffe49c) drop-shadow(0 0 16px rgba(232, 178, 72, 0.72));
+}
+.mural[data-transitioning='true'] .label:not([data-active='true']) {
+  opacity: .34;
+  pointer-events: none;
+}
+.label[data-active='true'] {
+  z-index: 3;
+  color: #fff9e8;
+  outline-color: transparent;
+  transform: translate(-50%, -54%) scale(1.09);
+  filter: drop-shadow(0 0 10px #ffe9aa) drop-shadow(0 0 22px rgba(226, 166, 62, 0.85));
+}
+.unrollStatus {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(1rem, 3.4vh, 2.25rem);
+  z-index: 4;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: .65rem;
+  padding: .52rem 1.2rem .52rem .75rem;
+  border: 1px solid rgba(150, 114, 70, 0.42);
+  border-radius: 999px;
+  background: rgba(252, 249, 240, 0.9);
+  box-shadow: 0 10px 28px rgba(56, 39, 19, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  color: var(--shijing-ink);
+  font: 600 .96rem/1.3 var(--shijing-serif);
+  letter-spacing: .08em;
+  white-space: nowrap;
+  pointer-events: none;
+  backdrop-filter: blur(6px);
+  animation: statusRise 280ms cubic-bezier(.22, .68, .28, 1) both;
+}
+.unrollSeal {
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 4px;
+  border: 1px solid rgba(155, 62, 48, 0.45);
+  background: rgba(139, 66, 54, 0.92);
+  color: #fff6e4;
+  font: 700 .88rem/1 var(--shijing-heading-font);
+  letter-spacing: 0;
+  animation: sealBreath 1.4s ease-in-out infinite;
+}
+.unrollMotif {
+  padding-inline-start: .55rem;
+  border-inline-start: 1px solid rgba(150, 114, 70, 0.35);
+  color: var(--shijing-seal);
+  font: 500 .84rem/1.2 var(--shijing-serif);
+  letter-spacing: .12em;
+}
+
+.container { width: min(72rem, calc(100% - 2 * var(--shijing-content-gutter))); margin-inline: auto }
+.chapter {
+  position: relative;
+  isolation: isolate;
+  padding-block: clamp(1.25rem, 4vw, 3.3rem);
+  border-bottom: 1px solid var(--shijing-rule);
+  background: var(--shijing-wash);
+  overflow: hidden;
+}
+.chapter::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background: url('/poetry/poet-gallery/chapter.webp') center 47% / cover;
+  mask-image: linear-gradient(90deg, transparent 8%, #0004 45%, #000 90%);
+  opacity: .34;
+  filter: saturate(.62);
+  animation: chapterUnroll 820ms cubic-bezier(.22, .68, .28, 1) both;
+}
+.chapter::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 4%, var(--era-accent-soft) 28%, var(--era-accent) 62%, transparent 96%);
+  transform-origin: left center;
+  animation: ruleSweep 760ms cubic-bezier(.22, .68, .28, 1) both;
+}
+.breadcrumb, .nextChapter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 1rem;
+}
+.breadcrumb a, .nextChapter a, .bioLink {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 44px;
+  color: var(--shijing-moss);
+  text-underline-offset: .25em;
+}
+.breadcrumb a:hover, .nextChapter a:hover, .bioLink:hover { color: var(--shijing-seal); text-decoration: underline }
+.chapter h1 {
+  margin: .6rem 0;
+  font: var(--shijing-heading-weight) clamp(3.5rem, 7vw, 6.35rem)/1.14 var(--shijing-heading-font);
+  letter-spacing: .075em;
+  animation: inkRise 520ms cubic-bezier(.22, .68, .28, 1) 60ms both;
+}
+.chapter .longTitle { font-size: clamp(2.4rem, 6vw, 5.5rem) }
+.chapter p {
+  max-width: 34em;
+  font-size: clamp(1rem, 1.8vw, 1.25rem);
+  line-height: 1.7;
+  text-wrap: pretty;
+  animation: inkRise 540ms cubic-bezier(.22, .68, .28, 1) 140ms both;
+}
+.toolbar {
+  position: sticky;
+  top: var(--shijing-nav-height);
+  z-index: 5;
+  background: var(--shijing-panel);
+  border-block-end: 1px solid var(--shijing-rule);
+}
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: .5rem 1.15rem;
+  padding-block: .7rem;
+}
+.fields label { display: flex; align-items: center; gap: .45rem; white-space: nowrap }
+.fields input:not([type='hidden']), .fields select {
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding-inline: .55rem;
+  background: var(--shijing-panel);
+  border: 1px solid var(--shijing-rule);
+  border-radius: .2rem;
+}
+.fields input { width: 100% }
+.fields input::placeholder { color: var(--shijing-muted); opacity: 1 }
+.fields button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  min-block-size: 44px;
+  padding-inline: .85rem;
+  background: var(--shijing-moss);
+  color: var(--shijing-panel);
+  border: 1px solid transparent;
+  border-radius: .2rem;
+  cursor: pointer;
+}
+.fields button:hover { background: var(--shijing-moss-hover) }
+.entries { scroll-margin-top: calc(var(--shijing-nav-height) + 80px); padding-block: .9rem 2.2rem }
+.resultSummary { display: flex; align-items: center; justify-content: space-between; gap: .75rem; color: var(--shijing-muted) }
+.resultSummary a, .empty a { color: var(--shijing-seal); text-underline-offset: 4px; text-decoration: underline }
+.empty { padding-block: 1.75rem }
+.subgroup { margin-block: 1.3rem .5rem; padding-block: 0 .55rem; font-size: 1.35rem; border-bottom: 1px solid var(--shijing-rule) }
+.person {
+  display: grid;
+  grid-template-columns: minmax(0, .84fr) minmax(0, 1.16fr);
+  align-items: center;
+  gap: clamp(2rem, 6vw, 5.5rem);
+  padding: clamp(1.85rem, 4vw, 3.75rem) clamp(0rem, 4vw, 3rem);
+  border-block-end: 1px solid var(--shijing-rule);
+  animation: cardReveal 560ms cubic-bezier(.22, .68, .28, 1) calc(var(--card-order, 0) * 65ms + 110ms) both;
+}
+.person[data-orientation='right'] { grid-template-columns: minmax(0, 1.16fr) minmax(0, .84fr) }
+.person[data-orientation='right'] .portrait { grid-column: 2; grid-row: 1 }
+.person[data-orientation='right'] .personCopy { grid-column: 1; grid-row: 1; justify-self: end }
+.portrait { width: min(100%, 290px); margin: 0; justify-self: center }
+.imageFrame {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid #e3cfa7;
+  border-radius: 45% 45% .13rem .13rem / 19% 19% .13rem .13rem;
+  box-shadow: 0 0 0 5px var(--mount), 0 6px 18px #3827133d;
+  background: var(--shijing-panel);
+}
+.imageFrame img { position: absolute; max-width: none }
+.portrait figcaption { margin-top: .65rem; color: var(--shijing-muted); text-align: center; font-size: .9rem }
+.portrait a { display: inline-flex; align-items: center; min-height: 36px; text-decoration: underline; text-underline-offset: .23em }
+.unavailable img { inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .95 }
+.personCopy { max-width: 31rem; width: 100%; line-height: 1.7; font-size: clamp(1rem, 1.5vw, 1.2rem); overflow-wrap: anywhere }
+.personCopy p { margin: 0 0 .35rem }
+.identity { color: var(--shijing-seal) }
+.personTitle { display: flex; gap: .2rem .9rem; align-items: baseline; flex-wrap: wrap; margin: .2rem 0 .45rem }
+.personTitle :is(h2, h3) { margin: 0; font: var(--shijing-heading-weight) clamp(2.2rem, 4.5vw, 3.7rem)/1.16 var(--shijing-heading-font); letter-spacing: .085em }
+.personTitle span, .works { color: var(--shijing-muted); font-size: .95rem }
+.personCopy blockquote { margin-block: .75rem; padding-inline-start: .7rem; color: var(--shijing-seal); border-inline-start: 2px solid #a48247 }
+.personCopy cite { display: block; color: var(--shijing-muted); font-size: .88rem; font-style: normal }
+.bioLink { font-size: 1rem; text-decoration: underline }
+.nextChapter { padding-block: 1.05rem 0 }
+
+@media (max-width: 720px) {
+  .mural { height: auto; aspect-ratio: 1.38; min-height: 270px }
+  .muralArt { object-position: 55% center }
+  .label { left: var(--phone-x); top: var(--phone-y); font-size: clamp(22px, 4.75vw, 32px); -webkit-text-stroke-width: 1.75px }
+  .longLabel { font-size: clamp(15px, 3.3vw, 22px); -webkit-text-stroke-width: 1.6px }
+  .chapter::before { background-position: 66% 45%; opacity: .26 }
+  .fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: .45rem .5rem }
+  .fields input { grid-column: 1/-1 }
+  .fields label { min-width: 0; gap: .25rem; font-size: .875rem }
+  .fields select { width: 100%; padding-inline: .1rem; text-overflow: ellipsis }
+  .fields button { padding-inline: .5rem; white-space: nowrap }
+  .entries { scroll-margin-top: calc(var(--shijing-nav-height) + 116px) }
+  .person, .person[data-orientation='right'] { grid-template-columns: minmax(85px, 34%) minmax(0, 1fr); align-items: start; gap: 1rem }
+  .person[data-orientation='right'] { grid-template-columns: minmax(0, 1fr) minmax(85px, 34%) }
+  .portrait { margin-top: .45rem }
+  .imageFrame { box-shadow: 0 0 0 3px var(--mount), 0 4px 10px #3827132a }
+  .personTitle { gap: .2rem .45rem }
+}
+@media (max-width: 375px) {
+  .fields button svg { display: none }
+}
+@media (prefers-reduced-motion: reduce) {
+  .muralArt, .chapter::before, .chapter::after { animation: gentleFade 320ms ease both }
+  .label {
+    transition: color 140ms ease, filter 140ms ease, opacity 180ms ease;
+    animation: gentleFade 280ms ease both;
+  }
+  .label:is(:hover, :focus-visible), .label[data-active='true'] { transform: translate(-50%, -50%) }
+  .chapter h1, .chapter p, .person, .unrollStatus { animation: gentleFade 280ms ease both }
+  .unrollSeal, .loadingRing, .loadingRingOuter, .loadingRule span { animation: none }
+}
+
+.loadingStage {
+  display: grid;
+  place-items: center;
+  padding: clamp(2rem, 6vw, 4rem) var(--shijing-content-gutter);
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(252, 250, 244, 0.96), rgba(247, 243, 233, 0.94) 68%),
+    url('/poetry/poet-gallery/chapter.webp') center / cover no-repeat;
+}
+.loadingCard {
+  display: grid;
+  justify-items: center;
+  gap: .75rem;
+  max-width: 24rem;
+  padding: 2rem 2.4rem;
+  text-align: center;
+}
+.loadingMedallion {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  margin-bottom: .35rem;
+}
+.loadingRing,
+.loadingRingOuter {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(150, 114, 70, 0.45);
+}
+.loadingRing {
+  border-top-color: var(--shijing-seal);
+  border-right-color: rgba(62, 114, 98, 0.72);
+  animation: medallionTurn 2.2s linear infinite;
+}
+.loadingRingOuter {
+  inset: -7px;
+  border-style: dashed;
+  border-color: rgba(150, 114, 70, 0.28);
+  animation: medallionRipple 2s ease-out infinite;
+}
+.loadingGlyph {
+  display: grid;
+  place-items: center;
+  width: 2.7rem;
+  height: 2.7rem;
+  border-radius: 6px;
+  border: 1px solid rgba(139, 66, 54, 0.42);
+  background: rgba(139, 66, 54, 0.92);
+  color: #fff5e1;
+  font: 700 1.45rem/1 var(--shijing-heading-font);
+  box-shadow: 0 6px 18px rgba(139, 66, 54, 0.22);
+}
+.loadingTitle {
+  margin: 0;
+  color: var(--shijing-ink);
+  font: 700 1.35rem/1.4 var(--shijing-heading-font);
+  letter-spacing: .12em;
+}
+.loadingRule {
+  position: relative;
+  width: min(14rem, 62vw);
+  height: 2px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(150, 114, 70, 0.22);
+}
+.loadingRule span {
+  position: absolute;
+  inset: 0;
+  width: 46%;
+  background: linear-gradient(90deg, transparent, var(--shijing-seal), #c99a50, transparent);
+  animation: brushGlide 1.35s ease-in-out infinite;
+}
+.loadingNote {
+  margin: 0;
+  color: var(--shijing-muted);
+  font-size: .95rem;
+  letter-spacing: .04em;
+}
+
+@keyframes muralSettle {
+  from { opacity: .65; transform: scale(1.022) }
+  to { opacity: 1; transform: scale(1) }
+}
+@keyframes labelReveal {
+  from { opacity: 0; transform: translate(-50%, calc(-50% + 7px)) }
+  to { opacity: 1; transform: translate(-50%, -50%) }
+}
+@keyframes statusRise {
+  from { opacity: 0; transform: translate(-50%, 8px) }
+  to { opacity: 1; transform: translate(-50%, 0) }
+}
+@keyframes sealBreath {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(139, 66, 54, 0.28) }
+  50% { transform: scale(1.05); box-shadow: 0 0 0 6px rgba(139, 66, 54, 0) }
+}
+@keyframes chapterUnroll {
+  from { opacity: .08; clip-path: inset(0 18% 0 0); transform: scale(1.025) }
+  to { opacity: .34; clip-path: inset(0 0 0 0); transform: scale(1) }
+}
+@keyframes ruleSweep {
+  from { opacity: 0; transform: scaleX(0) }
+  to { opacity: 1; transform: scaleX(1) }
+}
+@keyframes inkRise {
+  from { opacity: 0; transform: translateY(10px) }
+  to { opacity: 1; transform: translateY(0) }
+}
+@keyframes cardReveal {
+  from { opacity: 0; transform: translateY(14px) }
+  to { opacity: 1; transform: translateY(0) }
+}
+@keyframes gentleFade {
+  from { opacity: 0 }
+  to { opacity: 1 }
+}
+@keyframes medallionTurn {
+  to { transform: rotate(360deg) }
+}
+@keyframes medallionRipple {
+  0% { opacity: .55; transform: scale(.94) }
+  100% { opacity: 0; transform: scale(1.24) }
+}
+@keyframes brushGlide {
+  0% { transform: translateX(-110%) }
+  100% { transform: translateX(230%) }
+}
+
+.collectionNav,
+.personLinks,
+.archivePages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1.25rem;
+}
+.collectionNav { margin-block-start: 1.2rem }
+.collectionNav a {
+  min-height: 44px;
+  padding: .45rem .15rem .35rem;
+  border-block-end: 2px solid transparent;
+  color: var(--shijing-moss);
+  font-size: 1.08rem;
+}
+.collectionNav a:is(:hover, [aria-current='page']) {
+  border-color: var(--shijing-seal);
+  color: var(--shijing-seal);
+}
+.fields.archiveFields { grid-template-columns: minmax(0, 1fr) auto auto }
+.archiveList {
+  padding: 0;
+  border-block-start: 1px solid var(--shijing-rule);
+  list-style: none;
+}
+.archiveRow {
+  display: grid;
+  grid-template-columns: minmax(7em, .9fr) minmax(7em, .9fr) minmax(0, 2.5fr) auto;
+  gap: .65rem 1.1rem;
+  align-items: baseline;
+  padding: .8rem 0;
+  border-block-end: 1px solid var(--shijing-rule);
+}
+.archiveRow h2 {
+  margin: 0;
+  font: var(--shijing-heading-weight) clamp(1.25rem, 2.1vw, 1.65rem)/1.45 var(--shijing-heading-font);
+}
+.archiveRow p { margin: 0; color: var(--shijing-muted); overflow-wrap: anywhere }
+.archiveRow a { justify-self: end; white-space: nowrap }
+.archivePages { justify-content: center; padding-block: 1rem }

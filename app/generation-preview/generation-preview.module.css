@@ -106,7 +106,7 @@
 }
 .intro h1 {
   margin: 0;
-  font: 500 clamp(1.8rem, 3vw, 3rem)/1.4 var(--font-display);
+  font: var(--shijing-heading-weight) clamp(1.8rem, 3vw, 3rem)/1.4 var(--font-display);
   letter-spacing: 0.03em;
   overflow-wrap: anywhere;
 }
@@ -396,7 +396,7 @@
 }
 .reviewHeading h1 {
   margin: 0 0 var(--space-sm);
-  font: 500 var(--text-title)/1.4 var(--font-display);
+  font: var(--shijing-heading-weight) var(--text-title)/1.4 var(--font-display);
 }
 .reviewHeading p {
   font-size: var(--text-sm);

@@ -39,6 +39,7 @@ import {
   YUNJIAN_PERSONA_STORAGE_KEY,
   type YunjianPersona,
 } from '@/lib/poetry/yunjian';
+import { FengqiaoBellExercise } from './fengqiao-bell-exercise';
 import { useShijingBgmDuck } from './shijing-bgm-provider';
 import { resolveStoredBytes } from '@/lib/media/resolve-stored-bytes';
 import { isConcreteMediaAddress } from '@/lib/media/resolve-media-ref';
@@ -1379,9 +1380,9 @@ export function PoetryRecitationStage({
                   type="button"
                   className={styles.audioModeBtn}
                   data-active={audioMode === 'recitation'}
-                  disabled={!ttsEnabled && !hasRecitationAudio}
+                  disabled={!canGenerateRecitation && !hasRecitationAudio}
                   title={
-                    ttsEnabled || hasRecitationAudio
+                    canGenerateRecitation || hasRecitationAudio
                       ? '播放古诗纯朗诵配音'
                       : '当前未配置 TTS 语音服务'
                   }
@@ -1425,6 +1426,13 @@ export function PoetryRecitationStage({
             </div>
 
             <div className={styles.rightActions}>
+              {manifest.stageId.startsWith("stage-shijing-fengqiao-v1-") && (
+                <FengqiaoBellExercise
+                  stageId={manifest.stageId}
+                  className={styles.ghostBtn}
+                  pause={() => { setIsPlaying(false); stopActiveAudio(); }}
+                />
+              )}
               {(() => {
                 const rawSub = (manifest.subtitle || '').trim();
                 const inferredFromSub =

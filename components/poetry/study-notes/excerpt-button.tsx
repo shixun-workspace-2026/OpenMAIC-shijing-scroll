@@ -9,8 +9,10 @@ export function NotebookExcerptButton({
   sceneId,
   stageId,
   label,
+  onAdded,
 }: Omit<Pick<ExcerptIntent, 'text' | 'kind' | 'sceneId' | 'stageId' | 'label'>, 'stageId'> & {
   stageId?: string;
+  onAdded?: () => void;
 }) {
   const currentStage = useStageStore((s) => s.stage?.id);
   const [added, setAdded] = useState(false);
@@ -24,6 +26,7 @@ export function NotebookExcerptButton({
       onClick={() => {
         requestNotebookExcerpt({ stageId: id, sceneId, kind, text, label });
         setAdded(true);
+        onAdded?.();
       }}
     >
       {added ? '再摘录到札记' : '摘录到札记'}

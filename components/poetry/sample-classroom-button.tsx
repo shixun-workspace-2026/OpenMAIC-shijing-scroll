@@ -8,8 +8,10 @@ import styles from './poetry-study-entry.module.css';
 export function SampleClassroomButton({
   label = '先读《枫桥夜泊》',
   onNavigate,
+  className,
 }: {
   label?: string;
+  className?: string;
   onNavigate?: (href: string, verse?: string) => void;
 }) {
   const turnPage = usePoetryTurnPage();
@@ -42,7 +44,7 @@ export function SampleClassroomButton({
 
   return (
     <div className={styles.sample}>
-      <button type="button" className={styles.sampleButton} onClick={() => void open()} disabled={opening} aria-busy={opening}>
+      <button type="button" className={className ?? styles.sampleButton} onClick={() => void open()} disabled={opening} aria-busy={opening}>
         {opening ? <LoaderCircle size={17} className={styles.spinner} aria-hidden="true" /> : <BookOpen size={17} aria-hidden="true" />}
         {opening ? '正在打开样课…' : label}
       </button>

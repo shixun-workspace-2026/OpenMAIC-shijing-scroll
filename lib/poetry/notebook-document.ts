@@ -22,6 +22,7 @@ export const notebookSourceSchema = z
       'lecture',
       'answer',
       'legacy',
+      'classroom',
     ]),
     stageId: pathId.nullable(),
     sceneId: pathId.nullable(),

@@ -123,3 +123,8 @@ poetry-model-config.yml
 /.local-preview/data/
 /.local-preview/db-key
 /.local-preview/node_modules/
+/.local-preview/pg18-data/
+/.local-preview/*.log
+/.local-preview/active-launch.json
+/postgres-start-*.log
+__pycache__/

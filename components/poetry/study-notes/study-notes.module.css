@@ -1,10 +1,10 @@
 .scope {
-  --sn-ink: #28352f;
-  --sn-paper: #fffdf8;
-  --sn-muted: #69746e;
-  --sn-rule: #dedad0;
-  --sn-green: #315246;
-  --sn-red: #974e40;
+  --sn-ink: var(--shijing-ink, #252e29);
+  --sn-paper: var(--shijing-panel, #fcfaf4);
+  --sn-muted: var(--shijing-muted, #555c54);
+  --sn-rule: var(--shijing-rule, rgba(116, 94, 68, 0.18));
+  --sn-green: var(--shijing-moss, #203f39);
+  --sn-red: var(--shijing-seal, #8b4236);
   color: var(--sn-ink);
   font-size: 14px;
   line-height: 1.7;
@@ -580,7 +580,7 @@
   display: flex;
   gap: 8px;
   margin: 24px 0;
-  border-bottom: 1px solid #dedad0;
+  border-bottom: 1px solid var(--shijing-rule, rgba(116, 94, 68, 0.17));
 }
 .studyTabs button {
   font: inherit;

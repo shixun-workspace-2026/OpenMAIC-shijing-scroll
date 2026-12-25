@@ -1,0 +1,25 @@
+.dialog { width: min(34rem, calc(100vw - 1.25rem)); max-height: calc(100dvh - 1rem); margin: auto;
+  padding: 1rem; border: 1px solid #bca97c; border-radius: .8rem; color: #28372f; background: #fffaf0;
+  font: 1rem/1.5 var(--shijing-sans); }
+.dialog::backdrop { background: #171e28ac; }
+.dialog h2 { font: 700 1.3rem var(--shijing-calligraphy); }
+.dialog p { margin-block: .65rem; }
+.heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.dialog button { min-height: 42px; padding: .35rem .66rem; border: 1px solid #c8b690; border-radius: .4rem; background: #fffaf0; cursor: pointer; }
+.dialog button:focus-visible { outline: 2px solid #a54936; outline-offset: 2px; }
+.dialog button:disabled { cursor: default; }
+.landscape { position: relative; isolation: isolate; aspect-ratio: 16/8; min-height: 116px;
+  background: #26344a url('/poetry/fengqiao-night.webp') 50% 47% / cover; border-radius: .45rem; overflow: hidden; }
+.landscape button { position: absolute; z-index: 1; background: #fffaf0e8; }
+.temple { top: 17%; left: 5%; }
+.boat { bottom: 19%; right: 8%; }
+.landscape[data-found='true']::after { content: ''; position: absolute; inset: 44% 27% auto 27%;
+  height: 4px; background: #f4ca7a; box-shadow: 0 0 12px #ffd991; transform-origin: left;
+  animation: bell 850ms ease-out both; rotate: 20deg; }
+@keyframes bell { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .landscape[data-found="true"]::after { animation: none; } }
+.dialog mark { background: none; color: inherit; }
+.dialog mark[data-found="true"] { background: #f8e4b4; color: #862e20; }
+.feedback { min-height: 1.5em; }
+.dialog textarea { display: block; width: 100%; margin: .4rem 0 .6rem; padding: .4rem; border: 1px solid #c8b690; }
+.dialog form button + button { margin-inline-start: .45rem; }

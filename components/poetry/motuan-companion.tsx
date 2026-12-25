@@ -124,6 +124,7 @@ export interface MotuanCompanionProps {
   readonly defaultBottomOffset?: number;
   /** Minimum distance from top edge so host top-left toolbars never get overlapped. */
   readonly minTopOffset?: number;
+  readonly compactAnchor?: HTMLElement | null;
   /** Classroom or page handoff callback ("请先生讲解") to summon Master Yunjian. */
   readonly onRequestYunjian?: () => void;
   /** Optional custom handoff prompt text inside the Motuan dialog. */
@@ -138,6 +139,7 @@ export function MotuanCompanion({
   defaultCorner = 'bottom-right',
   defaultBottomOffset = 20,
   minTopOffset = MOTUAN_MARGIN,
+  compactAnchor,
   onRequestYunjian,
   handoffPrompt = '想精读本节诗句或看批注？',
   handoffLabel = '请先生讲解',
@@ -195,7 +197,9 @@ export function MotuanCompanion({
     dockSide?: MotuanDockSide;
   } | null>(null);
 
-  const dockSide = placement?.dockSide;
+  const compact = !!compactAnchor && !!viewport &&
+    (viewport.width < 768 || (viewport.width < 1024 && viewport.height < 500));
+  const dockSide = compact ? undefined : placement?.dockSide;
   const scopeKey = hostSignal?.scopeKey;
 
   useEffect(() => {
@@ -645,7 +649,19 @@ export function MotuanCompanion({
 
   return createPortal(
     <>
-      {dockSide ? (
+      {compact && compactAnchor ? createPortal(
+        <button
+          type="button"
+          className={styles.compact}
+          aria-label={(panelOpen ? "收起" : "打开") + MOTUAN_NAME + "对话"}
+          aria-expanded={panelOpen}
+          aria-controls={panelOpen ? dialogId : undefined}
+          onClick={() => setPanelOpen((open) => !open)}
+        >
+          <img src={MOTUAN_IDLE_FALLBACK} alt="" />
+        </button>,
+        compactAnchor,
+      ) : dockSide ? (
         <button
           ref={restoreRef}
           type="button"
@@ -736,7 +752,13 @@ export function MotuanCompanion({
           role="dialog"
           aria-label={`${MOTUAN_NAME}陪伴小笺`}
           className={styles.panel}
-          style={panelBounds}
+          style={{
+            ...panelBounds,
+            ...(compact ? {
+              left: (viewport.width - panelWidth) / 2,
+              top: (viewport.height - panelHeight) / 2,
+            } : {}),
+          }}
           onKeyDown={(event) => {
             if (event.key !== 'Escape') return;
             event.stopPropagation();

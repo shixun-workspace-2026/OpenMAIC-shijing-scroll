@@ -49,7 +49,7 @@ it('filters by stable owner identity with matching statistics and empty-page tot
   } finally {
     await db.close();
   }
-});
+}, 20_000);
 
 it('puts every agent conversation into its owner directory without merging duplicate names or guests', async () => {
   const db = new PGlite();

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
-import { GEO_PHOTO_CATALOG } from '@/lib/poetry/geo-photo-catalog';
+import { lookupCuratedGeoPhotos } from '@/lib/poetry/geo-photo-catalog';
 import {
   PHOTO_POLICY_VERSION,
   matchesPhotoPoi,
@@ -71,7 +71,7 @@ export async function ensureGallerySchema(tx?: Queryable): Promise<void> {
   await globalGallery[SCHEMA];
 }
 export function curatedPhotos(profile: PhotoProfile): GeoPhoto[] {
-  return (GEO_PHOTO_CATALOG[profile.key] ?? []).map((p) => ({ ...p, id: photoId(p.imageUrl) }));
+  return lookupCuratedGeoPhotos(profile.key).map((p) => ({ ...p, id: photoId(p.imageUrl) }));
 }
 export function galleryPhotos(
   state: Pick<GalleryState, 'selected' | 'reviewed' | 'blocked' | 'expiresAt'>,

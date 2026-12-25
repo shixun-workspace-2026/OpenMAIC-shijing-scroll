@@ -22,7 +22,7 @@ export default function ReadingHome() {
             逐句读懂一首诗，听一段朗诵，再走进诗里的山水。古画作主题联读，并非诗作原有配图。
           </p>
         </header>
-        <div className={styles.grid}>
+        <div className={`${styles.grid} ${guide.plateGrid}`}>
           {readings.map((item) => (
             <ShijingLink
               key={item.id}

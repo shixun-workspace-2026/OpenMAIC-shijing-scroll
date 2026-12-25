@@ -72,9 +72,9 @@ export function AccessCodeModal({ open, onSuccess }: AccessCodeModalProps) {
               className="absolute inset-0 opacity-30 dark:opacity-20"
               style={{
                 backgroundImage: `
-                  radial-gradient(ellipse 80% 60% at 20% 40%, var(--primary) 0%, transparent 60%),
-                  radial-gradient(ellipse 60% 80% at 80% 20%, oklch(0.6 0.15 280) 0%, transparent 50%),
-                  radial-gradient(ellipse 50% 50% at 60% 80%, oklch(0.5 0.12 300) 0%, transparent 50%)
+                  radial-gradient(ellipse 80% 60% at 20% 40%, rgba(32, 63, 57, 0.16) 0%, transparent 60%),
+                  radial-gradient(ellipse 60% 80% at 80% 20%, rgba(139, 66, 54, 0.11) 0%, transparent 52%),
+                  radial-gradient(ellipse 50% 50% at 60% 80%, rgba(168, 146, 112, 0.14) 0%, transparent 52%)
                 `,
               }}
             />
@@ -124,7 +124,7 @@ export function AccessCodeModal({ open, onSuccess }: AccessCodeModalProps) {
                 animate={{ opacity: 1 }}
                 transition={{ delay: 0.25, duration: 0.4 }}
               >
-                OpenMAIC
+                诗境 · 书斋雅集
               </motion.p>
 
               {/* Form */}
@@ -172,7 +172,7 @@ export function AccessCodeModal({ open, onSuccess }: AccessCodeModalProps) {
                         animate={{ scale: 1 }}
                         transition={{ type: 'spring', stiffness: 300, damping: 20 }}
                       >
-                        <ShieldCheck className="h-4 w-4 text-emerald-500" />
+                        <ShieldCheck className="h-4 w-4 text-[#203f39]" />
                       </motion.div>
                     ) : (
                       <ArrowRight className="h-4 w-4" />

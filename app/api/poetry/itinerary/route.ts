@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getOrGeneratePoetItinerary } from '@/lib/server/poetry-itinerary';
+import { consumeApiRateLimit } from '@/lib/server/api-rate-limit';
+import {
+  getOrGeneratePoetItinerary,
+  ItineraryAuthRequiredError,
+} from '@/lib/server/poetry-itinerary';
+import { getSessionUserFromHeaders } from '@/lib/server/shijing-auth';
 
 export const runtime = 'nodejs';
 
@@ -8,11 +13,34 @@ export async function GET(request: NextRequest) {
   if (!poet || poet.length > 24) {
     return NextResponse.json({ error: '请输入有效的诗人姓名。' }, { status: 400 });
   }
+  const limited = consumeApiRateLimit(request, {
+    bucket: 'poetry-itinerary-get',
+    max: 30,
+    windowMs: 60_000,
+    message: '查询行迹过于频繁，请稍后再试。',
+  });
+  if (limited) return limited;
+
+  const isMultiUser =
+    process.env.OWNER_SINGLE_USER !== 'true' && Boolean(process.env.DATABASE_URL?.trim());
+  const sessionUser = isMultiUser ? await getSessionUserFromHeaders(request.headers) : null;
+  const allowGenerate = !isMultiUser || Boolean(sessionUser);
+
   try {
-    const data = await getOrGeneratePoetItinerary(request, poet, request.nextUrl.searchParams.get('dynasty')?.trim() ?? '');
+    const data = await getOrGeneratePoetItinerary(
+      request,
+      poet,
+      request.nextUrl.searchParams.get('dynasty')?.trim() ?? '',
+      { allowGenerate },
+    );
     return NextResponse.json(data, { status: 200 });
   } catch (error) {
-    const message = error instanceof Error ? error.message : '未能梳理该诗人的生平行迹，请稍后重试。';
-    return NextResponse.json({ error: message }, { status: 500 });
+    if (error instanceof ItineraryAuthRequiredError) {
+      return NextResponse.json({ error: error.message }, { status: 401 });
+    }
+    return NextResponse.json(
+      { error: '暂未能梳理该诗人的生平行迹，您可先浏览精选名家或稍后再试。' },
+      { status: 502 },
+    );
   }
 }

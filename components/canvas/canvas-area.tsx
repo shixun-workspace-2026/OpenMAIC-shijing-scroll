@@ -271,7 +271,7 @@ export function CanvasArea({
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.3 }}
-                className="absolute inset-0 z-[102] flex items-center justify-center pointer-events-none"
+                className="absolute inset-0 z-[15] flex items-center justify-center pointer-events-none"
               >
                 <motion.div
                   className="opacity-50 group-hover/canvas:opacity-100 transition-opacity duration-300 pointer-events-auto cursor-pointer"
@@ -294,10 +294,10 @@ export function CanvasArea({
                         ease: 'easeInOut',
                       },
                     }}
-                    className="w-20 h-20 rounded-full bg-white/95 dark:bg-gray-800/95 flex items-center justify-center shadow-[0_4px_30px_rgba(147,51,234,0.15),inset_0_0_0_1px_rgba(233,213,255,0.5)] dark:shadow-[0_4px_30px_rgba(147,51,234,0.3),inset_0_0_0_1px_rgba(126,34,206,0.3)]"
+                    className="w-20 h-20 rounded-full bg-[#fcfaf4]/95 dark:bg-[#242c28]/95 flex items-center justify-center shadow-[0_6px_28px_rgba(32,63,57,0.18),inset_0_0_0_1px_rgba(138,114,82,0.38)]"
                     style={{ willChange: 'transform' }}
                   >
-                    <Play className="w-7 h-7 text-purple-600 dark:text-purple-400 fill-purple-600/90 dark:fill-purple-400/90 ml-0.5" />
+                    <Play className="w-7 h-7 text-[#203f39] dark:text-[#b4c8bc] fill-[#203f39]/90 dark:fill-[#b4c8bc]/90 ml-0.5" />
                   </motion.div>
                 </motion.div>
               </motion.div>

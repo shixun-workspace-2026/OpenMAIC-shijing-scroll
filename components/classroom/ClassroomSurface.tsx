@@ -36,8 +36,9 @@ import { useNarrationAdoption } from '@/lib/audio/use-narration-adoption';
 import { createLogger } from '@/lib/logger';
 import { MediaStageProvider } from '@/lib/contexts/media-stage-context';
 import { useI18n } from '@/lib/hooks/use-i18n';
-import { FileQuestion, Loader2 } from 'lucide-react';
+import { FileQuestion, Loader2, BookOpen, Home } from 'lucide-react';
 import Link from 'next/link';
+import { SampleClassroomButton } from '@/components/poetry/sample-classroom-button';
 import { useAgentRegistry } from '@/lib/orchestration/registry/store';
 import { defaultClassroomLoadDeps, runClassroomLoad } from '@/lib/classroom/load-classroom';
 import {
@@ -321,10 +322,10 @@ function ClassroomSurfaceContent({
           {view === 'loading' && variant === 'pane' ? (
             <PaneLoadingSurface label={t('common.loadingClassroom')} />
           ) : view === 'loading' ? (
-            <div className="flex-1 flex items-center justify-center bg-gray-50 dark:bg-gray-900">
-              <div className="flex flex-col items-center gap-3 text-muted-foreground">
-                <Loader2 className="h-8 w-8 animate-spin" />
-                <p>{t('common.loadingClassroom')}</p>
+            <div className="flex-1 flex items-center justify-center bg-[#f7f3e9] text-[#252e29]">
+              <div className="flex flex-col items-center gap-3 text-[#5c635b]">
+                <Loader2 className="h-8 w-8 animate-spin text-[#8b4236]" />
+                <p className="font-serif tracking-wider">{t('common.loadingClassroom')}</p>
               </div>
             </div>
           ) : view === 'not-found' ? (
@@ -333,28 +334,50 @@ function ClassroomSurfaceContent({
             // the answer. One message for "deleted" and for "never existed" —
             // see the state's declaration.
             <div
-              className="flex-1 flex items-center justify-center bg-gray-50 dark:bg-gray-900"
+              className="flex-1 flex items-center justify-center bg-[#f7f3e9] text-[#252e29]"
               data-testid="classroom-not-found"
             >
-              <div className="flex flex-col items-center gap-3 text-center max-w-md px-6">
-                <FileQuestion className="h-10 w-10 text-muted-foreground" />
-                <p className="text-lg font-medium">{t('classroom.notFound')}</p>
-                <p className="text-sm text-muted-foreground">{t('classroom.notFoundDesc')}</p>
-                <Link
-                  href="/"
-                  className="mt-2 px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90"
+              <div className="flex flex-col items-center gap-4 text-center max-w-md px-8 py-9 rounded-2xl border border-[#745e44]/20 bg-[#fcfaf4] shadow-[0_12px_36px_rgba(37,46,41,0.06)]">
+                <span
+                  aria-hidden="true"
+                  className="inline-grid place-items-center w-12 h-12 rounded-xl bg-[#8b4236]/10 text-[#8b4236]"
                 >
-                  {t('classroom.backToHome')}
-                </Link>
+                  <FileQuestion className="h-6 w-6" />
+                </span>
+                <div className="space-y-1.5">
+                  <p className="text-xl font-serif font-semibold tracking-wide text-[#252e29]">
+                    暂未找到这节诗课
+                  </p>
+                  <p className="text-sm leading-relaxed text-[#5c635b]">
+                    该诗课可能已被移除，或属于切换账号前的游客会话。你可前往书斋认领游客创作，或直接重开《枫桥夜泊》样课。
+                  </p>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center justify-center gap-2.5">
+                  <SampleClassroomButton label="打开《枫桥夜泊》样课" />
+                  <Link
+                    href="/mine"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[#745e44]/25 bg-[#f7f3e9] text-sm font-medium text-[#203f39] hover:border-[#8b4236]/50 hover:text-[#8b4236] transition-colors"
+                  >
+                    <BookOpen className="h-4 w-4" aria-hidden="true" />
+                    我的书斋
+                  </Link>
+                  <Link
+                    href="/"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm text-[#5c635b] hover:text-[#252e29] transition-colors"
+                  >
+                    <Home className="h-4 w-4" aria-hidden="true" />
+                    {t('classroom.backToHome')}
+                  </Link>
+                </div>
               </div>
             </div>
           ) : view === 'error' ? (
             <div
-              className="flex-1 flex items-center justify-center bg-gray-50 dark:bg-gray-900"
+              className="flex-1 flex items-center justify-center bg-[#f7f3e9] text-[#252e29]"
               data-testid="classroom-load-error"
             >
-              <div className="text-center">
-                <p className="text-destructive mb-4">
+              <div className="text-center max-w-md px-8 py-8 rounded-2xl border border-[#745e44]/20 bg-[#fcfaf4] shadow-[0_12px_36px_rgba(37,46,41,0.06)]">
+                <p className="text-[#8b4236] font-medium mb-3">
                   {loadUnavailable ? (
                     t('classroom.loadUnavailable')
                   ) : (
@@ -365,13 +388,13 @@ function ClassroomSurfaceContent({
                   )}
                 </p>
                 {loadUnavailable ? (
-                  <p className="mb-4 text-sm text-muted-foreground">
+                  <p className="mb-4 text-sm text-[#5c635b]">
                     {t('classroom.loadUnavailableDesc')}
                   </p>
                 ) : null}
                 <button
                   onClick={retryClassroom}
-                  className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90"
+                  className="px-5 py-2 bg-[#203f39] text-[#fcfaf4] rounded-full text-sm font-medium hover:bg-[#18312c] transition-colors cursor-pointer"
                 >
                   {t('common.retry')}
                 </button>

@@ -125,3 +125,27 @@ it('cancels a previous focus return when the user immediately opens another pick
   expect(frames.size).toBe(0);
   expect(host.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('选择map');
 });
+
+it('reuses the existing content picker from the new poem toolbar button', async () => {
+  await click('发送古诗卡片');
+  expect(host.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe('选择poem');
+  await click('确认选中内容');
+  expect(host.textContent).toContain('夜半钟声到客船。');
+  expect(socialPost).not.toHaveBeenCalled();
+});
+
+it('sends an uploaded image while retaining the recipient card draft', async () => {
+  await type('稍后发送的附言');
+  await attach();
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+    url: '/api/poetry/social/media/media12345', width: 100, height: 80,
+  })));
+  const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+  Object.defineProperty(input, 'files', { configurable: true, value: [new File(['image'], 'test.png', { type: 'image/png' })] });
+  await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })));
+  const payload = vi.mocked(socialPost).mock.calls[0][0] as { text: string; target: string };
+  expect(payload.target).toBe('friend-a');
+  expect(payload.text).toContain('[图片:/api/poetry/social/media/media12345|100x80]');
+  expect(host.querySelector('textarea')!.value).toBe('稍后发送的附言');
+  expect(host.textContent).toContain('夜半钟声到客船。');
+});

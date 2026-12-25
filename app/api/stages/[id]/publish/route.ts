@@ -11,6 +11,7 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
 import { isServerPersistenceConfigured } from '@/lib/config/feature-flags';
+import { requireSameOriginWrite } from '@/lib/server/api-rate-limit';
 import { setStagePublished } from '@/lib/persistence/stage-meta';
 import { getStageAccessDb, resolveStageAccess } from '@/lib/server/stage-access';
 import { OWNER_ROLES, principalHasRole } from '@/lib/server/identity/types';
@@ -22,6 +23,8 @@ type Params = { params: Promise<{ id: string }> };
 
 export async function POST(req: NextRequest, { params }: Params) {
   if (!isServerPersistenceConfigured()) return new Response('Not found', { status: 404 });
+  const csrf = requireSameOriginWrite(req);
+  if (csrf) return csrf;
 
   return withRequestOwner(req, async (principal, responseHeaders) => {
     const { id: stageId } = await params;

@@ -769,11 +769,11 @@ export function Roundtable({
   const referencePill = elementReferencePill ? (
     <div
       data-testid="slide-element-reference-pill"
-      className="pointer-events-auto flex max-w-[min(520px,calc(100cqw-3rem))] items-center gap-2 rounded-full border border-violet-200 bg-white/95 px-3 py-1.5 text-xs shadow-lg backdrop-blur dark:border-violet-700 dark:bg-gray-900/95"
+      className="pointer-events-auto flex max-w-[min(520px,calc(100cqw-3rem))] items-center gap-2 rounded-full border border-[#ded8ca] bg-[#fcfaf4]/95 px-3 py-1.5 text-xs shadow-lg backdrop-blur"
       onClick={(event) => event.stopPropagation()}
     >
-      <Quote className="h-3.5 w-3.5 shrink-0 text-violet-600 dark:text-violet-400" />
-      <span className="shrink-0 font-semibold text-violet-700 dark:text-violet-300">
+      <Quote className="h-3.5 w-3.5 shrink-0 text-[#8b4236]" />
+      <span className="shrink-0 font-semibold text-[#203f39]">
         {elementReferencePill.sceneLabel} · {elementReferencePill.elementType} ·
       </span>
       <span className="min-w-0 truncate text-gray-600 dark:text-gray-300">
@@ -1358,10 +1358,10 @@ export function Roundtable({
             )}
           >
             {/* Decorative Element (Top) */}
-            <div className="absolute top-0 inset-x-0 h-16 bg-gradient-to-b from-purple-50/50 dark:from-purple-900/10 to-transparent pointer-events-none" />
-            <div className="absolute top-3 inset-x-0 flex flex-col items-center justify-center gap-1 opacity-10 pointer-events-none">
-              <BookOpen size={20} className="text-purple-900 dark:text-purple-100" />
-              <div className="w-8 h-0.5 bg-purple-900 dark:bg-purple-100 rounded-full" />
+            <div className="absolute top-0 inset-x-0 h-16 bg-gradient-to-b from-[#f2ebdc]/70 to-transparent pointer-events-none" />
+            <div className="absolute top-3 inset-x-0 flex flex-col items-center justify-center gap-1 opacity-15 pointer-events-none">
+              <BookOpen size={20} className="text-[#203f39]" />
+              <div className="w-8 h-0.5 bg-[#8b4236] rounded-full" />
             </div>
 
             {/* Main Content */}
@@ -1384,10 +1384,8 @@ export function Roundtable({
                           className={cn(
                             'absolute inset-0 rounded-full border-2 transition-all duration-500',
                             activeRole === 'teacher'
-                              ? teacherAvatar.includes('/poetry/characters/yunjian/')
-                                ? 'border-[#315246] dark:border-emerald-400 shadow-[0_0_12px_rgba(49,82,70,0.3)]'
-                                : 'border-purple-500 dark:border-purple-400 shadow-[0_0_12px_rgba(168,85,247,0.4)]'
-                              : 'border-gray-200 dark:border-gray-700 group-hover:border-[#315246]/60 dark:group-hover:border-purple-600',
+                              ? 'border-[#315246] shadow-[0_0_10px_rgba(49,82,70,0.28)]'
+                              : 'border-[#ded8ca] group-hover:border-[#315246]/60',
                           )}
                         />
 
@@ -1400,8 +1398,8 @@ export function Roundtable({
                         </div>
 
                         {activeRole === 'teacher' && (
-                          <div className="absolute -right-0.5 top-0.5 w-4 h-4 bg-green-500 dark:bg-green-400 rounded-full border-2 border-white dark:border-gray-800 flex items-center justify-center z-20">
-                            <div className="w-1 h-1 bg-white rounded-full animate-pulse" />
+                          <div className="absolute -right-0.5 top-0.5 w-3.5 h-3.5 bg-[#8b4236] rounded-full border-2 border-[#fcfaf4] flex items-center justify-center z-20">
+                            <div className="w-1 h-1 bg-[#fcfaf4] rounded-full animate-pulse" />
                           </div>
                         )}
                       </div>
@@ -1410,10 +1408,8 @@ export function Roundtable({
                         className={cn(
                           'max-w-[80px] truncate px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase border shadow-sm transition-all duration-300 bg-white/90 dark:bg-gray-800/90',
                           activeRole === 'teacher' && !speakingStudent
-                            ? teacherAvatar.includes('/poetry/characters/yunjian/')
-                              ? 'text-[#315246] dark:text-emerald-300 border-[#dedfd7] dark:border-emerald-700'
-                              : 'text-purple-600 dark:text-purple-400 border-purple-200 dark:border-purple-700'
-                            : 'text-gray-400 dark:text-gray-500 border-gray-100 dark:border-gray-700 group-hover:text-[#315246] dark:group-hover:text-purple-400 group-hover:border-[#dedfd7] dark:group-hover:border-purple-600',
+                            ? 'text-[#203f39] border-[#d6cfc0]'
+                            : 'text-[#69746e] border-[#e6e0d4] group-hover:text-[#203f39] group-hover:border-[#cfc7b8]',
                         )}
                       >
                         {teacherName}
@@ -1442,7 +1438,7 @@ export function Roundtable({
                               <span
                                 className="inline-block text-[10px] leading-tight px-1.5 py-0.5 rounded-full text-white mt-0.5"
                                 style={{
-                                  backgroundColor: teacherConfig?.color || '#8b5cf6',
+                                  backgroundColor: teacherConfig?.color || '#203f39',
                                 }}
                               >
                                 {t('settings.agentRoles.teacher')}
@@ -1543,7 +1539,7 @@ export function Roundtable({
                   >
                     <div
                       data-testid="roundtable-non-presentation-input-panel"
-                      className="relative w-fit max-w-[85%] sm:max-w-[65%] min-w-[200px] sm:min-w-[300px] bg-white/90 dark:bg-gray-800/90 backdrop-blur-md p-2 pr-2 rounded-2xl rounded-br-none shadow-2xl border border-purple-200 dark:border-purple-700 flex items-end gap-2 ring-1 ring-purple-100/50 dark:ring-purple-800/50"
+                      className="relative w-fit max-w-[85%] sm:max-w-[65%] min-w-[200px] sm:min-w-[300px] bg-[#fcfaf4]/95 backdrop-blur-md p-2 pr-2 rounded-2xl rounded-br-none shadow-2xl border border-[#ded8ca] flex items-end gap-2 ring-1 ring-[#8b4236]/15"
                     >
                       <div className="pl-4 flex-1 py-1 min-w-0">
                         <textarea
@@ -1571,7 +1567,7 @@ export function Roundtable({
                           'p-2.5 text-white rounded-xl transition shadow-md mb-0.5 shrink-0',
                           isSendCooldown
                             ? 'bg-gray-400 dark:bg-gray-600 cursor-not-allowed shadow-gray-200 dark:shadow-gray-900/50'
-                            : 'bg-purple-600 hover:bg-purple-700 dark:bg-purple-500 dark:hover:bg-purple-600 shadow-purple-200 dark:shadow-purple-900/50',
+                            : 'bg-[#203f39] hover:bg-[#17302b] shadow-[#203f39]/20',
                         )}
                       >
                         {isSendCooldown ? (
@@ -1600,13 +1596,13 @@ export function Roundtable({
                     className="absolute right-4 top-1/2 -translate-y-1/2 z-30 flex items-center gap-4 pr-2 pointer-events-none"
                   >
                     <div className="flex flex-col-reverse items-end gap-1 mr-[-10px] relative z-20">
-                      <div className="flex items-center gap-0.5 h-8 px-2 py-1.5 bg-white/80 dark:bg-gray-800/80 backdrop-blur-md rounded-xl border border-purple-100 dark:border-purple-800 shadow-sm">
-                        <VoiceWaveformBars barClassName="bg-gradient-to-t from-purple-500 to-indigo-600 dark:from-purple-400 dark:to-indigo-500" />
+                      <div className="flex items-center gap-0.5 h-8 px-2 py-1.5 bg-[#fcfaf4]/90 backdrop-blur-md rounded-xl border border-[#ded8ca] shadow-sm">
+                        <VoiceWaveformBars barClassName="bg-gradient-to-t from-[#203f39] to-[#8b4236]" />
                       </div>
                       <motion.div
                         initial={{ opacity: 0, x: 10 }}
                         animate={{ opacity: 1, x: 0 }}
-                        className="text-[10px] font-bold tracking-widest text-purple-600 dark:text-purple-400 uppercase bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm px-2 py-0.5 rounded-full shadow-sm border border-purple-100/50 dark:border-purple-800/50 mr-1"
+                        className="text-[10px] font-bold tracking-widest text-[#8b4236] uppercase bg-[#fcfaf4]/95 backdrop-blur-sm px-2 py-0.5 rounded-full shadow-sm border border-[#ded8ca] mr-1"
                       >
                         {isProcessing ? t('roundtable.processing') : t('roundtable.listening')}
                       </motion.div>
@@ -1616,12 +1612,12 @@ export function Roundtable({
                       className="pointer-events-auto relative group cursor-pointer"
                       onClick={handleToggleVoice}
                     >
-                      <div className="relative w-16 h-16 rounded-full bg-gradient-to-br from-purple-600 to-indigo-700 dark:from-purple-500 dark:to-indigo-600 shadow-[0_4px_20px_rgba(147,51,234,0.3)] flex items-center justify-center z-20 group-hover:scale-105 transition-transform duration-300 border border-white/20 dark:border-white/10">
-                        <Mic className="w-6 h-6 text-white" />
+                      <div className="relative w-16 h-16 rounded-full bg-gradient-to-br from-[#203f39] to-[#8b4236] shadow-[0_4px_20px_rgba(32,63,57,0.3)] flex items-center justify-center z-20 group-hover:scale-105 transition-transform duration-300 border border-[#fcfaf4]/25">
+                        <Mic className="w-6 h-6 text-[#fcfaf4]" />
                       </div>
-                      <div className="absolute inset-0 rounded-full border-2 border-purple-500 dark:border-purple-400 opacity-40 animate-[ping_2s_ease-in-out_infinite] z-10" />
-                      <div className="absolute inset-0 rounded-full border border-indigo-400 dark:border-indigo-300 opacity-20 animate-[ping_3s_ease-in-out_infinite_0.5s] z-10" />
-                      <div className="absolute inset-0 bg-purple-600 dark:bg-purple-500 blur-2xl opacity-20 group-hover:opacity-40 transition-opacity z-0" />
+                      <div className="absolute inset-0 rounded-full border-2 border-[#8b4236] opacity-40 animate-[ping_2s_ease-in-out_infinite] z-10" />
+                      <div className="absolute inset-0 rounded-full border border-[#203f39] opacity-20 animate-[ping_3s_ease-in-out_infinite_0.5s] z-10" />
+                      <div className="absolute inset-0 bg-[#203f39] blur-2xl opacity-15 group-hover:opacity-30 transition-opacity z-0" />
                     </div>
                   </motion.div>
                 )}
@@ -1897,43 +1893,37 @@ export function Roundtable({
                           onPlayPause?.();
                         }}
                         className={cn(
-                          'relative px-4 pt-2 pb-3 rounded-2xl text-[15px] leading-relaxed transition-all [[data-dragging=true]_&]:transition-none border w-[min(var(--dock-bubble-width,420px),calc(100%-3rem))] group/bubble flex flex-col min-h-[var(--dock-bubble-min,0px)] max-h-[var(--dock-bubble-max,110px)]',
+                          'relative px-4 pt-2.5 pb-3 rounded-2xl text-[14.5px] leading-relaxed transition-all [[data-dragging=true]_&]:transition-none border w-[min(max(var(--dock-bubble-width,560px),520px),calc(100%-2.5rem))] group/bubble flex flex-col min-h-[var(--dock-bubble-min,0px)] max-h-[max(var(--dock-bubble-max,142px),142px)]',
                           bubbleRole === 'teacher' ? 'pl-4 pr-10' : 'pl-4 pr-10',
                           bubbleRole === 'user'
-                            ? 'bg-purple-600/95 dark:bg-purple-500/95 backdrop-blur-sm border-purple-400/40 dark:border-purple-300/40 text-white rounded-br-sm shadow-md shadow-purple-300/30 dark:shadow-purple-800/30'
+                            ? 'bg-[#203f39] backdrop-blur-sm border-[#203f39]/60 text-[#fcfaf4] rounded-br-sm shadow-md shadow-[#203f39]/20'
                             : bubbleRole === 'agent'
                               ? cn(
-                                  'bg-blue-50/95 dark:bg-blue-950/60 backdrop-blur-sm border-blue-200/60 dark:border-blue-800/60 text-gray-700 dark:text-gray-200 rounded-br-sm shadow-sm',
+                                  'bg-[#f2ece0]/95 backdrop-blur-sm border-[#ded8ca] text-[#252e29] rounded-br-sm shadow-sm',
                                   (isInLiveFlow || isTopicPending) &&
                                     'hover:shadow-md cursor-pointer',
                                 )
-                              : 'bg-white dark:bg-gray-800 border-gray-100 dark:border-gray-700 text-gray-700 dark:text-gray-200 rounded-bl-sm shadow-sm hover:shadow-md cursor-pointer',
+                              : 'bg-[#fcfaf4] border-[#ded8ca] text-[#252e29] rounded-bl-sm shadow-sm hover:shadow-md cursor-pointer',
                         )}
                       >
                         {bubbleRole &&
+                          bubbleRole !== 'teacher' &&
                           (() => {
                             const bubbleAvatar =
                               bubbleRole === 'user'
                                 ? userAvatar
-                                : bubbleRole === 'agent'
-                                  ? speakingStudent?.avatar || userAvatar
-                                  : teacherAvatar;
+                                : speakingStudent?.avatar || userAvatar;
                             return (
                               <div
-                                className={cn(
-                                  'absolute -top-2.5 z-20 pointer-events-none select-none',
-                                  bubbleRole === 'teacher' ? '-left-2.5' : '-right-2.5',
-                                )}
+                                className="absolute -top-2.5 -right-2.5 z-20 pointer-events-none select-none"
                                 title={bubbleName}
                               >
                                 <div
                                   className={cn(
                                     'w-6 h-6 rounded-full overflow-hidden border-2 shadow-sm',
                                     bubbleRole === 'user'
-                                      ? 'border-purple-400 dark:border-purple-500'
-                                      : bubbleRole === 'agent'
-                                        ? 'border-blue-300 dark:border-blue-600'
-                                        : 'border-purple-200 dark:border-purple-700',
+                                      ? 'border-[#203f39]'
+                                      : 'border-[#8b4236]/50',
                                   )}
                                 >
                                   <AvatarDisplay src={bubbleAvatar} alt={bubbleName} />
@@ -1942,7 +1932,7 @@ export function Roundtable({
                             );
                           })()}
 
-                        <div ref={bubbleScrollRef} className="overflow-y-auto scrollbar-hide">
+                        <div ref={bubbleScrollRef} className="overflow-y-auto pr-1 [scrollbar-width:thin]">
                           {/* Agent name + audio indicator + quick notebook excerpt header */}
                           {bubbleRole !== 'user' && bubbleName && (
                             <div className="flex items-center justify-between gap-2 mb-0.5">
@@ -2059,32 +2049,32 @@ export function Roundtable({
                           (() => {
                             const btnState = playbackView?.buttonState ?? 'none';
                             const barsColor =
-                              bubbleRole === 'agent' ? 'bg-blue-500' : 'bg-purple-500';
+                              bubbleRole === 'agent' ? 'bg-[#8b4236]' : 'bg-[#203f39]';
 
                             if (btnState === 'none') return null;
 
                             if (btnState === 'play') {
                               return (
-                                <div className="absolute right-2.5 bottom-2.5 p-1.5 rounded-full bg-gray-50/80 dark:bg-gray-700/80 hover:bg-purple-100 dark:hover:bg-purple-900/50 group-hover/bubble:bg-purple-100 dark:group-hover/bubble:bg-purple-900/50 transition-all duration-300 cursor-pointer">
-                                  <Play className="w-3.5 h-3.5 text-gray-400 dark:text-gray-500 hover:text-purple-600 dark:hover:text-purple-400 group-hover/bubble:text-purple-600 dark:group-hover/bubble:text-purple-400 ml-0.5" />
+                                <div className="absolute right-2.5 bottom-2.5 p-1.5 rounded-full bg-[#f2ebdc]/90 hover:bg-[#e8dfcf] group-hover/bubble:bg-[#e8dfcf] transition-all duration-300 cursor-pointer">
+                                  <Play className="w-3.5 h-3.5 text-[#5c635b] group-hover/bubble:text-[#203f39] ml-0.5" />
                                 </div>
                               );
                             }
 
                             if (btnState === 'restart') {
                               return (
-                                <div className="absolute right-2.5 bottom-2.5 p-1.5 rounded-full bg-gray-50/80 dark:bg-gray-700/80 hover:bg-purple-100 dark:hover:bg-purple-900/50 group-hover/bubble:bg-purple-100 dark:group-hover/bubble:bg-purple-900/50 transition-all duration-300 cursor-pointer">
-                                  <Repeat className="w-3.5 h-3.5 text-gray-400 dark:text-gray-500 hover:text-purple-600 dark:hover:text-purple-400 group-hover/bubble:text-purple-600 dark:group-hover/bubble:text-purple-400" />
+                                <div className="absolute right-2.5 bottom-2.5 p-1.5 rounded-full bg-[#f2ebdc]/90 hover:bg-[#e8dfcf] group-hover/bubble:bg-[#e8dfcf] transition-all duration-300 cursor-pointer">
+                                  <Repeat className="w-3.5 h-3.5 text-[#5c635b] group-hover/bubble:text-[#203f39]" />
                                 </div>
                               );
                             }
 
                             // btnState === 'bars'
                             return (
-                              <div className="absolute right-2.5 bottom-2.5 p-1.5 rounded-full bg-gray-50/80 dark:bg-gray-700/80 group-hover/bubble:bg-purple-100 dark:group-hover/bubble:bg-purple-900/50 transition-all duration-300">
+                              <div className="absolute right-2.5 bottom-2.5 p-1.5 rounded-full bg-[#f2ebdc]/90 group-hover/bubble:bg-[#e8dfcf] transition-all duration-300">
                                 {isDiscussionPaused ? (
                                   /* Paused: static Play icon */
-                                  <Play className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 group-hover/bubble:text-purple-600 dark:group-hover/bubble:text-purple-400 ml-0.5" />
+                                  <Play className="w-3.5 h-3.5 text-[#8b4236] group-hover/bubble:text-[#203f39] ml-0.5" />
                                 ) : (
                                   <>
                                     {/* Breathing bars — visible by default, hidden on hover */}
@@ -2115,7 +2105,7 @@ export function Roundtable({
                                       />
                                     </div>
                                     {/* Pause icon on hover */}
-                                    <Pause className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400 hidden group-hover/bubble:block" />
+                                    <Pause className="w-3.5 h-3.5 text-[#203f39] hidden group-hover/bubble:block" />
                                   </>
                                 )}
                               </div>

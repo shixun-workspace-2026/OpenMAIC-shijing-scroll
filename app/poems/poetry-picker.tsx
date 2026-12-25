@@ -114,7 +114,7 @@ export function PoetryPicker({ initial, facets }: Props) {
 
   useEffect(() => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
+    const timer = setTimeout(() => controller.abort(), 30000);
     let active = true;
     void fetch('/api/poetry?' + terms, { signal: controller.signal })
       .then(async (response) => {
@@ -124,8 +124,9 @@ export function PoetryPicker({ initial, facets }: Props) {
       .then((data) => {
         if (active) setSearchState({ key: requestKey, result: data });
       })
-      .catch(() => {
-        if (active) setSearchState({ key: requestKey, result: null });
+      .catch((cause) => {
+        if (!active || (cause instanceof DOMException && cause.name === 'AbortError')) return;
+        setSearchState({ key: requestKey, result: null });
       })
       .finally(() => clearTimeout(timer));
     return () => {
@@ -138,7 +139,7 @@ export function PoetryPicker({ initial, facets }: Props) {
   useEffect(() => {
     if (!selectedId) return;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
+    const timer = setTimeout(() => controller.abort(), 30000);
     let active = true;
     void fetch('/api/poetry?' + new URLSearchParams({ id: selectedId }), {
       signal: controller.signal,
@@ -151,8 +152,9 @@ export function PoetryPicker({ initial, facets }: Props) {
       .then((poem) => {
         if (active) setDetailState({ id: detailKey, poem });
       })
-      .catch(() => {
-        if (active) setDetailState({ id: detailKey, poem: null });
+      .catch((cause) => {
+        if (!active || (cause instanceof DOMException && cause.name === 'AbortError')) return;
+        setDetailState({ id: detailKey, poem: null });
       })
       .finally(() => clearTimeout(timer));
     return () => {
@@ -306,7 +308,7 @@ export function PoetryPicker({ initial, facets }: Props) {
           <input
             type="search"
             aria-label="诗名、作者或诗句"
-            placeholder="输入诗名、作者，或记得的一句"
+            placeholder="搜诗名、作者或诗句"
             value={draft}
             maxLength={100}
             disabled={pending}
@@ -726,28 +728,30 @@ export function PoetryPicker({ initial, facets }: Props) {
                     <ArrowRight size={17} />
                   )}
                 </button>
+                {selected && (
+                  <Link
+                    href={'/poems/' + selected.id + '?' + new URLSearchParams({ catalog: href })}
+                    className={styles.secondary}
+                  >
+                    <BookOpen size={15} aria-hidden="true" />
+                    独立读原诗
+                  </Link>
+                )}
                 {isSample && (
                   <SampleClassroomButton label="进入完整样课" className={styles.secondary} />
                 )}
               </div>
-              {selected && (
+              {selected && authorHref && (
                 <nav className={styles.readingLinks} aria-label="此篇相关入口">
                   <Link
-                    href={'/poems/' + selected.id + '?' + new URLSearchParams({ catalog: href })}
+                    href={
+                      authorHref +
+                      (authorHref.includes('?') ? '&' : '?') +
+                      new URLSearchParams({ catalog: href })
+                    }
                   >
-                    独立读原诗
+                    查看诗人小传
                   </Link>
-                  {authorHref && (
-                    <Link
-                      href={
-                        authorHref +
-                        (authorHref.includes('?') ? '&' : '?') +
-                        new URLSearchParams({ catalog: href })
-                      }
-                    >
-                      查看诗人
-                    </Link>
-                  )}
                 </nav>
               )}
               {error && (

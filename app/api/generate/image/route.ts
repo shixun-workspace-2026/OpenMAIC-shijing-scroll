@@ -32,6 +32,7 @@ import {
 import { requestWorkspaceId } from '@/lib/server/model-config/runtime';
 import type { ImageProviderId, ImageGenerationOptions } from '@/lib/media/types';
 import { createLogger } from '@/lib/logger';
+import { consumeApiRateLimit, requireSameOriginWrite } from '@/lib/server/api-rate-limit';
 import { apiError, apiSuccess, type ApiErrorCode } from '@/lib/server/api-response';
 import { validateClientBaseUrl } from '@/lib/server/ssrf-guard';
 import { StepRefusal } from '@/lib/server/generation/steps/context';
@@ -45,6 +46,16 @@ const REFUSAL_RESPONSES: Record<ImageRefusal, [ApiErrorCode, number]> = {
 };
 
 export async function POST(request: NextRequest) {
+  const csrf = requireSameOriginWrite(request);
+  if (csrf) return csrf;
+  const limited = consumeApiRateLimit(request, {
+    bucket: 'generate-image',
+    max: 12,
+    windowMs: 60_000,
+    message: '画作生成过于频繁，请稍后再试。',
+  });
+  if (limited) return limited;
+
   try {
     const body = (await request.json()) as ImageGenerationOptions;
 

@@ -19,7 +19,7 @@ export default function PoetsChatDirectory() {
               verse={poet.verse}
               className={styles.card}
             >
-              <img src={`/poetry/scroll/poets/${poet.slug}.webp`} alt="" />
+              <img src={`/poetry/scroll/poets/${poet.slug}.webp`} alt={`${poet.name}水墨小像`} />
               <h2>{poet.name}</h2>
               <p>
                 {poet.dynasty} · 《{poet.work}》

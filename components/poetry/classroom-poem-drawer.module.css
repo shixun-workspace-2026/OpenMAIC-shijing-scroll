@@ -2,7 +2,7 @@
   position: absolute;
   top: 16px;
   left: 0;
-  z-index: 32;
+  z-index: 60;
   pointer-events: none;
   --pd-paper: #faf7f0;
   --pd-surface: #fffdf8;
@@ -88,8 +88,8 @@
 .drawer {
   pointer-events: auto;
   position: relative;
-  width: 248px;
-  max-height: min(410px, calc(100vh - 340px));
+  width: 228px;
+  max-height: min(490px, calc(100vh - 250px));
   min-height: 200px;
   display: flex;
   flex-direction: column;

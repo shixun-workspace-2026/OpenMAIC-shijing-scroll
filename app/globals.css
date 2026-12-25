@@ -139,6 +139,32 @@
 body[data-shijing='true'] {
   --font-sans: var(--shijing-calligraphy);
   --font-serif: var(--shijing-calligraphy);
+  --background: #f7f3e9;
+  --foreground: #252e29;
+  --card: #fcfaf4;
+  --card-foreground: #252e29;
+  --popover: #fcfaf4;
+  --popover-foreground: #252e29;
+  --primary: #203f39;
+  --primary-foreground: #fcfaf4;
+  --secondary: #efe7d8;
+  --secondary-foreground: #252e29;
+  --muted: #f2ebdc;
+  --muted-foreground: #5c635b;
+  --accent: #f3e8dd;
+  --accent-foreground: #252e29;
+  --destructive: #8b4236;
+  --border: rgba(116, 94, 68, 0.22);
+  --input: rgba(116, 94, 68, 0.25);
+  --ring: #8b4236;
+  --sidebar: #f7f3e9;
+  --sidebar-foreground: #252e29;
+  --sidebar-primary: #203f39;
+  --sidebar-primary-foreground: #fcfaf4;
+  --sidebar-accent: #efe7d8;
+  --sidebar-accent-foreground: #252e29;
+  --sidebar-border: rgba(116, 94, 68, 0.2);
+  --sidebar-ring: #8b4236;
   font-family: var(--shijing-calligraphy);
 }
 

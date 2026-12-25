@@ -92,7 +92,9 @@ function Workspace({
     [error, setError] = useState(''),
     [notice, setNotice] = useState(''),
     [epoch, setEpoch] = useState(0),
-    [confirmDelete, setConfirmDelete] = useState(false);
+    [confirmDelete, setConfirmDelete] = useState(false),
+    [conflict, setConflict] = useState(false),
+    [confirmCloudReplace, setConfirmCloudReplace] = useState(false);
   const key = notebookDraftKey(owner),
     [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const draftRef = useRef(drafts);
@@ -161,6 +163,8 @@ function Workspace({
       if (cloud) remember(null, id);
       setBook({ ...result.notebook, dirty: false });
       setEpoch((n) => n + 1);
+      setConflict(false);
+      setConfirmCloudReplace(false);
       setNotice('已打开云端札记');
     } catch (e) {
       if (studyIdentity() === identity) setError(e instanceof Error ? e.message : '打开失败。');
@@ -193,6 +197,8 @@ function Workspace({
     setEpoch((n) => n + 1);
     setError('');
     setConfirmDelete(false);
+    setConflict(false);
+    setConfirmCloudReplace(false);
     setNotice('给札记起个名字，再写下第一段感悟。');
   };
   const save = async () => {
@@ -214,13 +220,17 @@ function Workspace({
       if (studyIdentity() !== identity) return;
       setBook({ ...result.notebook, dirty: false });
       remember(null, book.id);
+      setConflict(false);
+      setConfirmCloudReplace(false);
       setNotice('已保存到我的书斋');
       notesChanged();
     } catch (e) {
       if (studyIdentity() === identity) {
         setError(e instanceof Error ? e.message : '保存失败，草稿仍保留。');
         if (e instanceof StudyNoteRequestError && e.status === 409) {
-          setNotice('云端已有更新版本，可先导出当前草稿再刷新页面核对。');
+          setConflict(true);
+          setConfirmCloudReplace(false);
+          setNotice('云端已有更新版本，可先导出当前草稿或载入云端版本核对。');
         }
       }
     } finally {
@@ -315,12 +325,43 @@ function Workspace({
               {busy ? '处理中…' : '保存札记'}
             </button>
             <button type="button" disabled={busy} onClick={() => void exportBook()}>
-              导出 Markdown
+              导出文稿
             </button>
           </div>
           <p className={styles.hint} role="status" aria-live="polite">
             {notice || (book.dirty ? '未保存' : '已保存')}
           </p>
+          {conflict && (
+            <div className={styles.pending}>
+              {!confirmCloudReplace ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setConfirmCloudReplace(true)}
+                >
+                  载入云端版本
+                </button>
+              ) : (
+                <>
+                  <p>载入云端版本将覆盖当前未保存草稿，是否继续？</p>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void open(book.id, true)}
+                  >
+                    确认替换当前草稿
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setConfirmCloudReplace(false)}
+                  >
+                    取消
+                  </button>
+                </>
+              )}
+            </div>
+          )}
           {book.revision > 0 && (
             <div className={styles.actions}>
               <button type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>
@@ -455,7 +496,7 @@ function Workspace({
               }
             }}
           >
-            导出全部 Markdown
+            导出全部札记
           </button>
         </>
       )}

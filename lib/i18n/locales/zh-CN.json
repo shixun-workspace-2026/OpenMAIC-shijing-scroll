@@ -284,8 +284,8 @@
       "emptyHint": "点击播放按钮开始授课",
       "pageLabel": "第 {{n}} 页",
       "currentPage": "当前页",
-      "jumpToLine": "Jump to this line",
-      "jumpUnavailable": "Jump unavailable for this line"
+      "jumpToLine": "跳至本句讲解",
+      "jumpUnavailable": "此句暂无对应讲解"
     },
     "badge": {
       "qa": "Q&A",

@@ -14,6 +14,7 @@ import { createPortal } from 'react-dom';
 import { usePathname, useRouter } from 'next/navigation';
 import { advancePaperWindow, PaperWindow, WindowCover } from './paper-window';
 import { ShijingNavigation } from './shijing-navigation';
+import { ShijingFooter } from './shijing-footer';
 import './shijing-type.css';
 import styles from './scroll-transition.module.css';
 
@@ -170,6 +171,7 @@ export function PoetryPageTransition({ children }: { children: ReactNode }) {
       <WindowCover.Provider value={turn ? (turn.dismissed ? 'dismissed' : 'covered') : null}>
         {children}
       </WindowCover.Provider>
+      <ShijingFooter />
       {turn &&
         !turn.dismissed &&
         createPortal(

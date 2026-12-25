@@ -22,11 +22,22 @@ import {
 } from '@/lib/server/model-config/saved-provider';
 import type { ASRProviderId } from '@/lib/audio/types';
 import { createLogger } from '@/lib/logger';
+import { consumeApiRateLimit, requireSameOriginWrite } from '@/lib/server/api-rate-limit';
 import { apiError, apiSuccess } from '@/lib/server/api-response';
 import { findUnsafeNetworkTargetError, validatePublicUrlForSSRF } from '@/lib/server/ssrf-guard';
 const log = createLogger('Transcription');
 
 export async function POST(req: NextRequest) {
+  const csrf = requireSameOriginWrite(req);
+  if (csrf) return csrf;
+  const limited = consumeApiRateLimit(req, {
+    bucket: 'transcription',
+    max: 15,
+    windowMs: 60_000,
+    message: '语音转写过于频繁，请稍后再试。',
+  });
+  if (limited) return limited;
+
   let resolvedProviderId: string | undefined;
   let resolvedModelId: string | undefined;
   try {

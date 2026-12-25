@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { InkMessage } from '@/app/plaza/chat/ink-stickers';
 import { chatBiographyCard, chatJourneyCard, chatPlaceCard } from '@/lib/poetry/chat-share-content';
 import { writeChatShare, type ChatShareCard } from '@/lib/poetry/chat-share';
+import { buildQuoteMessage, summarizeSocialMessage } from '@/lib/poetry/social-message-format';
 import { findPoetItinerary } from '@/lib/poetry/poet-itineraries';
 import type { PoetAuthorDetail } from '@/lib/poetry/author-types';
 
@@ -56,4 +57,17 @@ it('keeps a network failure distinct from withdrawal and can retry the cover', a
   await act(async () => retry.click());
   expect(host.textContent).not.toContain('封面暂时无法读取');
   expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it('renders a shared map card inside the new quoted reply format', async () => {
+  const card = chatPlaceCard('瓜洲渡');
+  const text = buildQuoteMessage('诗友甲', '这里在哪里？', writeChatShare('一起看舆图', card));
+  await act(async () => root.render(createElement(InkMessage, { text })));
+  expect(host.querySelector('a')?.getAttribute('href')).toBe(card.href);
+  expect(host.textContent).toContain('诗友甲');
+  expect(host.textContent).toContain('这里在哪里？');
+  expect(host.textContent).not.toContain('[诗境分享]');
+  expect(host.textContent).not.toContain('[引用:');
+  expect(summarizeSocialMessage(text)).toContain('[舆图]');
+  expect(summarizeSocialMessage(text)).not.toContain('[诗境分享]');
 });

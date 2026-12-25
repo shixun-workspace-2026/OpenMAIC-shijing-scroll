@@ -11,6 +11,10 @@
 .plate {
   display: flex;
   flex-direction: column;
+  height: 100%;
+}
+.plateGrid {
+  align-items: stretch;
 }
 .art {
   position: relative;

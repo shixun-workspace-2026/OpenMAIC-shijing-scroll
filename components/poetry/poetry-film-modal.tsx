@@ -782,7 +782,7 @@ export function PoetryFilmModal({ open, onOpenChange, manifest }: PoetryFilmModa
                 }
                 title={
                   serverExportAvailable === false
-                    ? '当前服务端未就绪 FFmpeg'
+                    ? '当前环境暂不支持成片合成，可先下载字幕或在课堂内完整播放'
                     : '合成并下载 720p H.264 完整成片 MP4'
                 }
                 onClick={() => void handleExportMp4()}

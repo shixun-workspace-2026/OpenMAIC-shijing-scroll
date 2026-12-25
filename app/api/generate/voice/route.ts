@@ -35,6 +35,7 @@ import {
   resolveTTSModel,
 } from '@/lib/server/provider-config';
 import { createLogger } from '@/lib/logger';
+import { consumeApiRateLimit, requireSameOriginWrite } from '@/lib/server/api-rate-limit';
 import { apiError, apiSuccess } from '@/lib/server/api-response';
 import { findUnsafeNetworkTargetError, validatePublicUrlForSSRF } from '@/lib/server/ssrf-guard';
 import { normalizeVoiceDesign } from '@/lib/audio/voice-design';
@@ -72,6 +73,16 @@ function childSignal(
 }
 
 export async function POST(req: NextRequest) {
+  const csrf = requireSameOriginWrite(req);
+  if (csrf) return csrf;
+  const limited = consumeApiRateLimit(req, {
+    bucket: 'generate-voice',
+    max: 12,
+    windowMs: 60_000,
+    message: '声线配置请求过于频繁，请稍后再试。',
+  });
+  if (limited) return limited;
+
   let providerId: string | undefined;
   let voiceId: string | undefined;
   const deadline = new AbortController();

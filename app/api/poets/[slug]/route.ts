@@ -10,6 +10,7 @@ import {
 } from '@/lib/poetry/poet-conversations';
 import { getScrollPoet } from '@/lib/poetry/scroll-poets';
 import { createAiTraceId, inferAiReplyStatus, recordAiChatLog } from '@/lib/server/ai-chat-logs';
+import { consumeApiRateLimit, requireSameOriginWrite } from '@/lib/server/api-rate-limit';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
 import { poetKnowledgeWithEvidence } from '@/lib/server/poet-knowledge';
 import {
@@ -70,6 +71,16 @@ export async function GET(request: NextRequest, { params }: Params) {
 }
 
 export async function POST(request: NextRequest, { params }: Params) {
+  const csrf = requireSameOriginWrite(request);
+  if (csrf) return csrf;
+  const limited = consumeApiRateLimit(request, {
+    bucket: 'poet-chat',
+    max: 20,
+    windowMs: 60_000,
+    message: '对谈过于频繁，请稍候片刻再发送。',
+  });
+  if (limited) return limited;
+
   const { slug } = await params;
   const poet = getScrollPoet(slug);
   if (!poet) return Response.json({ error: '未找到这位诗人。' }, { status: 404 });
@@ -99,10 +110,10 @@ export async function POST(request: NextRequest, { params }: Params) {
     try {
       resolved = await resolveModel({ stage: 'chat-adapter' });
     } catch {
-      return fail(headers, 503, '语言模型暂未配置或不可用，请检查模型设置。');
+      return fail(headers, 503, '诗友对谈服务暂时忙碌，请稍后再试。');
     }
     if (isProviderKeyRequired(resolved.providerId) && !resolved.apiKey) {
-      return fail(headers, 503, '语言模型暂未配置，请检查模型设置。');
+      return fail(headers, 503, '诗友对谈服务暂未就绪，请稍后再试。');
     }
 
     const traceId = createAiTraceId();

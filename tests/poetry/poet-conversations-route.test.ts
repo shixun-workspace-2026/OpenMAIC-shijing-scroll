@@ -22,7 +22,10 @@ vi.mock('@/lib/server/poet-conversations', () => fakes);
 vi.mock('@/lib/persistence/server-provider', () => ({ getServerPersistenceProvider: vi.fn() }));
 vi.mock('@/lib/server/resolve-model', () => ({ resolveModel: fakes.resolveModel }));
 vi.mock('@/lib/ai/llm', () => ({ callLLM: fakes.callLLM }));
-vi.mock('@/lib/ai/providers', () => ({ isProviderKeyRequired: () => false }));
+vi.mock('@/lib/ai/providers', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/ai/providers')>();
+  return { ...actual, isProviderKeyRequired: () => false };
+});
 
 const threadId = '83ca5fd8-47bf-4f84-8026-3d8e868e0c8f';
 const params = (slug = 'li-bai') => ({ params: Promise.resolve({ slug }) });

@@ -26,7 +26,7 @@ beforeEach(async () => {
           label: '诗句操作',
           onExcerpt: excerpt,
           jump: { label: '跳至本句讲解', onSelect: jump },
-        } as ComponentProps<typeof SentenceActions>,
+        } as unknown as ComponentProps<typeof SentenceActions>,
         createElement('button', { type: 'button' }, '床前明月光，'),
       ),
     ),

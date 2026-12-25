@@ -18,17 +18,23 @@ import {
 } from 'lucide-react';
 import { AccountSecurity } from './account-security';
 import { toast } from 'sonner';
-import { SCHOLAR_USER_AVATAR } from '@/lib/poetry/yunjian';
+import { normalizeLearnerAvatar, SCHOLAR_USER_AVATAR } from '@/lib/poetry/yunjian';
 import { useShijingAuth } from '@/lib/store/shijing-auth';
 import styles from './auth-menu.module.css';
 
 export interface ShijingAuthMenuProps {
   readonly compact?: boolean;
+  readonly hideAvatar?: boolean;
   readonly triggerLabel?: string;
   readonly onRoute?: (event: MouseEvent<HTMLAnchorElement>, href: string) => void;
 }
 
-export function ShijingAuthMenu({ compact = false, triggerLabel, onRoute }: ShijingAuthMenuProps) {
+export function ShijingAuthMenu({
+  compact = false,
+  hideAvatar = false,
+  triggerLabel,
+  onRoute,
+}: ShijingAuthMenuProps) {
   const {
     loaded,
     mode,
@@ -196,7 +202,7 @@ export function ShijingAuthMenu({ compact = false, triggerLabel, onRoute }: Shij
   };
 
   const isSignedIn = mode === 'user' && !!user;
-  const avatarSrc = user?.avatar || SCHOLAR_USER_AVATAR;
+  const avatarSrc = normalizeLearnerAvatar(user?.avatar);
 
   return (
     <div ref={wrapRef} className={styles.wrap} lang="zh-CN">
@@ -209,7 +215,7 @@ export function ShijingAuthMenu({ compact = false, triggerLabel, onRoute }: Shij
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((prev) => !prev)}
         >
-          <img src={avatarSrc} alt="" className={styles.avatar} />
+          {!hideAvatar && <img src={avatarSrc} alt="" className={styles.avatar} />}
           <span className={styles.pillLabel}>{user.displayName}</span>
           {pendingClaim && pendingClaim.courseCount > 0 && (
             <span className={styles.claimDot} title="有游客创作可并入当前账号" />
@@ -223,7 +229,7 @@ export function ShijingAuthMenu({ compact = false, triggerLabel, onRoute }: Shij
           data-testid="shijing-auth-pill"
           onClick={() => openModal('login')}
         >
-          <img src={SCHOLAR_USER_AVATAR} alt="" className={styles.avatar} />
+          {!hideAvatar && <img src={SCHOLAR_USER_AVATAR} alt="" className={styles.avatar} />}
           {!triggerLabel && <span className={styles.guestTag}>游客</span>}
           <span>{triggerLabel || '登录'}</span>
         </button>
@@ -236,7 +242,8 @@ export function ShijingAuthMenu({ compact = false, triggerLabel, onRoute }: Shij
             <div className={styles.profileMeta}>
               <span className={styles.profileName}>{user.displayName}</span>
               <span className={styles.profileSub}>
-                @{user.username} · {courseCount} 节创作
+                {user.poetryCode ? `${user.poetryCode} · ` : ''}@{user.username} · {courseCount}{' '}
+                节创作
               </span>
             </div>
           </div>
@@ -507,13 +514,13 @@ export function ShijingAuthMenu({ compact = false, triggerLabel, onRoute }: Shij
 
                       {tab === 'register' && (
                         <label className={styles.field}>
-                          <span className={styles.fieldLabel}>昵称（选填）</span>
+                          <span className={styles.fieldLabel}>昵称（选填 · 全站唯一）</span>
                           <input
                             type="text"
                             className={styles.input}
                             value={displayName}
                             onChange={(e) => setDisplayName(e.target.value)}
-                            placeholder="不填写时使用用户名"
+                            placeholder="不填写时使用用户名，注册后可改；诗号由系统自动分配"
                             maxLength={32}
                             autoComplete="nickname"
                             readOnly={submitting}

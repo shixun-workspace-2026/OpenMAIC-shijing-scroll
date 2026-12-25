@@ -15,7 +15,7 @@
   top: 16px;
   right: 0;
   bottom: 16px;
-  z-index: 34;
+  z-index: 62;
   width: min(400px, calc(100% - 32px));
   pointer-events: none;
   display: flex;

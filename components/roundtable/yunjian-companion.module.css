@@ -23,7 +23,7 @@
 .standee {
   position: absolute;
   right: 16px;
-  bottom: 14px;
+  bottom: 44px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -231,7 +231,7 @@
 .dockedWrap {
   position: absolute;
   right: 16px;
-  bottom: 14px;
+  bottom: 44px;
   z-index: 35;
   display: inline-flex;
   align-items: center;
@@ -314,7 +314,7 @@
   position: absolute;
   right: 218px;
   bottom: 14px;
-  z-index: 45;
+  z-index: 65;
   width: min(376px, calc(100% - 238px));
   height: min(440px, calc(100% - 28px));
   display: flex;

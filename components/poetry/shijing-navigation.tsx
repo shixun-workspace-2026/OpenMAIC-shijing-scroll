@@ -28,7 +28,10 @@ export function ShijingNavigation({ onNavigate }: { onNavigate: (href: string) =
   const classroom = /^\/classroom\/[^/]+/.test(path);
   const activeSection = /^\/(poems|classroom|generation-preview)(\/|$)/.test(path)
     ? '/classrooms'
-    : entries.find(([href]) => path === href || (href !== '/' && path.startsWith(href + '/')))?.[0];
+    : /^\/(privacy|terms)(\/|$)/.test(path)
+      ? path.split('/').slice(0, 2).join('/')
+      : entries.filter(([href]) => path === href || (href !== '/' && path.startsWith(href + '/')))
+          .sort(([a], [b]) => b.length - a.length)[0]?.[0];
 
   const prefetchRoute = useCallback(
     (href: string) => {

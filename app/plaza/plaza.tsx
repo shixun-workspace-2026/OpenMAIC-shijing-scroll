@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { ShijingLink } from '@/components/poetry/shijing-link';
+import { SampleClassroomButton } from '@/components/poetry/sample-classroom-button';
 import { PublicationCard } from '@/components/poetry/publication-card';
 import { publicationRequest } from '@/lib/poetry/publication-client';
 import type { PublicationPage, PublicationSummary } from '@/lib/poetry/publication-types';
@@ -104,7 +105,13 @@ export function Plaza() {
               {query.q ? '搜索结果' : '新近发布'}
             </h2>
             <p className={styles.muted} role="status">
-              {data ? `${data.total} 份作品` : '检索中'}
+              {data
+                ? data.total > 0
+                  ? `${data.total} 份公开作品`
+                  : query.q
+                    ? '0 份匹配作品'
+                    : '馆藏精选样课 · 静候诗友首发'
+                : '检索中'}
             </p>
           </div>
           <form className={styles.search} onSubmit={search}>
@@ -177,18 +184,128 @@ export function Plaza() {
               </div>
             )}
           </>
+        ) : !query.q && query.page === 1 ? (
+          <div style={{ display: 'grid', gap: '1.5rem' }}>
+            <div className={[styles.grid, plaza.gallery].join(' ')}>
+              <article
+                style={{
+                  border: '1px solid var(--shijing-rule)',
+                  borderRadius: '12px',
+                  overflow: 'hidden',
+                  background: '#fcfaf4',
+                  display: 'flex',
+                  flexDirection: 'column',
+                }}
+              >
+                <img
+                  src="/poetry/fengqiao-night.webp"
+                  alt="《枫桥夜泊》夜江客船样课"
+                  style={{ width: '100%', aspectRatio: '16 / 9', objectFit: 'cover', display: 'block' }}
+                />
+                <div style={{ padding: '1rem 1.1rem', display: 'grid', gap: '0.45rem', flex: 1 }}>
+                  <span style={{ fontSize: '0.75rem', color: '#8b4236', letterSpacing: '0.1em' }}>
+                    官方样课 · 唐 · 张继
+                  </span>
+                  <h3 style={{ margin: 0, fontFamily: 'var(--shijing-serif)', fontSize: '1.15rem' }}>
+                    枫桥夜泊 · 声画互动课堂
+                  </h3>
+                  <p style={{ margin: 0, fontSize: '0.86rem', color: '#5c635b', lineHeight: 1.65 }}>
+                    月落乌啼霜满天，江枫渔火对愁眠。在寒山寺钟声里沉浸听讲、批注原诗。
+                  </p>
+                  <div style={{ marginTop: 'auto', paddingTop: '0.5rem' }}>
+                    <SampleClassroomButton label="进入样课体验" />
+                  </div>
+                </div>
+              </article>
+              <article
+                style={{
+                  border: '1px solid var(--shijing-rule)',
+                  borderRadius: '12px',
+                  overflow: 'hidden',
+                  background: '#fcfaf4',
+                  display: 'flex',
+                  flexDirection: 'column',
+                }}
+              >
+                <img
+                  src="/poetry/classical-gallery/qianli.webp"
+                  alt="《望庐山瀑布》逐句导读"
+                  style={{ width: '100%', aspectRatio: '16 / 9', objectFit: 'cover', display: 'block' }}
+                />
+                <div style={{ padding: '1rem 1.1rem', display: 'grid', gap: '0.45rem', flex: 1 }}>
+                  <span style={{ fontSize: '0.75rem', color: '#8b4236', letterSpacing: '0.1em' }}>
+                    精选导读 · 唐 · 李白
+                  </span>
+                  <h3 style={{ margin: 0, fontFamily: 'var(--shijing-serif)', fontSize: '1.15rem' }}>
+                    望庐山瀑布 · 诗境精读
+                  </h3>
+                  <p style={{ margin: 0, fontSize: '0.86rem', color: '#5c635b', lineHeight: 1.65 }}>
+                    飞流直下三千尺，疑是银河落九天。逐句细赏盛唐气魄并联动舆图寻峰。
+                  </p>
+                  <div style={{ marginTop: 'auto', paddingTop: '0.5rem' }}>
+                    <ShijingLink className={styles.secondary} href="/reading/lushan">
+                      展卷精读
+                    </ShijingLink>
+                  </div>
+                </div>
+              </article>
+              <article
+                style={{
+                  border: '1px solid var(--shijing-rule)',
+                  borderRadius: '12px',
+                  overflow: 'hidden',
+                  background: '#fcfaf4',
+                  display: 'flex',
+                  flexDirection: 'column',
+                }}
+              >
+                <img
+                  src="/poetry/classical-gallery/fuchun.webp"
+                  alt="《滕王阁序》古画寻趣"
+                  style={{ width: '100%', aspectRatio: '16 / 9', objectFit: 'cover', display: 'block' }}
+                />
+                <div style={{ padding: '1rem 1.1rem', display: 'grid', gap: '0.45rem', flex: 1 }}>
+                  <span style={{ fontSize: '0.75rem', color: '#8b4236', letterSpacing: '0.1em' }}>
+                    精选导读 · 初唐 · 王勃
+                  </span>
+                  <h3 style={{ margin: 0, fontFamily: 'var(--shijing-serif)', fontSize: '1.15rem' }}>
+                    滕王阁序（节选）· 落霞孤鹜
+                  </h3>
+                  <p style={{ margin: 0, fontSize: '0.86rem', color: '#5c635b', lineHeight: 1.65 }}>
+                    落霞与孤鹜齐飞，秋水共长天一色。读典故、辨物象，并在书斋记录札记。
+                  </p>
+                  <div style={{ marginTop: 'auto', paddingTop: '0.5rem' }}>
+                    <ShijingLink className={styles.secondary} href="/reading/tengwangge">
+                      展卷精读
+                    </ShijingLink>
+                  </div>
+                </div>
+              </article>
+            </div>
+            <ShijingState
+              kind="empty"
+              title="成为首位公开分享诗课的诗友"
+              detail="挑选一首心仪古诗生成专属课堂，在「我的书斋」一键发布至广场，与同好共赏。"
+              action={
+                <div className={plaza.fallback}>
+                  <ShijingLink className={styles.primary} href="/poems">
+                    选诗创作
+                  </ShijingLink>
+                  <ShijingLink className={styles.secondary} href="/mine">
+                    前往我的书斋
+                  </ShijingLink>
+                </div>
+              }
+            />
+          </div>
         ) : (
           <ShijingState
             kind="empty"
-            title={
-              query.page > 1 ? '本页已没有作品' : query.q ? '没有找到相关作品' : '还没有公开作品'
-            }
+            title={query.page > 1 ? '本页已没有作品' : '没有找到相关作品'}
             detail={
               query.page > 1
                 ? '有作品已撤回，回到第一页继续浏览。'
-                : query.q
-                  ? '可以换个作者，或去诗库查找这首诗的原文。'
-                  : '可以先去选一首诗，在书斋里发布作品，或与诗友聊聊喜欢的诗句。'
+                : '可以换个作者，或去诗库查找这首诗的原文。'
             }
             action={
               query.page > 1 ? (
@@ -198,7 +315,7 @@ export function Plaza() {
                 >
                   回到第一页
                 </button>
-              ) : query.q ? (
+              ) : (
                 <div className={plaza.fallback}>
                   <button
                     className={styles.secondary}
@@ -216,28 +333,19 @@ export function Plaza() {
                     去诗库找原文
                   </ShijingLink>
                 </div>
-              ) : (
-                <div className={plaza.fallback}>
-                  <ShijingLink className={styles.primary} href="/poems">
-                    选诗创作
-                  </ShijingLink>
-                  <ShijingLink className={styles.secondary} href="/mine">
-                    前往我的书斋
-                  </ShijingLink>
-                </div>
               )
             }
           />
         )}
       </section>
-      <footer className={[styles.footer, plaza.journeys].join(' ')}>
-        <ShijingLink href="/poems">
-          选诗创作 <ChevronRight size={15} />
+      <nav aria-label="延伸探索" className={[styles.footer, plaza.journeys].join(' ')}>
+        <ShijingLink href="/reading">
+          诗词导读 <ChevronRight size={15} />
         </ShijingLink>
         <ShijingLink href="/mine?tab=notes">
           我的札记 <ChevronRight size={15} />
         </ShijingLink>
-      </footer>
+      </nav>
     </main>
   );
 }

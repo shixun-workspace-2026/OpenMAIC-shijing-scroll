@@ -256,7 +256,61 @@
 .bioLink { font-size: 1rem; text-decoration: underline }
 .nextChapter { padding-block: 1.05rem 0 }
 
+.mobileIndex {
+  display: none;
+}
+
 @media (max-width: 720px) {
+  .mobileIndex {
+    display: block;
+    padding: 1.25rem 1rem 2.25rem;
+    background: var(--shijing-paper, #f7f3e9);
+  }
+  .mobileIndexHead {
+    margin-bottom: 0.9rem;
+  }
+  .mobileIndexKicker {
+    margin: 0 0 0.2rem;
+    font-family: var(--shijing-serif);
+    font-size: 0.78rem;
+    letter-spacing: 0.2em;
+    color: var(--shijing-seal);
+  }
+  .mobileIndexHead h2 {
+    margin: 0;
+    font-family: var(--shijing-heading-font);
+    font-size: 1.35rem;
+    font-weight: var(--shijing-heading-weight);
+    color: var(--shijing-ink);
+  }
+  .mobileEraGrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+  .mobileEraCard {
+    display: flex;
+    flex-direction: column;
+    gap: 0.22rem;
+    padding: 0.8rem 0.9rem;
+    border: 1px solid var(--shijing-rule);
+    border-radius: 10px;
+    background: var(--shijing-panel);
+    color: var(--shijing-ink);
+    text-decoration: none;
+    box-shadow: 0 4px 14px rgba(58, 44, 24, 0.05);
+  }
+  .mobileEraCard strong {
+    font-family: var(--shijing-serif);
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--shijing-ink);
+  }
+  .mobileEraCard span {
+    font-size: 0.76rem;
+    line-height: 1.45;
+    color: var(--shijing-muted);
+  }
   .mural { height: auto; aspect-ratio: 1.38; min-height: 270px }
   .muralArt { object-position: 55% center }
   .label { left: var(--phone-x); top: var(--phone-y); font-size: clamp(22px, 4.75vw, 32px); -webkit-text-stroke-width: 1.75px }

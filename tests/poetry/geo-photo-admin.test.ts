@@ -109,12 +109,12 @@ describe('administrator gallery persistence and public media', () => {
     const uploaded = await response.json();
     expect(uploaded.photo.source).toBe('upload');
     expect(uploaded.photo.caption).toBe('平江桥.JPG');
-    const stored = await state.db.query(
+    const stored = await state.db.query<{ bytes: Uint8Array; mime_type: string }>(
       'SELECT bytes, mime_type FROM poetry_geo_photo_uploads WHERE upload_id=$1',
       [uploaded.uploadId],
     );
     expect(stored.rows[0].mime_type).toBe('image/jpeg');
-    expect((stored.rows[0].bytes as Uint8Array).length).toBeGreaterThan(100);
+    expect(stored.rows[0].bytes.length).toBeGreaterThan(100);
     expect((await GET(request(url))).status).toBe(200);
     const badForm = new FormData();
     badForm.set('place', '姑苏城');
@@ -290,8 +290,13 @@ describe('administrator gallery persistence and public media', () => {
     );
     const path = '/api/poetry/geography/photo?place=待核验山&modernName=浙江省绍兴市';
     try {
-      const first = await (await publicGallery(request(path, null))).json();
-      const second = await (await publicGallery(request(path, null))).json();
+      // Anonymous GET must remain read-only and never trigger paid review calls.
+      const guestRes = await (await publicGallery(request(path, null))).json();
+      expect(guestRes.photos).toEqual([]);
+      expect(reviewGeoPhotos).toHaveBeenCalledTimes(0);
+
+      const first = await (await publicGallery(request(path, admin))).json();
+      const second = await (await publicGallery(request(path, admin))).json();
       expect(first.photos).toEqual([]);
       expect(second.photos).toEqual([]);
       expect(reviewGeoPhotos).toHaveBeenCalledTimes(1);
@@ -301,7 +306,7 @@ describe('administrator gallery persistence and public media', () => {
         `UPDATE poetry_geo_galleries SET review_expires_at=now()-INTERVAL '1 minute' WHERE place_key=$1`,
         ['待核验山|浙江省绍兴市'],
       );
-      await publicGallery(request(path, null));
+      await publicGallery(request(path, admin));
       expect(reviewGeoPhotos).toHaveBeenCalledTimes(2);
     } finally {
       vi.unstubAllGlobals();

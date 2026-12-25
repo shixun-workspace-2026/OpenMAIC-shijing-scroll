@@ -48,17 +48,17 @@ const SCENE_ADDENDUM: Record<YunjianChatScene, string> = {
 
 const SCENE_EVIDENCE_SOURCE: Record<YunjianChatScene, { source: string; fallbackTitle: string; agentLabel: string }> = {
   classroom: {
-    source: '当前课堂课件与讲稿（结构化防注入上下文）',
+    source: '当前诗课课件与讲稿',
     fallbackTitle: '当前诗课资料',
     agentLabel: '云间先生',
   },
   biography: {
-    source: '当前诗人小传与馆藏资料（结构化防注入上下文）',
+    source: '当前诗人小传与馆藏资料',
     fallbackTitle: '当前诗人小传',
     agentLabel: '云间先生 · 史传伴读',
   },
   map: {
-    source: '当前诗境舆图地理档案（结构化防注入上下文）',
+    source: '当前诗境舆图地理档案',
     fallbackTitle: '当前舆图地理资料',
     agentLabel: '云间先生 · 舆图考据',
   },
@@ -70,9 +70,9 @@ function buildLessonEvidence(context: string, scene: YunjianChatScene): AiChatEv
   if (!trimmed) {
     return [
       {
-        source: '云间先生答疑边界',
-        title: '通用古诗词问答（无特定页面上下文）',
-        snippet: '未附带当前页面正文；如无确切史料或出处依据，模型需如实说明、不得编造。',
+        source: '云间先生答疑参考',
+        title: '古典诗词通识问答',
+        snippet: '结合古典诗词典籍常识作答，不臆造史料与出处。',
       },
     ];
   }
@@ -116,7 +116,7 @@ export async function answerYunjianChat(req: NextRequest, input: unknown) {
       await resolveModelFromRequest(req, input, 'chat-adapter');
     modelLabel = providerId && modelId ? `${providerId}:${modelId}` : modelId || providerId || '';
     if (isProviderKeyRequired(providerId) && !apiKey) {
-      return apiError('MISSING_API_KEY', 401, '请先在设置中配置语言模型。');
+      return apiError('MISSING_API_KEY', 401, '先生此刻暂歇，请稍后再来请教。');
     }
 
     const result = await callLLM(
@@ -180,6 +180,6 @@ export async function answerYunjianChat(req: NextRequest, input: unknown) {
       status: 'error',
       latencyMs: Date.now() - startedAt,
     });
-    return apiError('UPSTREAM_ERROR', 502, '云间先生暂时连不上模型，请稍后重试。');
+    return apiError('UPSTREAM_ERROR', 502, '云间先生此刻暂忙，请稍后再试。');
   }
 }

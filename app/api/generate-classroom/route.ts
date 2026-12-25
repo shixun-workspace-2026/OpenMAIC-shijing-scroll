@@ -10,6 +10,7 @@
  *     `authorizeStart` hook may refuse it last, with its own status and code.
  */
 import { type NextRequest } from 'next/server';
+import { consumeApiRateLimit, requireSameOriginWrite } from '@/lib/server/api-rate-limit';
 import { apiSuccess } from '@/lib/server/api-response';
 import { buildRequestOrigin } from '@/lib/server/classroom-storage';
 import {
@@ -28,6 +29,16 @@ const log = createLogger('GenerateClassroom API');
 export const runtime = 'nodejs';
 
 export async function POST(req: NextRequest) {
+  const csrf = requireSameOriginWrite(req);
+  if (csrf) return csrf;
+  const limited = consumeApiRateLimit(req, {
+    bucket: 'generate-classroom',
+    max: 6,
+    windowMs: 300_000,
+    message: '课堂生成请求过于频繁，请稍后再试。',
+  });
+  if (limited) return limited;
+
   // Materials are owner-scoped, so the run is the request owner's: the same
   // owner that uploaded them. The owner is resolved before anything else so
   // every response, including a 400, carries its cookies (see

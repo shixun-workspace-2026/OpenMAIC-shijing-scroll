@@ -734,3 +734,31 @@
 .resizeCornerNE { top: 0; right: 0; cursor: nesw-resize; }
 .resizeCornerSW { bottom: 0; left: 0; cursor: nesw-resize; }
 .resizeCornerSE { bottom: 0; right: 0; cursor: nwse-resize; }
+
+@media (max-width: 768px) {
+  .portal[data-study-scene='map'] .dockedWrap {
+    top: 162px;
+    bottom: auto !important;
+    right: 10px !important;
+    left: auto !important;
+  }
+
+  .portal[data-study-scene='map'] .dockedButton {
+    padding: 3px 10px 3px 3px;
+    gap: 6px;
+  }
+
+  .portal[data-study-scene='map'] .dockedAvatar {
+    width: 30px;
+    height: 30px;
+  }
+
+  .portal[data-study-scene='map'] .dockedLabel {
+    font-size: 11.5px;
+  }
+
+  .portal[data-study-scene='map'] .expandStandeeBtn {
+    width: 26px;
+    height: 26px;
+  }
+}

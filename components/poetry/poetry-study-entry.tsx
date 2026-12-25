@@ -23,6 +23,7 @@ export function PoetryStudyEntry({ onNavigate }: { onNavigate: (href: string) =>
   const [term, setTerm] = useState('');
   const [selected, setSelected] = useState(-1);
   const [matches, setMatches] = useState<{ key: string; poems: LibraryPoemSummary[] } | null>(null);
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
   const [composing, setComposing] = useState(false);
   const typed = term.trim();
   const matchedAuthor = featuredAuthorFor(typed);
@@ -40,8 +41,12 @@ export function PoetryStudyEntry({ onNavigate }: { onNavigate: (href: string) =>
   useEffect(() => () => request.current?.abort(), []);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setLoadingSuggestions(false);
+      return;
+    }
     const controller = new AbortController();
+    setLoadingSuggestions(matches?.key !== typed);
     const timer = window.setTimeout(async () => {
       try {
         const res = await fetch('/api/poetry?' + new URLSearchParams({ q: typed }), {
@@ -49,16 +54,41 @@ export function PoetryStudyEntry({ onNavigate }: { onNavigate: (href: string) =>
         });
         if (!res.ok) return;
         const data = (await res.json()) as PoetrySearchResult;
-        if (!controller.signal.aborted) setMatches({ key: typed, poems: data.poems.slice(0, 4) });
+        if (!controller.signal.aborted) {
+          // Deduplicate duplicate anthology entries by (title + author + preview)
+          // and prefer the canonical textbook text "渔火" over variant "渔父" for 枫桥夜泊.
+          const seen = new Set<string>();
+          const deduped: LibraryPoemSummary[] = [];
+          const sorted = [...data.poems].sort((a, b) => {
+            const score = (item: LibraryPoemSummary) => {
+              if (!item.title.includes('枫桥夜泊')) return 0;
+              const text = `${item.matchedLine ?? ''} ${item.preview ?? ''}`;
+              if (text.includes('渔火')) return -2;
+              if (text.includes('渔父')) return 1;
+              return 0;
+            };
+            return score(a) - score(b);
+          });
+          for (const item of sorted) {
+            const fp = `${item.title.trim()}|${item.author.trim()}|${(item.matchedLine || item.preview || '').replace(/\s+/g, '').slice(0, 16)}`;
+            if (seen.has(fp)) continue;
+            seen.add(fp);
+            deduped.push(item);
+            if (deduped.length >= 4) break;
+          }
+          setMatches({ key: typed, poems: deduped });
+        }
       } catch {
         /* Suggestions are optional. Submit still performs the full lookup. */
+      } finally {
+        if (!controller.signal.aborted) setLoadingSuggestions(false);
       }
-    }, 340);
+    }, 280);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [typed, open]);
+  }, [typed, open, matches?.key]);
 
   function chooseSuggestion(poem: LibraryPoemSummary) {
     if (pending.current) return;
@@ -201,6 +231,13 @@ export function PoetryStudyEntry({ onNavigate }: { onNavigate: (href: string) =>
               {searching ? '寻找中' : '寻诗'} <ArrowRight size={18} aria-hidden="true" />
             </button>
           </div>
+          {open && loadingSuggestions && suggestions.length === 0 && (
+            <div className={styles.matches} role="status" aria-live="polite">
+              <div style={{ padding: '0.7rem 0.9rem', fontSize: '0.88rem', color: '#635749' }}>
+                正在诗库中翻检篇目…
+              </div>
+            </div>
+          )}
           {suggestions.length > 0 && (
             <ul
               role="listbox"
@@ -222,9 +259,7 @@ export function PoetryStudyEntry({ onNavigate }: { onNavigate: (href: string) =>
                     <small>{[poem.dynasty, poem.author].filter(Boolean).join(' · ')}</small>
                   </span>
                   <span className={styles.line}>{poem.matchedLine || poem.preview}</span>
-                  <span className={styles.book}>
-                    {poem.collection} · {poem.id.slice(-6)}
-                  </span>
+                  <span className={styles.book}>{poem.collection}</span>
                 </li>
               ))}
             </ul>

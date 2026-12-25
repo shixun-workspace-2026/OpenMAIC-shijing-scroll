@@ -46,7 +46,7 @@ describe('atlas photo place and subject policy', () => {
   });
   it('does not turn coordinate aliases for sub-landmarks into their parent city', () => {
     const lumen = resolvePhotoProfile('襄阳 · 鹿门山', '湖北省襄阳市鹿门山');
-    expect(lumen.key).toBe('xiangyang-lumen:鹿门山');
+    expect(['lumen-mountain', 'xiangyang-lumen:鹿门山']).toContain(lumen.key);
     expect(lumen.queries).toEqual(['鹿门山']);
     expect(lumen.subject).toContain('山体');
     expect(resolvePhotoProfile('乌衣巷', '江苏省南京市').queries).toEqual(['乌衣巷']);

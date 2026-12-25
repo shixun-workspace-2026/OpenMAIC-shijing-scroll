@@ -25,6 +25,7 @@ import {
 } from '@/lib/server/provider-config';
 import type { VideoProviderId, VideoGenerationOptions } from '@/lib/media/types';
 import { createLogger } from '@/lib/logger';
+import { consumeApiRateLimit, requireSameOriginWrite } from '@/lib/server/api-rate-limit';
 import { apiError, apiSuccess, type ApiErrorCode } from '@/lib/server/api-response';
 import { validateClientBaseUrl } from '@/lib/server/ssrf-guard';
 import {
@@ -49,6 +50,16 @@ const REFUSAL_RESPONSES: Record<
 };
 
 export async function POST(request: NextRequest) {
+  const csrf = requireSameOriginWrite(request);
+  if (csrf) return csrf;
+  const limited = consumeApiRateLimit(request, {
+    bucket: 'generate-video',
+    max: 6,
+    windowMs: 300_000,
+    message: '动态视频生成过于频繁，请稍后再试。',
+  });
+  if (limited) return limited;
+
   try {
     const body = (await request.json()) as VideoGenerationOptions;
 

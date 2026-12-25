@@ -104,6 +104,10 @@ export interface MotuanCompanionProps {
   readonly hostSignal?: MotuanHostSignal;
   /** Default anchor side when no saved position exists. */
   readonly suspended?: boolean;
+  /** When Master Yunjian is present on screen, Motuan stays discreetly tucked on the viewport edge until clicked. */
+  readonly yunjianPresent?: boolean;
+  /** Preferred vertical ratio (0–1) for the discreet edge-docked bookmark tab. */
+  readonly defaultDockTopRatio?: number;
   readonly defaultCorner?: 'bottom-left' | 'bottom-right';
   /** Extra bottom clearance (e.g. above the classroom roundtable bar). */
   readonly defaultBottomOffset?: number;
@@ -121,6 +125,8 @@ export interface MotuanCompanionProps {
 export function MotuanCompanion({
   hostSignal,
   suspended = false,
+  yunjianPresent = false,
+  defaultDockTopRatio = 0.44,
   defaultCorner = 'bottom-right',
   defaultBottomOffset = 20,
   minTopOffset = MOTUAN_MARGIN,
@@ -131,6 +137,8 @@ export function MotuanCompanion({
 }: MotuanCompanionProps) {
   const [viewport, setViewport] = useState<MotuanViewport | null>(null);
   const [placement, setPlacement] = useState<MotuanPlacement | null>(null);
+  const [domYunjianPresent, setDomYunjianPresent] = useState(false);
+  const [summonedOnEdgePage, setSummonedOnEdgePage] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [waving, setWaving] = useState(false);
   const [dragDirection, setDragDirection] = useState<'left' | 'right' | null>(null);
@@ -177,8 +185,32 @@ export function MotuanCompanion({
 
   const compact = !!compactAnchor && !!viewport &&
     (viewport.width < 768 || (viewport.width < 1024 && viewport.height < 500));
-  const dockSide = compact ? undefined : placement?.dockSide;
+  const effectiveYunjianPresent = yunjianPresent || domYunjianPresent;
+  const mobileAutoDock = !!viewport && viewport.width < 768 && !compact;
+  const shouldStartEdgeDocked = effectiveYunjianPresent || mobileAutoDock;
+  const preferredEdgeSide: MotuanDockSide =
+    defaultCorner === 'bottom-left' ? 'left' : 'right';
+  const dockSide: MotuanDockSide | undefined = compact
+    ? undefined
+    : shouldStartEdgeDocked && !summonedOnEdgePage
+      ? (placement?.dockSide ?? preferredEdgeSide)
+      : placement?.dockSide;
   const scopeKey = hostSignal?.scopeKey;
+
+  useEffect(() => {
+    if (yunjianPresent) return;
+    const detect = () =>
+      setDomYunjianPresent(Boolean(document.querySelector('[data-yunjian-present="true"]')));
+    detect();
+    const observer = new MutationObserver(detect);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [yunjianPresent]);
+
+  useEffect(() => {
+    setSummonedOnEdgePage(false);
+    setPanelOpen(false);
+  }, [scopeKey, effectiveYunjianPresent]);
 
   useEffect(() => {
     const updateViewport = () =>
@@ -458,14 +490,21 @@ export function MotuanCompanion({
     setStrollOffsetX(0);
     setIdleAction('idle');
     setPanelOpen(false);
+    setSummonedOnEdgePage(false);
     setPlacement(next);
-    savePlacement(next);
+    if (!shouldStartEdgeDocked) savePlacement(next);
   };
 
   const restorePet = () => {
     const inset = MOTUAN_MARGIN + 16;
+    const targetSide = dockSide ?? preferredEdgeSide;
     const next = constrainMotuanPosition(
-      { x: dockSide === 'left' ? inset : viewport.width - cellW - inset, y: pet.y },
+      {
+        x: targetSide === 'left' ? inset : viewport.width - cellW - inset,
+        y: shouldStartEdgeDocked
+          ? Math.round(viewport.height * defaultDockTopRatio)
+          : pet.y,
+      },
       viewport,
     );
     focusAfterDock.current = true;
@@ -473,8 +512,14 @@ export function MotuanCompanion({
     setStrollOffsetX(0);
     setIdleAction('idle');
     setWaving(true);
-    setPlacement(next);
-    savePlacement(next);
+    if (shouldStartEdgeDocked) {
+      setSummonedOnEdgePage(true);
+      setPanelOpen(true);
+      setPlacement({ x: next.x, y: next.y });
+    } else {
+      setPlacement(next);
+      savePlacement(next);
+    }
   };
 
   const onPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
@@ -524,7 +569,12 @@ export function MotuanCompanion({
 
   const closePanel = () => {
     setPanelOpen(false);
-    petRef.current?.focus();
+    if (shouldStartEdgeDocked) {
+      setSummonedOnEdgePage(false);
+      focusAfterDock.current = true;
+    } else {
+      petRef.current?.focus();
+    }
   };
 
   const sendLightMessage = async (overrideText?: string) => {
@@ -596,12 +646,24 @@ export function MotuanCompanion({
           type="button"
           className={styles.restore}
           data-side={dockSide}
-          style={{ top: clampAxis(pet.y + (totalHeight - 54) / 2, viewport.height - 54) }}
-          aria-label={`唤回${MOTUAN_NAME}`}
-          title={`唤回${MOTUAN_NAME}`}
+          data-tone={state.tone}
+          style={{
+            top: clampAxis(
+              shouldStartEdgeDocked
+                ? Math.round(viewport.height * defaultDockTopRatio)
+                : pet.y + (totalHeight - 84) / 2,
+              viewport.height - 96,
+            ),
+          }}
+          aria-label={`轻点唤出${MOTUAN_NAME}`}
+          title={`轻点唤出${MOTUAN_NAME}陪伴轻聊`}
           onClick={restorePet}
         >
           <img src={MOTUAN_IDLE_FALLBACK} alt="" aria-hidden="true" className={styles.restoreImg} />
+          <span className={styles.restoreLabel}>{MOTUAN_NAME}</span>
+          {(state.tone === 'error' || state.tone === 'review' || state.tone === 'working') && (
+            <span className={styles.restoreDot} aria-hidden="true" />
+          )}
         </button>
       ) : (
         <button
@@ -609,7 +671,7 @@ export function MotuanCompanion({
           type="button"
           className={styles.pet}
           style={{ left: pet.x, top: pet.y }}
-          aria-label={`${MOTUAN_NAME}：${state.notice || anim.alt}`}
+          aria-label={`${MOTUAN_NAME}：${(state.notice === '当前展示的素材已就绪，可继续学习本节内容。' ? '此刻卷帙已齐，可继续细读本节诗篇。' : state.notice) || anim.alt}`}
           aria-expanded={panelOpen}
           aria-controls={panelOpen ? dialogId : undefined}
           title="轻点挥手陪聊，拖动可小跑换位或贴边收起，方向键可微调位置"
@@ -667,9 +729,9 @@ export function MotuanCompanion({
               if (state.animation === 'jumping') setJustReplied(false);
             }}
           />
-          <span className={styles.label} data-tone={state.tone}>
+          <span className={styles.label} data-tone={state.badgeText === '素材就绪' ? 'neutral' : state.tone}>
             <span className={styles.labelDot} aria-hidden="true" />
-            {state.badgeText}
+            {state.badgeText === '素材就绪' ? MOTUAN_NAME : state.badgeText}
           </span>
         </button>
       )}
@@ -746,7 +808,9 @@ export function MotuanCompanion({
 
           {state.notice && (
             <div className={styles.statusBanner} data-tone={state.tone} role="status">
-              {state.notice}
+              {state.notice === '当前展示的素材已就绪，可继续学习本节内容。'
+                ? '此刻卷帙已齐，可继续细读本节诗篇。'
+                : state.notice}
             </div>
           )}
 

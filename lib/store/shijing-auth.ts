@@ -6,7 +6,14 @@ export interface ShijingAuthUser {
   readonly id: string;
   readonly username: string;
   readonly displayName: string;
+  readonly poetryCode: string;
   readonly avatar: string;
+  readonly signature: string;
+  readonly gender: string;
+  readonly birthday: string;
+  readonly zodiac: string;
+  readonly mbti: string;
+  readonly region: string;
   readonly createdAt: string;
   readonly role?: 'user' | 'admin';
   readonly status?: 'active' | 'disabled';

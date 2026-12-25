@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { readings } from '@/lib/poetry/shijing-readings';
@@ -7,6 +8,20 @@ import { ShijingLink } from '@/components/poetry/shijing-link';
 import { SampleClassroomButton } from '@/components/poetry/sample-classroom-button';
 import { ReadingTools } from '../reading-tools';
 import styles from '../reading.module.css';
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const poem = await readLibraryPoem(id).catch(() => null);
+  if (!poem) return { title: '读原诗 · 诗境' };
+  const shortTitle = poem.title.split('·').at(-1)?.trim() || poem.title;
+  return {
+    title: `《${shortTitle}》${poem.author ? ` · ${poem.author}` : ''} · 诗境`,
+  };
+}
 
 export default async function PoemReading({
   params,

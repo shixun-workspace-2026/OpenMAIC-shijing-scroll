@@ -26,6 +26,7 @@ import type { SendEvent } from '@/lib/chat/pi/types';
 import { requestWorkspaceId } from '@/lib/server/model-config/runtime';
 import { resolveModel } from '@/lib/server/resolve-model';
 import { parseUserStageRoutes } from '@/lib/server/model-routes';
+import { consumeApiRateLimit, requireSameOriginWrite } from '@/lib/server/api-rate-limit';
 import { apiError } from '@/lib/server/api-response';
 import type { ThinkingConfig } from '@/lib/types/provider';
 import type { StatelessChatRequest } from '@/lib/types/chat';
@@ -49,6 +50,16 @@ import {
 const log = createLogger('Pi Chat API');
 
 export async function POST(req: NextRequest) {
+  const csrf = requireSameOriginWrite(req);
+  if (csrf) return csrf;
+  const limited = consumeApiRateLimit(req, {
+    bucket: 'chat-pi',
+    max: 24,
+    windowMs: 60_000,
+    message: '课堂对话发送过于频繁，请稍候片刻。',
+  });
+  if (limited) return limited;
+
   // Like every owner-resolving route, a request whose credential an owner
   // auth method refuses is refused here, before any model work. With the
   // default anonymous fallback resolution always succeeds, so this only

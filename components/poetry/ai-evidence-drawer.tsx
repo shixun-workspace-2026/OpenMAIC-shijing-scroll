@@ -10,7 +10,7 @@ interface Props {
   readonly evidence?: readonly AiChatEvidenceItem[];
 }
 
-export function AiEvidenceDrawer({ model, evidence }: Props) {
+export function AiEvidenceDrawer({ evidence }: Props) {
   const items = evidence ?? [];
   if (items.length === 0) return null;
 
@@ -21,11 +21,6 @@ export function AiEvidenceDrawer({ model, evidence }: Props) {
         <span>回答依据（{items.length} 条）</span>
       </summary>
       <div className={styles.body}>
-        {model && (
-          <p className={styles.meta}>
-            模型：<code>{model}</code>
-          </p>
-        )}
         {items.length > 0 ? (
           <ul className={styles.list}>
             {items.map((item, idx) => (
@@ -39,7 +34,7 @@ export function AiEvidenceDrawer({ model, evidence }: Props) {
             ))}
           </ul>
         ) : (
-          <p className={styles.empty}>本次回答已记录至审计日志，未附加外部检索片段。</p>
+          <p className={styles.empty}>本次回答基于古典诗词基础典籍整理。</p>
         )}
       </div>
     </details>

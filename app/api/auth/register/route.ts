@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { apiError } from '@/lib/server/api-response';
+import { consumeApiRateLimit, requireSameOriginWrite } from '@/lib/server/api-rate-limit';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
 import {
   countOwnerCourses,
@@ -12,6 +13,16 @@ import {
 export const runtime = 'nodejs';
 
 export async function POST(request: Request) {
+  const csrf = requireSameOriginWrite(request);
+  if (csrf) return csrf;
+  const limited = consumeApiRateLimit(request, {
+    bucket: 'auth-register',
+    max: 10,
+    windowMs: 300_000,
+    message: '注册请求过于频繁，请稍后再试。',
+  });
+  if (limited) return limited;
+
   let body: unknown;
   try {
     body = await request.json();

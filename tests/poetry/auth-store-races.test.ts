@@ -4,7 +4,20 @@ import { useShijingAuth, type ShijingAuthSnapshot } from '@/lib/store/shijing-au
 const snapshot = (id: string): ShijingAuthSnapshot => ({
   mode: 'user',
   ownerId: `user:${id}`,
-  user: { id, username: id, displayName: id, avatar: '', createdAt: '' },
+  user: {
+    id,
+    username: id,
+    displayName: id,
+    poetryCode: 'SJ-100001',
+    avatar: '',
+    signature: '',
+    gender: '',
+    birthday: '',
+    zodiac: '',
+    mbti: '',
+    region: '',
+    createdAt: '',
+  },
   courseCount: 1,
   pendingClaim: null,
 });

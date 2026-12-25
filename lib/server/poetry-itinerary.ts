@@ -120,10 +120,17 @@ const ITINERARY_SYSTEM_PROMPT = [
   '{"name":"","dynasty":"","epithet":"","lifespan":"","summary":"","stops":[{"placeName":"","modernName":"","province":"","yearLabel":"","stage":"youth|travel|official|exile|recluse","stageNote":"","event":"","poems":[{"title":"","verse":""}]}]}',
 ].join('\n');
 
+export class ItineraryAuthRequiredError extends Error {
+  constructor() {
+    super('登录后即可为您实时梳理该诗人的生平行迹，您也可先浏览精选名家行迹。');
+  }
+}
+
 export async function getOrGeneratePoetItinerary(
   req: NextRequest,
   rawPoetName: string,
   dynasty = '',
+  options: { allowGenerate?: boolean } = {},
 ): Promise<{
   itinerary: PoetItinerary;
   analysis: ReturnType<typeof itineraryToGeographyAnalysis>;
@@ -155,11 +162,14 @@ export async function getOrGeneratePoetItinerary(
   }
 
   // 3. Gather local DB bio + poems and synthesize structured itinerary via LLM
+  if (options.allowGenerate === false) {
+    throw new ItineraryAuthRequiredError();
+  }
   const ref = await fetchPoetReferenceFromDb(poetName, dynasty);
   const { model, providerId, apiKey, thinkingConfig, serverManaged } =
     await resolveModelFromRequest(req, {}, 'chat-adapter');
   if (isProviderKeyRequired(providerId) && !apiKey) {
-    throw new Error('请先在设置中配置语言模型。');
+    throw new Error('暂未能实时梳理该诗人行迹，您可先浏览精选名家。');
   }
 
   const promptLines = [

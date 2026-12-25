@@ -799,3 +799,42 @@ export const GEO_PHOTO_CATALOG: Readonly<Record<string, readonly Omit<GeoPhoto, 
     },
   ],
 };
+
+/** Aliases mapping secondary municipal/nearby keys to their curated regional landmark gallery. */
+export const GEO_PHOTO_ALIASES: Readonly<Record<string, string>> = {
+  'hangzhou-city': 'hangzhou-xihu',
+  'xuancheng-city': 'xuancheng-jingting',
+  'chuzhou-city': 'chuzhou-zuiweng',
+  'jiujiang-city': 'lushan-jiujiang',
+  'jiangxia-city': 'yellow-crane-tower',
+  'huizhou-city': 'guangzhou-lingnan',
+  'danzhou-city': 'guangzhou-lingnan',
+  'chaozhou-city': 'guangzhou-lingnan',
+  'dangtu-city': 'caishi-niuzhu',
+  'meishan-city': 'chengdu-caotang',
+  'nanchang-city': 'tengwang-pavilion',
+  'fengjie-city': 'baidi-city',
+  'yueyang-city': 'dongting-yueyang',
+  'lumen-mountain': 'xiangyang-lumen:鹿门山',
+  'tianmen-mountain': 'caishi-niuzhu',
+  'huangzhou-city': 'chibi',
+  'guilin-city': 'guilin-lijiang',
+  'dunhuang-city': 'yumenguan',
+  'leshan-city': 'emei-mountain',
+  '天山|新疆维吾尔自治区天山山脉': 'luntai-xinjiang:天山',
+  '祁连山|甘肃/青海交界祁连山脉': 'liangzhou-wuwei:祁连山',
+  '秦岭|陕西省秦岭终南山': 'zhongnan-mountain',
+};
+
+export function lookupCuratedGeoPhotos(key: string): readonly Omit<GeoPhoto, 'id'>[] {
+  const direct = GEO_PHOTO_CATALOG[key];
+  if (direct?.length) return direct;
+  const aliased = GEO_PHOTO_ALIASES[key];
+  if (aliased && GEO_PHOTO_CATALOG[aliased]?.length) return GEO_PHOTO_CATALOG[aliased];
+  const nearby = key.match(/^nearby-(.+)-[^-]+$/u);
+  if (nearby) {
+    const parentKey = GEO_PHOTO_ALIASES[nearby[1]] ?? nearby[1];
+    if (GEO_PHOTO_CATALOG[parentKey]?.length) return GEO_PHOTO_CATALOG[parentKey];
+  }
+  return [];
+}

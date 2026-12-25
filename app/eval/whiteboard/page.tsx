@@ -110,5 +110,8 @@ function WhiteboardCanvas() {
 }
 
 export default function EvalWhiteboardPage() {
+  if (process.env.NODE_ENV === 'production' && process.env.NEXT_PUBLIC_OPENMAIC_EVAL_UI !== '1') {
+    return null;
+  }
   return <WhiteboardCanvas />;
 }

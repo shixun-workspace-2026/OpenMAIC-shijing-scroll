@@ -5,7 +5,14 @@ export interface AccountUser {
   id: string;
   username: string;
   displayName: string;
+  poetryCode: string;
   avatar: string;
+  signature: string;
+  gender: string;
+  birthday: string;
+  zodiac: string;
+  mbti: string;
+  region: string;
   createdAt: string;
   role: AccountRole;
   status: AccountStatus;

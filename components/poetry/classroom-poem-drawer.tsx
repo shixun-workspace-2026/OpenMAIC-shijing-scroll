@@ -220,7 +220,7 @@ export function ClassroomPoemDrawer({
   onJumpToShot,
   onJumpToScene,
 }: ClassroomPoemDrawerProps) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const drawerId = useId();
   const collapsedTriggerRef = useRef<HTMLButtonElement>(null);
   const collapseButtonRef = useRef<HTMLButtonElement>(null);
@@ -245,8 +245,8 @@ export function ClassroomPoemDrawer({
           setOpen(false);
         } else if (savedOpen === 'true') {
           setOpen(true);
-        } else if (window.innerWidth < 1100) {
-          setOpen(false);
+        } else if (window.innerWidth >= 1560) {
+          setOpen(true);
         }
         if (window.localStorage.getItem(DRAWER_LARGE_KEY) === 'true') {
           setLargeFont(true);

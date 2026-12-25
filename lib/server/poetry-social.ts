@@ -10,6 +10,8 @@ import type {
   ChatReport,
   SocialSnapshot,
 } from '@/lib/poetry/social-types';
+import { deriveFallbackPoetryCode } from '@/lib/poetry/user-profile';
+import { normalizeLearnerAvatar } from '@/lib/poetry/yunjian';
 import { authDatabase, ensureAuthSchema, type Queryable } from './shijing-auth';
 import { AccountRequestError } from './shijing-account-route';
 
@@ -25,6 +27,15 @@ export const socialAction = z.discriminatedUnion('action', [
   z.object({ action: z.literal('invite'), target: actorId }),
   z.object({ action: z.literal('accept'), target: actorId }),
   z.object({ action: z.literal('decline'), target: actorId }),
+  z.object({ action: z.literal('cancel'), target: actorId }),
+  z.object({ action: z.literal('remove'), target: actorId }),
+  z.object({ action: z.literal('remark'), target: actorId, remark: z.string().trim().max(32) }),
+  z.object({ action: z.literal('pin'), target: actorId, pinned: z.boolean() }),
+  z.object({
+    action: z.literal('read'),
+    target: actorId.nullable(),
+    lastId: messageId,
+  }),
   z.object({
     action: z.literal('message'),
     target: actorId.nullable(),
@@ -32,6 +43,7 @@ export const socialAction = z.discriminatedUnion('action', [
     clientId: z.uuid().optional(),
     senderId: actorId.optional(),
   }),
+  z.object({ action: z.literal('recall'), messageId }),
   z.object({ action: z.literal('report'), messageId, reason: z.string().trim().min(1).max(300) }),
   z.object({
     action: z.literal('call'),
@@ -54,7 +66,7 @@ export const moderationAction = z.discriminatedUnion('action', [
   z.object({ action: z.literal('unmute'), target: actorId }),
 ]);
 
-const schemaKey = Symbol.for('shijing.social.schema.v2');
+const schemaKey = Symbol.for('shijing.social.schema.v4');
 const liveKey = Symbol.for('shijing.social.live.v1');
 type Invalidate = (audience: string[] | null) => void;
 type LiveState = { subscribers: Set<Invalidate>; connection?: Promise<void> };
@@ -90,12 +102,41 @@ export async function ensureSocialSchema() {
         CHECK(recipient IS NULL OR recipient <> sender)
       );
       ALTER TABLE poetry_social_messages ADD COLUMN IF NOT EXISTS client_nonce uuid;
+      ALTER TABLE poetry_social_messages ADD COLUMN IF NOT EXISTS recalled_at timestamptz;
       CREATE UNIQUE INDEX IF NOT EXISTS poetry_social_nonce_per_sender
         ON poetry_social_messages(sender, client_nonce) WHERE client_nonce IS NOT NULL;
       CREATE INDEX IF NOT EXISTS poetry_social_public_recent ON poetry_social_messages (id DESC)
         WHERE recipient IS NULL AND hidden_at IS NULL;
       CREATE INDEX IF NOT EXISTS poetry_social_private_recent ON poetry_social_messages (sender, recipient, id DESC)
         WHERE recipient IS NOT NULL AND hidden_at IS NULL;
+      CREATE TABLE IF NOT EXISTS poetry_social_remarks (
+        owner_id   text NOT NULL REFERENCES shijing_users(id) ON DELETE CASCADE,
+        target_id  text NOT NULL REFERENCES shijing_users(id) ON DELETE CASCADE,
+        remark     text NOT NULL DEFAULT '',
+        pinned     boolean NOT NULL DEFAULT false,
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (owner_id, target_id)
+      );
+      CREATE TABLE IF NOT EXISTS poetry_social_reads (
+        user_id      text NOT NULL REFERENCES shijing_users(id) ON DELETE CASCADE,
+        room_key     text NOT NULL,
+        last_read_id bigint NOT NULL DEFAULT 0,
+        updated_at   timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (user_id, room_key)
+      );
+      CREATE TABLE IF NOT EXISTS poetry_social_media (
+        id          text PRIMARY KEY,
+        sender_id   text NOT NULL REFERENCES shijing_users(id) ON DELETE CASCADE,
+        target_id   text REFERENCES shijing_users(id) ON DELETE CASCADE,
+        kind        text NOT NULL CHECK (kind IN ('image', 'voice')),
+        mime_type   text NOT NULL,
+        bytes       bytea NOT NULL,
+        duration_ms int NOT NULL DEFAULT 0,
+        width       int NOT NULL DEFAULT 0,
+        height      int NOT NULL DEFAULT 0,
+        created_at  timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS poetry_social_media_sender ON poetry_social_media(sender_id, created_at DESC);
       CREATE TABLE IF NOT EXISTS poetry_social_reports (
         id uuid PRIMARY KEY,
         message_id bigint NOT NULL REFERENCES poetry_social_messages(id) ON DELETE CASCADE,
@@ -173,9 +214,42 @@ function wake(tx: Queryable, audience: string[] | null) {
 }
 
 const person = (alias: string) =>
-  `jsonb_build_object('id', ${alias}.id, 'username', ${alias}.username, 'displayName', ${alias}.display_name)`;
-const messageFields = `m.id::text, ${person('u')} AS author, m.body AS text, m.created_at AS "createdAt"`;
+  `jsonb_build_object(
+    'id', ${alias}.id,
+    'username', ${alias}.username,
+    'displayName', ${alias}.display_name,
+    'poetryCode', COALESCE(NULLIF(btrim(${alias}.poetry_code), ''), ''),
+    'avatar', ${alias}.avatar,
+    'signature', COALESCE(${alias}.signature, ''),
+    'gender', COALESCE(${alias}.gender, ''),
+    'birthday', COALESCE(${alias}.birthday, ''),
+    'zodiac', COALESCE(${alias}.zodiac, ''),
+    'mbti', COALESCE(${alias}.mbti, ''),
+    'region', COALESCE(${alias}.region, '')
+  )`;
+const messageFields = `m.id::text, ${person('u')} AS author, CASE WHEN m.recalled_at IS NOT NULL THEN '' ELSE m.body END AS text, (m.recalled_at IS NOT NULL) AS recalled, m.created_at AS "createdAt"`;
 const messageFrom = 'FROM poetry_social_messages m JOIN shijing_users u ON u.id=m.sender';
+
+function hydratePerson<T extends ChatPerson>(raw: T): T {
+  return {
+    ...raw,
+    poetryCode: raw.poetryCode?.trim() || deriveFallbackPoetryCode(raw.id),
+    avatar: normalizeLearnerAvatar(raw.avatar),
+    signature: raw.signature ?? '',
+    gender: raw.gender ?? '',
+    birthday: raw.birthday ?? '',
+    zodiac: raw.zodiac ?? '',
+    mbti: raw.mbti ?? '',
+    region: raw.region ?? '',
+  };
+}
+
+function hydrateMessage(raw: ChatMessage): ChatMessage {
+  return {
+    ...raw,
+    author: hydratePerson(raw.author),
+  };
+}
 
 async function readMute(tx: Queryable, me: string) {
   const { rows } = await tx.query<{ until: string }>(
@@ -185,7 +259,7 @@ async function readMute(tx: Queryable, me: string) {
   return rows[0]?.until ?? null;
 }
 
-async function requireContact(tx: Queryable, me: string, target: string) {
+export async function requireContact(tx: Queryable, me: string, target: string) {
   const result = await tx.query(
     `SELECT 1 FROM poetry_social_contacts c JOIN shijing_users u ON u.id=$2 AND u.status='active'
      WHERE left_id=least($1,$2) AND right_id=greatest($1,$2) AND state='accepted'`,
@@ -194,15 +268,122 @@ async function requireContact(tx: Queryable, me: string, target: string) {
   if (!result.rows.length) throw new AccountRequestError(403, '请先成为好友。');
 }
 
-export async function findChatPeople(tx: Queryable, me: string, q: string) {
-  if (!q) return [];
-  const { rows } = await tx.query<ChatPerson & Record<string, unknown>>(
-    `SELECT id,username,display_name AS "displayName" FROM shijing_users
-     WHERE id<>$1 AND status='active' AND (position(lower($2) in lower(username))>0 OR position(lower($2) in lower(display_name))>0)
-     ORDER BY (username=$2) DESC,username LIMIT 15`,
-    [me, q],
+export async function isSocialMuted(tx: Queryable, me: string): Promise<boolean> {
+  return Boolean(await readMute(tx, me));
+}
+
+export async function saveSocialMedia(
+  tx: Queryable,
+  input: {
+    senderId: string;
+    targetId: string | null;
+    kind: 'image' | 'voice';
+    mimeType: string;
+    bytes: Buffer;
+    durationMs?: number;
+    width?: number;
+    height?: number;
+  },
+): Promise<{ id: string; url: string; width: number; height: number; durationMs: number }> {
+  if (await readMute(tx, input.senderId)) {
+    throw new AccountRequestError(403, '禁言期间无法发送图片或语音消息。');
+  }
+  if (input.targetId) {
+    if (input.targetId === input.senderId) {
+      throw new AccountRequestError(400, '请选择另一位诗友。');
+    }
+    await requireContact(tx, input.senderId, input.targetId);
+  }
+  const id = randomUUID().replace(/-/g, '');
+  const width = Math.max(0, Math.round(input.width ?? 0));
+  const height = Math.max(0, Math.round(input.height ?? 0));
+  const durationMs = Math.max(0, Math.round(input.durationMs ?? 0));
+  await tx.query(
+    `INSERT INTO poetry_social_media (id, sender_id, target_id, kind, mime_type, bytes, duration_ms, width, height)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [
+      id,
+      input.senderId,
+      input.targetId,
+      input.kind,
+      input.mimeType,
+      input.bytes,
+      durationMs,
+      width,
+      height,
+    ],
   );
-  return rows;
+  return {
+    id,
+    url: `/api/poetry/social/media/${id}`,
+    width,
+    height,
+    durationMs,
+  };
+}
+
+export async function readSocialMedia(
+  tx: Queryable,
+  viewerId: string,
+  mediaId: string,
+): Promise<{ bytes: Buffer; mimeType: string; kind: 'image' | 'voice' } | null> {
+  const { rows } = await tx.query<{
+    sender_id: string;
+    target_id: string | null;
+    kind: 'image' | 'voice';
+    mime_type: string;
+    bytes: Uint8Array | Buffer;
+  }>(
+    `SELECT sender_id, target_id, kind, mime_type, bytes
+       FROM poetry_social_media
+      WHERE id = $1
+      LIMIT 1`,
+    [mediaId],
+  );
+  const row = rows[0];
+  if (!row) return null;
+  if (row.target_id !== null && row.sender_id !== viewerId && row.target_id !== viewerId) {
+    throw new AccountRequestError(403, '无权访问该私聊媒体文件。');
+  }
+  return {
+    bytes: Buffer.isBuffer(row.bytes) ? row.bytes : Buffer.from(row.bytes),
+    mimeType: row.mime_type,
+    kind: row.kind,
+  };
+}
+
+export async function findChatPeople(tx: Queryable, me: string, q: string) {
+  const trimmed = q.trim();
+  if (trimmed.length < 2) return [];
+  const normalizedCode = trimmed.toUpperCase();
+  const prefixedCode = /^\d{4,10}$/.test(normalizedCode) ? `SJ-${normalizedCode}` : normalizedCode;
+  const { rows } = await tx.query<ChatPerson & Record<string, unknown>>(
+    `SELECT id, username, display_name AS "displayName",
+            COALESCE(NULLIF(btrim(poetry_code), ''), '') AS "poetryCode",
+            avatar,
+            COALESCE(signature, '') AS signature,
+            COALESCE(gender, '') AS gender,
+            COALESCE(birthday, '') AS birthday,
+            COALESCE(zodiac, '') AS zodiac,
+            COALESCE(mbti, '') AS mbti,
+            COALESCE(region, '') AS region
+       FROM shijing_users
+      WHERE id <> $1
+        AND status = 'active'
+        AND (
+          position(lower($2) in lower(username)) > 0
+          OR position(lower($2) in lower(display_name)) > 0
+          OR position(lower($2) in lower(COALESCE(poetry_code, ''))) > 0
+          OR upper(COALESCE(poetry_code, '')) = $3
+        )
+      ORDER BY (upper(COALESCE(poetry_code, '')) = $3) DESC,
+               (lower(btrim(display_name)) = lower($2)) DESC,
+               (lower(username) = lower($2)) DESC,
+               username
+      LIMIT 8`,
+    [me, trimmed, prefixedCode],
+  );
+  return rows.map((row) => hydratePerson(row));
 }
 
 export async function socialSnapshot(
@@ -213,17 +394,50 @@ export async function socialSnapshot(
 ): Promise<SocialSnapshot> {
   if (target) await requireContact(tx, me, target);
   const contacts = await tx.query<ChatContact & Record<string, unknown>>(
-    `SELECT u.id,u.username,u.display_name AS "displayName",
-       recent.body AS preview, recent.created_at AS activity, recent.sender AS "lastSender", recent.id::text AS "lastId",
+    `SELECT u.id, u.username, u.display_name AS "displayName",
+       COALESCE(NULLIF(btrim(u.poetry_code), ''), '') AS "poetryCode",
+       u.avatar,
+       COALESCE(u.signature, '') AS signature,
+       COALESCE(u.gender, '') AS gender,
+       COALESCE(u.birthday, '') AS birthday,
+       COALESCE(u.zodiac, '') AS zodiac,
+       COALESCE(u.mbti, '') AS mbti,
+       COALESCE(u.region, '') AS region,
+       COALESCE(rm.remark, '') AS remark,
+       COALESCE(rm.pinned, false) AS pinned,
+       CASE WHEN recent.recalled_at IS NOT NULL THEN '[撤回了一条消息]' ELSE recent.body END AS preview,
+       recent.created_at AS activity, recent.sender AS "lastSender", recent.id::text AS "lastId",
+       COALESCE(unread.cnt, 0)::int AS "unreadCount",
        CASE WHEN c.state='accepted' THEN 'accepted' WHEN c.requested_by=$1 THEN 'outgoing' ELSE 'incoming' END AS state
-     FROM poetry_social_contacts c JOIN shijing_users u ON u.id=CASE WHEN c.left_id=$1 THEN c.right_id ELSE c.left_id END
+     FROM poetry_social_contacts c
+     JOIN shijing_users u ON u.id=CASE WHEN c.left_id=$1 THEN c.right_id ELSE c.left_id END
+     LEFT JOIN poetry_social_remarks rm ON rm.owner_id=$1 AND rm.target_id=u.id
+     LEFT JOIN poetry_social_reads rd ON rd.user_id=$1 AND rd.room_key=u.id
      LEFT JOIN LATERAL (
-       SELECT id, body, created_at, sender FROM poetry_social_messages
+       SELECT id, body, recalled_at, created_at, sender FROM poetry_social_messages
        WHERE c.state='accepted' AND hidden_at IS NULL AND
          ((sender=$1 AND recipient=u.id) OR (sender=u.id AND recipient=$1))
        ORDER BY id DESC LIMIT 1
      ) recent ON TRUE
-     WHERE (c.left_id=$1 OR c.right_id=$1) AND u.status='active' ORDER BY recent.id DESC NULLS LAST,u.username`,
+     LEFT JOIN LATERAL (
+       SELECT COUNT(*)::int AS cnt FROM poetry_social_messages
+       WHERE c.state='accepted' AND hidden_at IS NULL AND recalled_at IS NULL
+         AND sender=u.id AND recipient=$1
+         AND id > COALESCE(rd.last_read_id, 0)
+     ) unread ON TRUE
+     WHERE (c.left_id=$1 OR c.right_id=$1) AND u.status='active'
+     ORDER BY COALESCE(rm.pinned, false) DESC, recent.id DESC NULLS LAST, u.username`,
+    [me],
+  );
+  const groupUnreadRes = await tx.query<{ cnt: number }>(
+    `SELECT COUNT(*)::int AS cnt
+       FROM poetry_social_messages m
+       LEFT JOIN poetry_social_reads rd ON rd.user_id=$1 AND rd.room_key=':group'
+      WHERE m.recipient IS NULL
+        AND m.hidden_at IS NULL
+        AND m.recalled_at IS NULL
+        AND m.sender <> $1
+        AND m.id > COALESCE(rd.last_read_id, 0)`,
     [me],
   );
   const messages = await tx.query<ChatMessage & Record<string, unknown>>(
@@ -250,13 +464,17 @@ export async function socialSnapshot(
         )
       ).rows[0]
     : messages.rows[0];
+  const activeCall = calls.rows[0]
+    ? { ...calls.rows[0], person: hydratePerson(calls.rows[0].person) }
+    : null;
   return {
-    contacts: contacts.rows,
-    messages: messages.rows.slice(0, limit).reverse(),
+    contacts: contacts.rows.map((row) => hydratePerson(row)),
+    messages: messages.rows.slice(0, limit).reverse().map((row) => hydrateMessage(row)),
     hasMore: messages.rows.length > limit,
-    groupLatest: groupLatest ?? null,
+    groupLatest: groupLatest ? hydrateMessage(groupLatest) : null,
+    groupUnreadCount: Number(groupUnreadRes.rows[0]?.cnt ?? 0),
     viewerId: me,
-    call: calls.rows[0] ?? null,
+    call: activeCall,
     mutedUntil: await readMute(tx, me),
   };
 }
@@ -300,6 +518,105 @@ export async function writeSocial(tx: Queryable, me: string, action: SocialActio
       if (!rows.length) throw new AccountRequestError(409, '该好友申请已处理或不存在。');
       await wake(tx, [me, action.target]);
       return {};
+    }
+    case 'cancel': {
+      const { rows } = await tx.query(
+        `DELETE FROM poetry_social_contacts
+          WHERE left_id=least($1,$2) AND right_id=greatest($1,$2)
+            AND requested_by=$1 AND state='pending'
+          RETURNING left_id`,
+        [me, action.target],
+      );
+      if (!rows.length) throw new AccountRequestError(409, '该好友申请已处理或不存在。');
+      await wake(tx, [me, action.target]);
+      return {};
+    }
+    case 'remove': {
+      const { rows } = await tx.query(
+        `DELETE FROM poetry_social_contacts
+          WHERE left_id=least($1,$2) AND right_id=greatest($1,$2) AND state='accepted'
+          RETURNING left_id`,
+        [me, action.target],
+      );
+      if (!rows.length) throw new AccountRequestError(404, '对方当前不是你的好友。');
+      await tx.query(
+        `UPDATE poetry_social_calls SET state='ended',offer=NULL,answer=NULL
+          WHERE state<>'ended' AND ((caller=$1 AND callee=$2) OR (caller=$2 AND callee=$1))`,
+        [me, action.target],
+      );
+      await tx.query(
+        `DELETE FROM poetry_social_remarks
+          WHERE (owner_id=$1 AND target_id=$2) OR (owner_id=$2 AND target_id=$1)`,
+        [me, action.target],
+      );
+      await wake(tx, [me, action.target]);
+      return {};
+    }
+    case 'remark': {
+      await requireContact(tx, me, action.target);
+      await tx.query(
+        `INSERT INTO poetry_social_remarks (owner_id, target_id, remark, updated_at)
+         VALUES ($1, $2, $3, now())
+         ON CONFLICT (owner_id, target_id) DO UPDATE
+           SET remark = EXCLUDED.remark, updated_at = now()`,
+        [me, action.target, action.remark],
+      );
+      await wake(tx, [me]);
+      return {};
+    }
+    case 'pin': {
+      await requireContact(tx, me, action.target);
+      await tx.query(
+        `INSERT INTO poetry_social_remarks (owner_id, target_id, pinned, updated_at)
+         VALUES ($1, $2, $3, now())
+         ON CONFLICT (owner_id, target_id) DO UPDATE
+           SET pinned = EXCLUDED.pinned, updated_at = now()`,
+        [me, action.target, action.pinned],
+      );
+      await wake(tx, [me]);
+      return {};
+    }
+    case 'read': {
+      const roomKey = action.target ?? ':group';
+      await tx.query(
+        `INSERT INTO poetry_social_reads (user_id, room_key, last_read_id, updated_at)
+         VALUES ($1, $2, $3::bigint, now())
+         ON CONFLICT (user_id, room_key) DO UPDATE
+           SET last_read_id = GREATEST(poetry_social_reads.last_read_id, EXCLUDED.last_read_id),
+               updated_at = now()`,
+        [me, roomKey, action.lastId],
+      );
+      return {};
+    }
+    case 'recall': {
+      const found = await tx.query<{
+        sender: string;
+        recipient: string | null;
+        recalled_at: string | null;
+        within_window: boolean;
+      }>(
+        `SELECT sender, recipient, recalled_at, (created_at > now() - interval '2 minutes') AS within_window
+           FROM poetry_social_messages
+          WHERE id = $1 AND hidden_at IS NULL
+          LIMIT 1`,
+        [action.messageId],
+      );
+      const row = found.rows[0];
+      if (!row || row.sender !== me) {
+        throw new AccountRequestError(404, '未找到可撤回的消息。');
+      }
+      if (row.recalled_at) {
+        return { ok: true };
+      }
+      if (!row.within_window) {
+        throw new AccountRequestError(409, '消息发送已超过 2 分钟，无法撤回。');
+      }
+      await tx.query(
+        `UPDATE poetry_social_messages SET recalled_at = now() WHERE id = $1 AND sender = $2`,
+        [action.messageId, me],
+      );
+      await wake(tx, row.recipient ? [me, row.recipient] : null);
+      return { ok: true };
     }
     case 'message': {
       if (action.target) await requireContact(tx, me, action.target);

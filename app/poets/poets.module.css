@@ -960,9 +960,9 @@
 }
 
 /* Keep the floating teacher in the margin beside the text. */
-@media (min-width: 761px) and (max-width: 1440px) {
+@media (min-width: 761px) and (max-width: 1580px) {
   .biographyLayout {
-    margin-right: max(108px, calc(11vw - 24px));
+    margin-right: max(168px, calc(11vw + 24px));
   }
 }
 

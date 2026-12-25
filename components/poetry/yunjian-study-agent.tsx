@@ -600,7 +600,7 @@ export function YunjianStudyAgent({
       : undefined;
 
   return createPortal(
-    <div className={styles.portal} lang="zh-CN" data-study-scene={scene}>
+    <div className={styles.portal} lang="zh-CN" data-study-scene={scene} data-yunjian-present="true">
       <div ref={rootRef} className={styles.viewportBounds} aria-hidden="true" />
       {edgeDock ? (
         <button

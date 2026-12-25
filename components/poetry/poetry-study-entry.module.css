@@ -100,6 +100,10 @@
 .searchRow input::placeholder {
   color: #6b5c48;
 }
+.searchRow input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
 .searchRow button,
 .sampleButton {
   display: inline-flex;

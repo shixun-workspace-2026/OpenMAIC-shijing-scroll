@@ -15,12 +15,25 @@ import { NextRequest, NextResponse } from 'next/server';
 import type { Dispatcher } from 'undici';
 import { findUnsafeNetworkTargetError, validateUrlForSSRF } from '@/lib/server/ssrf-guard';
 import { createValidatedDispatcher } from '@/lib/server/pinned-dispatcher';
+import { consumeApiRateLimit, requireSameOriginWrite } from '@/lib/server/api-rate-limit';
 import { apiError } from '@/lib/server/api-response';
 import { createLogger } from '@/lib/logger';
 
 const log = createLogger('ProxyMedia');
 
+const ALLOWED_MEDIA_MIME = /^(?:image\/(?!svg\+xml\b)|audio\/|video\/|application\/octet-stream$)/i;
+
 export async function POST(request: NextRequest) {
+  const csrf = requireSameOriginWrite(request);
+  if (csrf) return csrf;
+  const limited = consumeApiRateLimit(request, {
+    bucket: 'proxy-media',
+    max: 60,
+    windowMs: 60_000,
+    message: '媒体加载过于频繁，请稍后再试。',
+  });
+  if (limited) return limited;
+
   let url: string | undefined;
   let dispatcher: Dispatcher | undefined;
   try {
@@ -86,11 +99,16 @@ export async function POST(request: NextRequest) {
       return apiError('UPSTREAM_ERROR', 502, `Upstream asset too large (${blob.size} bytes)`);
     }
     const contentType = response!.headers.get('content-type') || 'application/octet-stream';
+    const mimeType = contentType.split(';', 1)[0]?.trim().toLowerCase() ?? '';
+    if (!ALLOWED_MEDIA_MIME.test(mimeType)) {
+      return apiError('INVALID_URL', 415, 'Unsupported upstream media content type');
+    }
 
     return new NextResponse(blob, {
       headers: {
         'Content-Type': contentType,
         'Content-Length': String(blob.size),
+        'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'private, max-age=3600',
       },
     });

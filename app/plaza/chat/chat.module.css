@@ -219,13 +219,163 @@
   flex: none;
   width: 2.55rem;
   height: 2.55rem;
-  border-radius: 11px;
+  border-radius: 50%;
+  overflow: hidden;
+  padding: 0;
   color: var(--paper);
-  background: var(--jade);
+  background: #ede6d6;
+  border: 1px solid rgba(116, 94, 68, 0.24);
   font: 600 1.2rem/1 var(--shijing-serif);
 }
-.contacts h2:first-child + button .avatar {
+.groupAvatar {
+  border-radius: 11px;
   background: var(--red);
+  border-color: var(--red);
+}
+.avatarImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.myCard {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.6rem 0.65rem;
+  margin-bottom: 0.8rem;
+  border-radius: 10px;
+  border: 1px solid var(--rule);
+  background: rgba(255, 252, 245, 0.92);
+}
+.myCardAvatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
+  border: 1px solid rgba(139, 66, 54, 0.3);
+  background: #ede6d6;
+}
+.myCardMeta {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.12rem;
+}
+.myCardMeta strong {
+  font-size: 0.92rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.myCodeBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.08rem 0.42rem;
+  border-radius: 999px;
+  border: 1px dashed rgba(139, 66, 54, 0.34);
+  background: rgba(139, 66, 54, 0.06);
+  color: var(--red);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.myCodeBtn:hover {
+  background: rgba(139, 66, 54, 0.14);
+}
+.myCardEdit {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--jade);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.myCardEdit:hover {
+  border-color: var(--red);
+  color: var(--red);
+}
+.personTrigger {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  padding: 0.2rem !important;
+  min-height: 0 !important;
+  background: transparent;
+  color: var(--ink) !important;
+  font-weight: 400 !important;
+}
+.personTrigger strong {
+  display: block;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.smallAvatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
+  border: 1px solid rgba(116, 94, 68, 0.25);
+  background: #ede6d6;
+}
+.topbarPeerBtn {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  padding: 0.22rem 0.45rem;
+  border-radius: 9px;
+  background: transparent;
+}
+.topbarAvatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
+  border: 1.5px solid rgba(139, 66, 54, 0.3);
+  background: #ede6d6;
+}
+.topbarPeerText {
+  display: grid;
+  min-width: 0;
+}
+.topbarPeerText strong {
+  font: 600 1.15rem/1.35 var(--shijing-serif);
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.authorNameBtn {
+  display: inline !important;
+  min-height: 0 !important;
+  min-width: 0 !important;
+  padding: 0 0.2rem !important;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.authorNameBtn:hover {
+  color: var(--red);
+  text-decoration: underline;
 }
 .summary,
 .summary small,
@@ -502,9 +652,11 @@
   width: 2.45rem;
   height: 2.45rem;
   margin-top: 0.25rem;
-  border: 1px solid #d6c6a8;
-  border-radius: 9px;
-  background: #ede3cf;
+  border: 1px solid rgba(116, 94, 68, 0.28);
+  border-radius: 50%;
+  overflow: hidden;
+  padding: 0;
+  background: #ede6d6;
   color: #644935;
   font-size: 1.1rem;
 }
@@ -513,9 +665,7 @@ button.monogram:hover {
 }
 .message[data-mine='true'] .monogram {
   grid-column: 2;
-  background: #38584b;
-  border-color: #38584b;
-  color: var(--paper);
+  border-color: rgba(35, 75, 64, 0.42);
 }
 .message header {
   display: flex;
@@ -687,8 +837,116 @@ button.monogram:hover {
 .keyGuide output {
   color: var(--red);
 }
+.personCard {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+  padding: 0.85rem 1.05rem;
+  border-bottom: 1px solid var(--rule);
+  background: linear-gradient(180deg, #f8f4e8 0%, #f3efe2 100%);
+  flex-wrap: wrap;
+}
+.personCardAvatar {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
+  border: 1.5px solid rgba(139, 66, 54, 0.35);
+  background: #ede6d6;
+}
+.personCardMain {
+  flex: 1 1 14rem;
+  min-width: 0;
+  display: grid;
+  gap: 0.32rem;
+}
+.personCardTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 0.48rem;
+  flex-wrap: wrap;
+}
+.personCardTitleRow strong {
+  font-size: 1.04rem;
+  color: var(--ink);
+}
+.cardCodePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 0 !important;
+  min-width: 0 !important;
+  padding: 0.1rem 0.48rem !important;
+  border-radius: 999px !important;
+  border: 1px dashed rgba(139, 66, 54, 0.36);
+  background: rgba(139, 66, 54, 0.07);
+  color: var(--red) !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.72rem !important;
+  font-weight: 600;
+}
+.personCardSignature {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #4f544b;
+  line-height: 1.5;
+}
+.personCardTraits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.personCardTrait {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid rgba(116, 94, 68, 0.2);
+  background: #fffdf8;
+  color: #3f4a43;
+  font-size: 0.73rem;
+}
+.personCardActions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.pendingTag {
+  font-size: 0.82rem;
+  color: var(--muted);
+  padding: 0.25rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(116, 94, 68, 0.1);
+}
+.closeCardBtn {
+  min-height: 34px !important;
+  min-width: 34px !important;
+}
+.callAvatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid rgba(35, 75, 64, 0.35);
+}
+.callBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.78rem !important;
+  font-weight: 600;
+  background: rgba(139, 64, 50, 0.12);
+  color: var(--red);
+}
+.callBadge[data-connected='true'] {
+  background: rgba(35, 75, 64, 0.14);
+  color: var(--jade);
+}
 .history,
-.personCard,
 .delivery,
 .share {
   padding: 0.4rem 0.85rem;
@@ -990,5 +1248,777 @@ button.monogram:hover {
 @media (prefers-reduced-motion: reduce) {
   .roomButton {
     transition: none;
+  }
+}
+
+
+/* === WeChat-Grade Social Enhancements === */
+.heroStudyLink {
+  margin-left: auto;
+  font-size: 0.86rem;
+  color: var(--jade);
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  background: rgba(255, 252, 245, 0.86);
+}
+.guestSampleBox {
+  margin-block: 0.4rem 0.8rem;
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  border: 1px solid rgba(116, 94, 68, 0.2);
+  background: rgba(252, 250, 244, 0.92);
+  display: grid;
+  gap: 0.5rem;
+  font-size: 0.86rem;
+  color: #3c453f;
+}
+.guestSampleBox p {
+  margin: 0;
+  max-width: none;
+  line-height: 1.65;
+}
+.guestSampleTag {
+  font-size: 0.74rem;
+  color: var(--red);
+  letter-spacing: 0.1em;
+}
+.sidebarTabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+  padding: 0.24rem;
+  border-radius: 10px;
+  background: rgba(116, 94, 68, 0.1);
+  margin-bottom: 0.65rem;
+}
+.sidebarTabs button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.32rem;
+  min-height: 36px;
+  border-radius: 8px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: #555a51;
+}
+.sidebarTabs button[data-active='true'] {
+  background: var(--paper);
+  color: var(--jade);
+  box-shadow: 0 2px 6px rgba(48, 38, 22, 0.08);
+}
+.tabBadge,
+.unreadBadge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #c53b2c;
+  color: #fffaf4;
+  font-style: normal;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.unreadBadge {
+  flex: none;
+  margin-left: auto;
+}
+.summaryTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+.summaryTop strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.94rem;
+}
+.pinMiniIcon {
+  flex: none;
+  color: var(--red);
+}
+.roomButton[data-pinned='true']:not([data-current='true']) {
+  background: rgba(139, 64, 50, 0.05);
+}
+.foundHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.25rem 0.3rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.incomingBanner {
+  margin-bottom: 0.6rem;
+  padding: 0.45rem 0.5rem;
+  border-radius: 10px;
+  border: 1px dashed rgba(139, 64, 50, 0.3);
+  background: rgba(255, 252, 245, 0.78);
+}
+.incomingBanner h2 {
+  margin: 0.1rem 0.2rem 0.35rem;
+  font-size: 0.86rem;
+  color: var(--red);
+}
+.quickFilter {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.6rem;
+  margin-bottom: 0.45rem;
+  border-radius: 8px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--muted);
+}
+.quickFilter input {
+  border: 0;
+  outline: 0;
+  background: transparent;
+  width: 100%;
+  font-size: 0.82rem;
+  color: var(--ink);
+}
+.bubble {
+  width: fit-content;
+  max-width: min(90%, 36rem);
+  padding: 0.52rem 0.85rem;
+  background: #fffef9;
+  border: 1px solid #e1ddce;
+  border-radius: 2px 12px 12px 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  box-shadow: 0 2px 6px #55361906;
+}
+.message[data-mine='true'] .bubble {
+  background: #dbe9db;
+  border-color: #c4d7c4;
+  border-radius: 12px 2px 12px 12px;
+}
+.bubble[data-raw-media='true'] {
+  border: 0;
+  background: transparent !important;
+  padding: 0;
+  box-shadow: none;
+}
+.msgActionBar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  opacity: 0.28;
+  transition: opacity 120ms ease;
+}
+.message:hover .msgActionBar,
+.message:focus-within .msgActionBar {
+  opacity: 1;
+}
+.recalledRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 0.55rem auto 0.9rem;
+  font-size: 0.78rem;
+  color: #777367;
+}
+.reeditBtn {
+  color: var(--jade);
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.quotedWrap {
+  display: grid;
+  gap: 0.4rem;
+}
+.quotedBody {
+  white-space: pre-wrap;
+}
+.quotedRef {
+  padding: 0.32rem 0.55rem;
+  border-left: 2.5px solid rgba(35, 75, 64, 0.42);
+  border-radius: 0 6px 6px 0;
+  background: rgba(116, 94, 68, 0.08);
+  font-size: 0.78rem;
+  color: #555b53;
+  line-height: 1.45;
+}
+.chatImageBtn {
+  display: block;
+  padding: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(116, 94, 68, 0.22);
+  background: #ede6d6;
+  max-width: min(260px, 68vw);
+}
+.chatImage {
+  display: block;
+  max-width: min(240px, 64vw);
+  max-height: 240px;
+  min-width: 96px;
+  min-height: 72px;
+  object-fit: cover;
+}
+.voicePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.48rem 0.85rem;
+  border-radius: 12px;
+  border: 1px solid #c4d7c4;
+  background: #e6f0e4;
+  color: var(--jade);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.voicePill[data-playing='true'] {
+  background: var(--jade);
+  color: #fffaf0;
+  border-color: var(--jade);
+}
+.voiceBars {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 14px;
+}
+.voiceBars i {
+  display: block;
+  width: 3px;
+  height: 6px;
+  border-radius: 99px;
+  background: currentColor;
+}
+.voiceBars i:nth-child(2) {
+  height: 12px;
+}
+.voiceBars i:nth-child(3) {
+  height: 8px;
+}
+.voicePill[data-playing='true'] .voiceBars i {
+  animation: voiceWave 0.75s ease-in-out infinite alternate;
+}
+.voicePill[data-playing='true'] .voiceBars i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.voicePill[data-playing='true'] .voiceBars i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes voiceWave {
+  from {
+    transform: scaleY(0.45);
+  }
+  to {
+    transform: scaleY(1.15);
+  }
+}
+.voiceDuration {
+  font-variant-numeric: tabular-nums;
+}
+.voiceIcon {
+  margin-left: auto;
+  opacity: 0.72;
+}
+.poemShareCard {
+  display: grid;
+  gap: 0.42rem;
+  min-width: min(220px, 64vw);
+  max-width: 290px;
+  padding: 0.25rem 0.15rem;
+  text-decoration: none !important;
+  color: var(--ink) !important;
+}
+.poemCardHead {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.poemCardSeal {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  background: var(--red);
+  color: #fff6e8;
+  display: grid;
+  place-items: center;
+  font-family: var(--shijing-serif);
+  font-size: 0.85rem;
+  font-weight: 700;
+  flex: none;
+}
+.poemCardTitles {
+  display: grid;
+  min-width: 0;
+}
+.poemCardTitles strong {
+  font-size: 0.96rem;
+  color: var(--ink);
+}
+.poemCardTitles small {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.poemCardExcerpt {
+  margin: 0;
+  padding: 0.35rem 0.5rem;
+  border-radius: 6px;
+  background: rgba(116, 94, 68, 0.07);
+  font-family: var(--shijing-serif);
+  font-size: 0.83rem;
+  color: #3f4741;
+  line-height: 1.5;
+}
+.poemCardFoot {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--jade);
+}
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  background: rgba(16, 20, 18, 0.84);
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+}
+.lightboxClose {
+  position: fixed;
+  top: 1.2rem;
+  right: 1.2rem;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  display: grid;
+  place-items: center;
+}
+.lightboxImg {
+  max-width: 92vw;
+  max-height: 88svh;
+  border-radius: 10px;
+  object-fit: contain;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+}
+
+/* Composer WeChat PC toolbar + quote bar + poem picker + voice recorder */
+.compose[data-drag-over='true'] {
+  outline: 2px dashed var(--jade);
+  outline-offset: -4px;
+  background: #edf4ea;
+}
+.composeBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+.composeTools,
+.composeCallTools {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.toolIconBtn {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: #46534b;
+  background: transparent;
+}
+.toolIconBtn:hover:not(:disabled),
+.toolIconBtn[aria-expanded='true'] {
+  background: #e6ede2;
+  color: var(--jade);
+}
+.hiddenFile {
+  display: none;
+}
+.quoteBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.35rem 0.65rem;
+  margin-bottom: 0.45rem;
+  border-radius: 8px;
+  border-left: 3px solid var(--jade);
+  background: #f1f4ea;
+  font-size: 0.8rem;
+  color: #4a534c;
+}
+.quoteBar span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quoteBar button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: var(--muted);
+}
+.recordBar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid rgba(139, 64, 50, 0.3);
+  background: #fcf1ec;
+}
+.recordDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #c53b2c;
+  animation: recPulse 1s ease-in-out infinite;
+}
+@keyframes recPulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+.recordBtns {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.recordCancel {
+  padding: 0.35rem 0.75rem;
+  border-radius: 7px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.poemPicker {
+  position: absolute;
+  z-index: 6;
+  bottom: calc(100% + 6px);
+  left: 0.6rem;
+  width: min(26rem, calc(100% - 1.2rem));
+  padding: 0.75rem;
+  border-radius: 12px;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  box-shadow: 0 12px 32px rgba(42, 34, 22, 0.16);
+  display: grid;
+  gap: 0.55rem;
+}
+.poemPickerHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.poemPickerSearch {
+  display: flex !important;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 !important;
+  padding: 0.35rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid #cac7b7;
+  background: #fffef9;
+}
+.poemPickerSearch input {
+  border: 0 !important;
+  padding: 0 !important;
+  min-height: 28px !important;
+  background: transparent !important;
+  font-size: 0.86rem !important;
+}
+.poemPickerList {
+  display: grid;
+  gap: 0.35rem;
+  max-height: 230px;
+  overflow-y: auto;
+}
+.poemPickerEmpty {
+  margin: 0.5rem 0;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.poemPickerItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 8px;
+  border: 1px solid rgba(116, 94, 68, 0.14);
+  background: #fcfaf4;
+  text-align: left;
+}
+.poemPickerItem:hover {
+  border-color: var(--jade);
+  background: #edf3ea;
+}
+.poemPickerItem > div {
+  display: grid;
+  gap: 0.08rem;
+  min-width: 0;
+}
+.poemPickerItem strong {
+  font-size: 0.88rem;
+  color: var(--ink);
+}
+.poemPickerItem small {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+.poemPickerItem span {
+  font-size: 0.78rem;
+  color: #4f5751;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.poemPickerItem em {
+  flex: none;
+  font-style: normal;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--jade);
+}
+
+/* Friend profile detail pane & remark/remove controls */
+.cardActionStack {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 0.35rem;
+}
+.cardActionStack .personCardActions {
+  margin-left: 0;
+  gap: 0.45rem;
+}
+.cardActionStack .personCardActions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-height: 36px;
+  padding: 0.32rem 0.72rem;
+  border-radius: 8px;
+  border: 1px solid #c7c9bc;
+  background: var(--paper);
+  color: var(--jade);
+  font-size: 0.84rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.cardActionStack .personCardActions button:hover:not(:disabled) {
+  background: #edf2e6;
+}
+.cardActionStack .personCardActions .primary {
+  background: var(--jade);
+  border-color: var(--jade);
+  color: #fffaf0;
+}
+.cardActionStack .personCardActions .primary:hover:not(:disabled) {
+  background: #335f50;
+}
+.cardActionStack .personCardActions .danger {
+  background: #8a3e33;
+  border-color: #8a3e33;
+  color: #fffaf0;
+}
+.compose .keyGuide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 1.25rem;
+}
+.remarkForm {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.remarkForm input {
+  flex: 1 1 11rem;
+  min-height: 36px;
+  padding: 0.32rem 0.65rem;
+  border-radius: 7px;
+  border: 1px solid #cac7b7;
+  background: #fffef9;
+  font-size: 0.85rem;
+}
+.subtleDangerBtn {
+  color: #9e2d24 !important;
+  border-color: rgba(158, 45, 36, 0.28) !important;
+}
+.confirmRemoveGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.contactProfilePane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background:
+    linear-gradient(#faf8f0f2, #faf8f0e6),
+    var(--scene) center / cover;
+}
+.profileDetailBody {
+  flex: 1;
+  overflow-y: auto;
+  padding: clamp(1.2rem, 3vw, 2.5rem);
+  display: grid;
+  align-content: start;
+  justify-items: center;
+}
+.profileDetailCard {
+  width: min(520px, 100%);
+  padding: 1.5rem;
+  border-radius: 14px;
+  border: 1px solid var(--rule);
+  background: rgba(255, 252, 245, 0.96);
+  box-shadow: 0 12px 32px rgba(48, 38, 22, 0.08);
+  display: grid;
+  gap: 1.15rem;
+}
+.profileDetailHead {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.profileDetailAvatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 14px;
+  object-fit: cover;
+  border: 1.5px solid rgba(139, 64, 50, 0.3);
+  background: #ede6d6;
+  flex: none;
+}
+.profileDetailMeta h3 {
+  margin: 0;
+  font-family: var(--shijing-serif);
+  font-size: 1.3rem;
+}
+.profileDetailSub {
+  margin: 0.15rem 0 0;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+.profileDetailRows {
+  margin: 0;
+  display: grid;
+  gap: 0.7rem;
+  padding-block: 0.85rem;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+.profileDetailRows > div {
+  display: grid;
+  grid-template-columns: 5rem 1fr;
+  gap: 0.75rem;
+  align-items: start;
+}
+.profileDetailRows dt {
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+.profileDetailRows dd {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--ink);
+}
+
+/* Picture-in-Picture (PiP) Video Call Stage */
+.videosStage {
+  position: relative;
+  display: flex;
+  gap: 0.65rem;
+  margin-bottom: 0.55rem;
+  max-width: 34rem;
+}
+.remoteVideoBox {
+  width: 100%;
+  margin: 0;
+  position: relative;
+}
+.remoteVideoBox video {
+  width: 100%;
+  max-height: min(30vh, 16rem);
+  object-fit: cover;
+  aspect-ratio: 16/9;
+  background: #1f2b25;
+  border-radius: 10px;
+  display: block;
+}
+.remoteVideoBox figcaption {
+  position: absolute;
+  left: 0.55rem;
+  bottom: 0.45rem;
+  padding: 0.1rem 0.48rem;
+  border-radius: 999px;
+  background: rgba(18, 24, 21, 0.62);
+  color: #f9f6ee;
+  font-size: 0.72rem;
+}
+.localPipBox {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0.6rem;
+  width: min(32%, 9.5rem);
+  margin: 0;
+  border: 2px solid rgba(255, 252, 245, 0.88);
+  border-radius: 9px;
+  overflow: hidden;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+}
+.localPipBox video {
+  width: 100%;
+  aspect-ratio: 16/9;
+  object-fit: cover;
+  background: #27352f;
+  display: block;
+}
+.localPipBox figcaption {
+  position: absolute;
+  left: 0.3rem;
+  bottom: 0.2rem;
+  padding: 0.04rem 0.35rem;
+  border-radius: 999px;
+  background: rgba(18, 24, 21, 0.64);
+  color: #f9f6ee;
+  font-size: 0.65rem;
+}
+.spin {
+  animation: chatSpin 0.8s linear infinite;
+}
+@keyframes chatSpin {
+  to {
+    transform: rotate(360deg);
   }
 }

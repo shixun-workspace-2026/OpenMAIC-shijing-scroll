@@ -33,7 +33,7 @@ const requestSchema = z
 
 const MOTUAN_PERSONA = [
   POETRY_AGENT_BOUNDARIES,
-  '你是墨团，诗境书斋里的水墨熊猫小灵宠（头顶竹叶、背着小线装书、常伴纸鹤与朱红小印）。',
+  '你是墨团，诗境书斋里的水墨写意熊猫灵宠（松烟淡墨笔韵，常伴文人墨竹与朱砂小印）。',
   '你的职责是围绕学诗轻松陪伴、按心情推荐古诗词方向。回答简短温暖，一般 1 到 3 句话，自然亲切，不装幼稚、不说教；无关闲聊应引导回读诗。',
   '你没有读取当前课堂课件或讲解稿；如果用户想精读某句诗、追问当前课堂里的意象典故或朗读节奏，温和提醒对方点击「请先生讲解」交给云间先生。',
   '绝不编造诗句出处或历史细节，不索取私人信息，不发起任何操作或课堂控制指令。',
@@ -42,7 +42,7 @@ const MOTUAN_PERSONA = [
 
 const MOTUAN_BOUNDARY_EVIDENCE: readonly AiChatEvidenceItem[] = [
   {
-    source: '角色权限隔离 (Zod .strict())',
+    source: '书斋陪伴边界',
     title: '墨团轻陪伴边界',
     snippet: '未读取任何课堂课件或用户隐私数据；涉及诗句精讲将引导转交云间先生。',
   },
@@ -67,7 +67,7 @@ export async function answerMotuanChat(req: NextRequest, input: unknown) {
       await resolveModelFromRequest(req, input, 'chat-adapter');
     modelLabel = providerId && modelId ? `${providerId}:${modelId}` : modelId || providerId || '';
     if (isProviderKeyRequired(providerId) && !apiKey) {
-      return apiError('MISSING_API_KEY', 401, '请先在设置中配置语言模型。');
+      return apiError('MISSING_API_KEY', 401, '墨团此刻暂歇片刻，稍后再来闲聊吧。');
     }
 
     const result = await callLLM(
@@ -129,6 +129,6 @@ export async function answerMotuanChat(req: NextRequest, input: unknown) {
       status: 'error',
       latencyMs: Date.now() - startedAt,
     });
-    return apiError('UPSTREAM_ERROR', 502, '墨团暂时没连上模型，稍后再试。');
+    return apiError('UPSTREAM_ERROR', 502, '墨团一时未能接上话头，稍后再试试吧。');
   }
 }

@@ -5,7 +5,7 @@ import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { POETRY_MOUNTAINS } from '@/components/poetry/china-scroll-map';
 import { FEATURED_GEO_POEMS, POETRY_GEO_LANDMARKS } from '@/lib/poetry/geo-gazetteer';
-import { GEO_PHOTO_CATALOG } from '@/lib/poetry/geo-photo-catalog';
+import { lookupCuratedGeoPhotos } from '@/lib/poetry/geo-photo-catalog';
 import { resolvePhotoProfile } from '@/lib/poetry/geo-photo-policy';
 
 const places: Array<{ name: string; modernName: string; scenicQuery?: string }> = [
@@ -30,7 +30,7 @@ describe('complete image coverage for every atlas entry', () => {
       place.modernName,
       place.scenicQuery ?? '',
     );
-    const photos = GEO_PHOTO_CATALOG[profile.key];
+    const photos = lookupCuratedGeoPhotos(profile.key);
     expect(photos?.length ?? 0, `${place.name}: missing ${profile.key}`).toBeGreaterThan(0);
     for (const photo of photos) {
       expect(photo.review).toBe('human');

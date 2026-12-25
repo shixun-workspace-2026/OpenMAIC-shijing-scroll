@@ -188,7 +188,7 @@ export function HeaderControls({
   // stays unavailable until all media tasks have completed or failed.
   const canExport = isScriptExportReady({ scenes, generatingOutlines, failedOutlines }, mediaTasks);
   const anyExporting = isExporting || isExportingZip || isExportingHtml || isExportingScript;
-  const exportLabel = canExport ? t('export.pptx') : t('share.notReady');
+  const exportLabel = canExport ? '导出课件与成片' : t('share.notReady');
   // Only read while the menu is open: the scan walks every scene's actions.
   const htmlHasPlaybackMedia = exportMenuOpen && classroomHasPlaybackMedia(scenes);
 
@@ -222,8 +222,8 @@ export function HeaderControls({
             title={t('stage.openInWorkspaceHint')}
             className={cn(
               'inline-flex shrink-0 items-center justify-center rounded-lg border shadow-sm transition-colors',
-              'bg-white/80 dark:bg-gray-800/70 border-gray-200/70 dark:border-gray-700/60',
-              'text-violet-600 dark:text-violet-300 hover:border-violet-300 dark:hover:border-violet-500/50',
+              'bg-[#fcfaf4]/90 border-[#ded8ca]',
+              'text-[#203f39] hover:border-[#8b4236]/50 hover:text-[#8b4236]',
               compact ? 'size-8' : 'size-9',
             )}
           >
@@ -505,8 +505,8 @@ export function HeaderControls({
           aria-label={t('stage.makeOwnCourse')}
           className={cn(
             'inline-flex shrink-0 items-center gap-1.5 rounded-lg border text-[13px] font-medium transition-colors',
-            'border-violet-300/70 dark:border-violet-500/40 text-violet-600 dark:text-violet-300',
-            'hover:bg-violet-50 dark:hover:bg-violet-500/10 hover:border-violet-400 dark:hover:border-violet-400/70',
+            'border-[#203f39]/35 text-[#203f39]',
+            'hover:bg-[#edf2ee] hover:border-[#203f39]/60',
             compact ? 'h-8 px-2 sm:px-2.5' : 'h-9 px-2 sm:px-3',
           )}
         >
@@ -544,11 +544,11 @@ export function HeaderControls({
             'bg-white/60 dark:bg-gray-800/60 backdrop-blur-md',
             compact ? 'h-8 px-2.5' : 'h-9 px-3',
             editChecked
-              ? 'border-violet-500/60 dark:border-violet-400/60'
-              : 'border-gray-100/50 dark:border-gray-700/50',
+              ? 'border-[#8b4236]/60'
+              : 'border-[#ded8ca]',
             editDisabled
               ? 'opacity-60 cursor-not-allowed'
-              : 'cursor-pointer hover:border-violet-400/60 dark:hover:border-violet-500/50',
+              : 'cursor-pointer hover:border-[#8b4236]/50',
           )}
           // When disabled (e.g. the course-complete placeholder), explain why
           // on hover and point the user to a real scene instead of a bare
@@ -565,8 +565,8 @@ export function HeaderControls({
             className={cn(
               'text-[11px] font-bold uppercase tracking-[0.14em] tabular-nums select-none transition-colors duration-200',
               editChecked
-                ? 'text-violet-600 dark:text-violet-300'
-                : 'text-gray-500 dark:text-gray-400',
+                ? 'text-[#8b4236]'
+                : 'text-[#5c635b]',
             )}
           >
             {t('stage.editToggle')}
@@ -576,7 +576,7 @@ export function HeaderControls({
             onCheckedChange={onToggleEditMode}
             disabled={editDisabled}
             aria-label={editChecked ? t('stage.doneEditing') : t('stage.editCourse')}
-            className="data-[state=checked]:bg-violet-600 dark:data-[state=checked]:bg-violet-500"
+            className="data-[state=checked]:bg-[#8b4236]"
           />
         </label>
       )}

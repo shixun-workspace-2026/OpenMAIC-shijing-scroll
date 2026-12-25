@@ -237,6 +237,8 @@ export async function searchPoetryAuthors(
       count(*) OVER()::integer AS total
     FROM poetry_authors
     WHERE (cardinality($2::text[]) = 0 OR dynasty = ANY($2::text[]))
+      AND ($3 <> '' OR name NOT IN ('不详', '无名氏', '佚名'))
+      AND NOT (name IN ('李煜', '李璟', '冯延巳') AND dynasty = '唐')
       AND NOT EXISTS (
         SELECT 1 FROM unnest($1::text[]) term WHERE strpos(search_text, term) = 0
       )
@@ -436,6 +438,15 @@ export async function readPoetryAuthorDetail(
         WHEN $4 <> '' AND normalized_title = $4 THEN 0
         WHEN $4 <> '' AND strpos(normalized_title, $4) > 0 THEN 1
         ELSE 2
+      END,
+      CASE
+        WHEN title = '句'
+          OR title LIKE '句%'
+          OR title LIKE '残句%'
+          OR title = '失调名'
+          OR jsonb_array_length(paragraphs) < 2
+          THEN 1
+        ELSE 0
       END,
       CASE collection WHEN '唐诗' THEN 0 WHEN '宋词' THEN 1 WHEN '宋诗' THEN 2 ELSE 3 END,
       length(title),

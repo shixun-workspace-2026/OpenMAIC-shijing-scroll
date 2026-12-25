@@ -71,26 +71,26 @@ const shortcuts = [
   {
     title: '作品广场',
     href: '/plaza',
-    image: '/poetry/scroll/ink/panel-03.webp',
-    position: '50% 62%',
+    image: '/poetry/classical-gallery/qianli.webp',
+    position: 'center 42%',
   },
   {
     title: '诗人列传',
     href: '/poets',
-    image: '/poetry/scroll/ink/panel-02.webp',
-    position: '50% 68%',
+    image: '/poetry/poet-gallery/chapter.webp',
+    position: 'center 46%',
   },
   {
     title: '诗境舆图',
     href: '/map',
-    image: '/poetry/scroll/ink/panel-07.webp',
-    position: '50% 43%',
+    image: '/poetry/classical-gallery/fuchun.webp',
+    position: 'center 54%',
   },
   {
     title: '我的书斋',
     href: '/mine',
-    image: '/poetry/scroll/ink/panel-06.webp',
-    position: '50% 70%',
+    image: '/poetry/feihualing/pine-pavilion.webp',
+    position: '76% 42%',
   },
 ] as const;
 

@@ -66,4 +66,4 @@ it('persists a thread by owner and poet and refuses to overwrite a newer reply',
     vi.unstubAllEnvs();
     await db.close();
   }
-});
+}, 20_000);

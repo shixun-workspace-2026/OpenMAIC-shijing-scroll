@@ -442,7 +442,7 @@ export function YunjianCompanion({
   if (!mounted) return null;
 
   return (
-    <div ref={rootRef} className={styles.root} lang="zh-CN">
+    <div ref={rootRef} className={styles.root} lang="zh-CN" data-yunjian-present="true">
       {!compact ? (
         <div
           ref={standeeRef}
@@ -452,7 +452,7 @@ export function YunjianCompanion({
           onDoubleClick={standeeDrag.reset}
           style={{
             right: `${16 - standeeDrag.offset.x}px`,
-            bottom: `${14 - standeeDrag.offset.y}px`,
+            bottom: `${44 - standeeDrag.offset.y}px`,
           }}
         >
           <button
@@ -574,7 +574,7 @@ export function YunjianCompanion({
           onDoubleClick={standeeDrag.reset}
           style={{
             right: `${16 - standeeDrag.offset.x}px`,
-            bottom: `${14 - standeeDrag.offset.y}px`,
+            bottom: `${44 - standeeDrag.offset.y}px`,
           }}
         >
           {isWide && (

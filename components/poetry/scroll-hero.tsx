@@ -506,20 +506,24 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
   const activePoet = getScrollPoet(selected ?? preview ?? '');
   const scale = view.height / SCROLL_HEIGHT;
   const relativeX = activePoet ? activePoet.x * scale - view.left : -100;
-  const bubbleWidth = Math.min(selected ? 304 : 268, view.width - 24);
-  const roomOnRight = view.width - relativeX;
+  const bubbleWidth = Math.min(selected ? 304 : 268, Math.max(220, view.width - 136));
+  const edgeGutter = view.width >= 640 ? 68 : 16;
+  const roomOnRight = view.width - edgeGutter - relativeX;
+  const roomOnLeft = relativeX - edgeGutter;
   const bubbleSide =
-    roomOnRight >= bubbleWidth + 56 ? 'right' : relativeX >= bubbleWidth + 56 ? 'left' : 'above';
+    roomOnRight >= bubbleWidth + 48 ? 'right' : roomOnLeft >= bubbleWidth + 48 ? 'left' : 'above';
   const centeredBubbleLeft = Math.max(
-    12,
-    Math.min(view.width - bubbleWidth - 12, relativeX - bubbleWidth / 2),
+    edgeGutter,
+    Math.min(view.width - bubbleWidth - edgeGutter, relativeX - bubbleWidth / 2),
   );
+  const clampedRightX = Math.min(view.width - bubbleWidth - edgeGutter, relativeX + 45);
+  const clampedLeftX = Math.max(edgeGutter, relativeX - bubbleWidth - 45);
   const bubbleX =
     view.left +
     (bubbleSide === 'right'
-      ? relativeX + 45
+      ? clampedRightX
       : bubbleSide === 'left'
-        ? relativeX - bubbleWidth - 45
+        ? clampedLeftX
         : centeredBubbleLeft);
   const bubbleVisible = activePoet && relativeX >= -12 && relativeX < view.width + 12;
   const anchorY = activePoet ? activePoet.y * scale : 0;

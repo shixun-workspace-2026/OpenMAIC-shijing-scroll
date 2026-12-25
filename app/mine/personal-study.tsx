@@ -7,32 +7,42 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ReadingShelf } from './reading-shelf';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowRight,
   BookOpen,
+  Camera,
   Check,
+  Copy,
   Eye,
   EyeOff,
   FolderCheck,
+  KeyRound,
   LoaderCircle,
   LogOut,
+  MessagesSquare,
   Pencil,
   Plus,
   Search,
   Sparkles,
   Trash2,
+  UserPen,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAccessCodeGateOpen } from '@/components/access-code-guard';
+import { AccountSecurity } from '@/components/poetry/account-security';
 import { ShijingAuthMenu } from '@/components/poetry/auth-menu';
+import { ProfileEditorModal } from '@/components/poetry/profile-editor-modal';
 import {
   PublicationControls,
   PublicationControlsProvider,
 } from '@/components/poetry/publication-controls';
 import { subscribeRunsChanged } from '@/lib/generation-run-client/runs-changed';
 import type { RunSnapshot } from '@/lib/generation-run-client/types';
-import { SCHOLAR_USER_AVATAR } from '@/lib/poetry/yunjian';
+import { buildProfileTraits } from '@/lib/poetry/user-profile';
+import type { SocialSnapshot } from '@/lib/poetry/social-types';
+import { normalizeLearnerAvatar } from '@/lib/poetry/yunjian';
 import {
   readShelf,
   recentPoems,
@@ -200,6 +210,15 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
   const [actionError, setActionError] = useState('');
   const [claiming, setClaiming] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [securityOpen, setSecurityOpen] = useState(false);
+  const [profileEditorOpen, setProfileEditorOpen] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [socialBadge, setSocialBadge] = useState<{
+    ownerKey: string;
+    friends: number;
+    incoming: number;
+    unread: number;
+  } | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   const notesResource = useNotesResource<NotebookPage>('?page=1', '/api/poetry/notebooks');
@@ -511,6 +530,62 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
     }
   }
 
+  async function copyPoetryCode() {
+    if (!user?.poetryCode) return;
+    try {
+      await navigator.clipboard.writeText(user.poetryCode);
+      setCopiedCode(true);
+      toast.success(`已复制唯一诗号 ${user.poetryCode}`);
+      window.setTimeout(() => setCopiedCode(false), 1800);
+    } catch {
+      toast.info(`你的唯一诗号：${user.poetryCode}`);
+    }
+  }
+
+  const profileTraits = signedIn ? buildProfileTraits(user) : [];
+
+  // Sync live social summary (friends count, incoming friend requests, unread messages) for Personal Center
+  useEffect(() => {
+    if (!gateOpen || !signedIn) return;
+    let active = true;
+    const controller = new AbortController();
+    async function syncSocial() {
+      try {
+        const res = await fetch('/api/poetry/social?limit=1', {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!res.ok) return;
+        const snap = (await res.json()) as SocialSnapshot;
+        if (!active || !currentIdentity()) return;
+        const accepted = snap.contacts.filter((c) => c.state === 'accepted');
+        const incoming = snap.contacts.filter((c) => c.state === 'incoming').length;
+        const unread =
+          accepted.reduce((sum, c) => sum + (c.unreadCount ?? 0), 0) +
+          (snap.groupUnreadCount ?? 0);
+        setSocialBadge({ ownerKey, friends: accepted.length, incoming, unread });
+      } catch {
+        // Ignore transient network errors
+      }
+    }
+    void syncSocial();
+    const onFocus = () => {
+      if (document.visibilityState === 'visible') void syncSocial();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      active = false;
+      controller.abort();
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gateOpen, signedIn, ownerKey]);
+
+  const activeSocialBadge = socialBadge?.ownerKey === ownerKey ? socialBadge : null;
+  const socialAlerts = (activeSocialBadge?.incoming ?? 0) + (activeSocialBadge?.unread ?? 0);
+
   const shelfCount = shelf ? shelf.saved.length : null;
   const notesCount = notesResource.signedIn ? (notesResource.data?.total ?? null) : null;
   const worksCount = data ? works.length : null;
@@ -557,35 +632,75 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
             {/* Integrated translucent scholar ribbon */}
             <section className={styles.scholarRibbon} aria-label="学子名片">
               <div className={styles.scholarIdentity}>
-                <img
-                  className={styles.avatar}
-                  src={user?.avatar || SCHOLAR_USER_AVATAR}
-                  alt="学子头像"
-                />
+                {signedIn ? (
+                  <button
+                    type="button"
+                    className={styles.avatarButton}
+                    onClick={() => setProfileEditorOpen(true)}
+                    title="更换头像或编辑个人资料"
+                    aria-label="更换头像或编辑个人资料"
+                  >
+                    <img
+                      className={styles.avatar}
+                      src={normalizeLearnerAvatar(user.avatar)}
+                      alt="学子头像"
+                    />
+                    <span className={styles.avatarEditBadge} aria-hidden="true">
+                      <Camera size={11} />
+                    </span>
+                  </button>
+                ) : (
+                  <img
+                    className={styles.avatar}
+                    src={normalizeLearnerAvatar(user?.avatar)}
+                    alt="学子头像"
+                  />
+                )}
                 <div className={styles.identityMeta}>
                   <div className={styles.nameRow}>
                     <h2>{signedIn ? user.displayName : '远游学子'}</h2>
                     <span className={styles.roleBadge} data-signed-in={signedIn}>
                       {signedIn ? '学子' : '游客'}
                     </span>
-                    {signedIn && (
+                    {signedIn && user.poetryCode && (
                       <button
                         type="button"
-                        className={styles.quietIconBtn}
-                        onClick={() => openDialog({ kind: 'nickname' })}
-                        title="修改昵称"
-                        aria-label="修改昵称"
+                        className={styles.poetryCodePill}
+                        onClick={() => void copyPoetryCode()}
+                        title="唯一诗号（永久不可修改），点击复制"
                       >
-                        <Pencil size={13} />
-                        <span>改名</span>
+                        <span>诗号 {user.poetryCode}</span>
+                        {copiedCode ? <Check size={12} /> : <Copy size={12} />}
                       </button>
                     )}
                   </div>
                   <p className={styles.identitySub}>
-                    {signedIn
-                      ? `@${user.username}`
-                      : '游客数据仅存于本浏览器，登录后可跨设备同步诗藏与札记。'}
+                    {signedIn ? (
+                      user.signature?.trim() ? (
+                        user.signature.trim()
+                      ) : (
+                        <button
+                          type="button"
+                          className={styles.emptySignatureBtn}
+                          onClick={() => setProfileEditorOpen(true)}
+                        >
+                          尚未题写个性签名，点击完善个人信息与头像 →
+                        </button>
+                      )
+                    ) : (
+                      '游客数据仅存于本浏览器，登录后将获颁唯一诗号，可跨设备同步诗藏、札记与诗友对话。'
+                    )}
                   </p>
+                  {signedIn && (
+                    <div className={styles.traitStrip}>
+                      <span className={styles.usernameChip}>@{user.username}</span>
+                      {profileTraits.map((trait) => (
+                        <span key={trait.key} className={styles.traitChip}>
+                          {trait.label}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -614,6 +729,16 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
                   <dt>作品</dt>
                   <dd>{worksCount ?? '—'}</dd>
                 </div>
+                {signedIn && (
+                  <div>
+                    <dt>诗友</dt>
+                    <dd>
+                      <ShijingLink href="/plaza/chat?view=friends" className={styles.statLink}>
+                        {activeSocialBadge ? activeSocialBadge.friends : '—'}
+                      </ShijingLink>
+                    </dd>
+                  </div>
+                )}
                 {!!data?.runs.length && (
                   <div>
                     <dt>创作中</dt>
@@ -625,7 +750,46 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
               <div className={styles.ribbonActions}>
                 {signedIn ? (
                   <>
-                    <ShijingAuthMenu compact triggerLabel="切换账号" />
+                    <ShijingLink
+                      href={
+                        activeSocialBadge && activeSocialBadge.incoming > 0
+                          ? '/plaza/chat?view=friends'
+                          : '/plaza/chat'
+                      }
+                      className={styles.quietAction}
+                      title={
+                        activeSocialBadge?.incoming
+                          ? `有 ${activeSocialBadge.incoming} 条新的好友申请`
+                          : activeSocialBadge?.unread
+                            ? `有 ${activeSocialBadge.unread} 条未读聊天消息`
+                            : '进入诗友雅集聊天与通讯录'
+                      }
+                    >
+                      <MessagesSquare size={14} />
+                      诗友雅集
+                      {socialAlerts > 0 && (
+                        <span className={styles.socialAlertDot}>
+                          {socialAlerts > 99 ? '99+' : socialAlerts}
+                        </span>
+                      )}
+                    </ShijingLink>
+                    <button
+                      type="button"
+                      className={styles.quietAction}
+                      onClick={() => setProfileEditorOpen(true)}
+                    >
+                      <UserPen size={14} />
+                      个人信息
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.quietAction}
+                      onClick={() => setSecurityOpen(true)}
+                    >
+                      <KeyRound size={14} />
+                      修改密码
+                    </button>
+                    <ShijingAuthMenu compact hideAvatar triggerLabel="切换账号" />
                     <button
                       type="button"
                       className={styles.quietAction}
@@ -637,9 +801,37 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
                     </button>
                   </>
                 ) : (
-                  <ShijingAuthMenu compact triggerLabel="登录 / 注册" />
+                  <ShijingAuthMenu compact hideAvatar triggerLabel="登录 / 注册" />
                 )}
               </div>
+              {profileEditorOpen &&
+                signedIn &&
+                typeof document !== 'undefined' &&
+                createPortal(
+                  <ProfileEditorModal
+                    key={user.id}
+                    user={user}
+                    onClose={() => setProfileEditorOpen(false)}
+                    onSaved={async () => {
+                      await refresh();
+                    }}
+                  />,
+                  document.body,
+                )}
+              {securityOpen &&
+                signedIn &&
+                typeof document !== 'undefined' &&
+                createPortal(
+                  <AccountSecurity
+                    key={user.id}
+                    onClose={() => setSecurityOpen(false)}
+                    onSuccess={() => {
+                      setSecurityOpen(false);
+                      void refresh();
+                    }}
+                  />,
+                  document.body,
+                )}
             </section>
           </div>
         </header>

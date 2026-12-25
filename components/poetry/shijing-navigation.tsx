@@ -40,9 +40,13 @@ export function ShijingNavigation({ onNavigate }: { onNavigate: (href: string) =
   const header = useRef<HTMLElement>(null);
   const active = /^\/(classroom|generation-preview)(\/|$)/.test(path)
     ? entries.find(([href]) => href === '/classrooms')
-    : entries
-        .filter(([href]) => path === href || (href !== '/' && path.startsWith(href + '/')))
-        .sort(([a], [b]) => b.length - a.length)[0];
+    : /^\/privacy(\/|$)/.test(path)
+      ? (['/privacy', '隐私与保护'] as const)
+      : /^\/terms(\/|$)/.test(path)
+        ? (['/terms', '用户协议'] as const)
+        : entries
+            .filter(([href]) => path === href || (href !== '/' && path.startsWith(href + '/')))
+            .sort(([a], [b]) => b.length - a.length)[0];
 
   useEffect(() => {
     function dismiss(event: Event) {

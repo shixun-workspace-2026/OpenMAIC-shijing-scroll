@@ -352,10 +352,17 @@ export async function manageShijingUsers(request: Request): Promise<Response> {
           const change = parsed(updateSchema, body);
           if (target.role === 'admin' && change.status !== undefined)
             throw new AccountRequestError(409, '管理员账号状态受保护。');
-          await tx.query(
-            `UPDATE shijing_users SET display_name = COALESCE($2, display_name), status = COALESCE($3, status) WHERE id = $1`,
-            [id, change.displayName ?? null, change.status ?? null],
-          );
+          try {
+            await tx.query(
+              `UPDATE shijing_users SET display_name = COALESCE($2, display_name), status = COALESCE($3, status) WHERE id = $1`,
+              [id, change.displayName ?? null, change.status ?? null],
+            );
+          } catch (err) {
+            if ((err as { code?: string })?.code === '23505') {
+              throw new AccountRequestError(409, '该昵称已被其他诗友使用。');
+            }
+            throw err;
+          }
           if (change.status === 'disabled')
             await tx.query('DELETE FROM shijing_sessions WHERE user_id = $1', [id]);
           return { user: await targetUser(tx, id) };

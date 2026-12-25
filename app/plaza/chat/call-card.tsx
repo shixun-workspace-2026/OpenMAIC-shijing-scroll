@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Phone, PhoneOff, Video, VideoOff } from 'lucide-react';
 import type { ChatCall } from '@/lib/poetry/social-types';
+import { normalizeLearnerAvatar } from '@/lib/poetry/yunjian';
 import type { usePeerCall } from './use-peer-call';
 import styles from './chat.module.css';
 
@@ -101,25 +102,38 @@ export function CallCard({
             ? '正在连接媒体'
             : '通话已在另一页面接听';
   return (
-    <section className={styles.call} aria-label="实时通话">
+    <section
+      className={styles.call}
+      aria-label="实时通话"
+      data-connection={controls.connection}
+      data-call-status={call.status}
+      data-mode={call.mode}
+    >
       <header>
+        <img
+          src={normalizeLearnerAvatar(call.person.avatar)}
+          alt=""
+          className={styles.callAvatar}
+        />
         {video ? <Video size={17} /> : <Phone size={17} />}
         <strong>
           {call.person.displayName} · {video ? '视频通话' : '语音通话'}
         </strong>
-        <span role="status">{status}</span>
+        <span className={styles.callBadge} data-connected={connected} role="status">
+          {status}
+        </span>
         {connected && <Elapsed />}
       </header>
       {video ? (
-        <div className={styles.videos}>
+        <div className={styles.videosStage} data-has-remote={!!controls.remote}>
           {controls.remote && (
-            <figure>
+            <figure className={styles.remoteVideoBox}>
               <MediaView stream={controls.remote} video />
               <figcaption>好友画面</figcaption>
             </figure>
           )}
           {controls.local && (
-            <figure>
+            <figure className={controls.remote ? styles.localPipBox : styles.remoteVideoBox}>
               <MediaView stream={controls.local} local video />
               <figcaption>{controls.cameraOff ? '画面已暂停' : '我的画面'}</figcaption>
             </figure>

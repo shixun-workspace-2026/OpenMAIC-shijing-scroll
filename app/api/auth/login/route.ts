@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { apiError } from '@/lib/server/api-response';
+import { consumeApiRateLimit, requireSameOriginWrite } from '@/lib/server/api-rate-limit';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
 import {
   countOwnerCourses,
@@ -12,6 +13,16 @@ import {
 export const runtime = 'nodejs';
 
 export async function POST(request: Request) {
+  const csrf = requireSameOriginWrite(request);
+  if (csrf) return csrf;
+  const ipLimited = consumeApiRateLimit(request, {
+    bucket: 'auth-login-ip',
+    max: 60,
+    windowMs: 60_000,
+    message: '登录尝试过于频繁，请稍后再试。',
+  });
+  if (ipLimited) return ipLimited;
+
   let body: unknown;
   try {
     body = await request.json();
@@ -27,6 +38,15 @@ export async function POST(request: Request) {
       parsed.error.issues[0]?.message || '请输入用户名和密码。',
     );
   }
+
+  const accountLimited = consumeApiRateLimit(request, {
+    bucket: 'auth-login-account',
+    max: 12,
+    windowMs: 60_000,
+    keySuffix: parsed.data.username.trim().toLowerCase(),
+    message: '该账号登录尝试过于频繁，请一分钟后再试。',
+  });
+  if (accountLimited) return accountLimited;
 
   return withRequestOwner(request, async (principal, responseHeaders) => {
     try {

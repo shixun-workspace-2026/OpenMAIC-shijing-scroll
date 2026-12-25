@@ -1923,7 +1923,7 @@ export function PoetryMapStudio() {
                   type="text"
                   value={queryInput}
                   onChange={(e) => setQueryInput(e.target.value)}
-                  placeholder="搜诗句或诗名，如：孤帆远影碧空尽…"
+                  placeholder="搜诗句或诗名，如：枫桥夜泊"
                   aria-label="输入诗句或诗名查找地理"
                 />
                 <button type="submit" disabled={analyzing}>
@@ -1937,7 +1937,7 @@ export function PoetryMapStudio() {
                   type="text"
                   value={poetSearchInput}
                   onChange={(e) => setPoetSearchInput(e.target.value)}
-                  placeholder="搜任意诗人姓名，如：李白、苏轼、刘禹锡…"
+                  placeholder="搜诗人姓名，如：李白、苏轼"
                   aria-label="输入诗人姓名查看一生行迹"
                 />
                 <button type="submit" disabled={loadingItinerary}>
@@ -2026,22 +2026,28 @@ export function PoetryMapStudio() {
                   </div>
                 </div>}
 
-                <div className={styles.factsGrid}>
-                  <div className={styles.factItem}>
-                    <span className={styles.factLabel}>
-                      <Mountain size={13} />
-                      地貌水系
-                    </span>
-                    <p>{traceCard.landform}</p>
+                {(traceCard.landform || traceCard.climate) && (
+                  <div className={styles.factsGrid}>
+                    {traceCard.landform && (
+                      <div className={styles.factItem}>
+                        <span className={styles.factLabel}>
+                          <Mountain size={13} />
+                          地貌水系
+                        </span>
+                        <p>{traceCard.landform}</p>
+                      </div>
+                    )}
+                    {traceCard.climate && (
+                      <div className={styles.factItem}>
+                        <span className={styles.factLabel}>
+                          <Wind size={13} />
+                          气候物候
+                        </span>
+                        <p>{traceCard.climate}</p>
+                      </div>
+                    )}
                   </div>
-                  <div className={styles.factItem}>
-                    <span className={styles.factLabel}>
-                      <Wind size={13} />
-                      气候物候
-                    </span>
-                    <p>{traceCard.climate}</p>
-                  </div>
-                </div>
+                )}
 
                 {traceCard.historicalNote && (
                   <p className={styles.histNote}>
@@ -2731,6 +2737,8 @@ export function PoetryMapStudio() {
 
       <MotuanCompanion
         suspended={yunjianOpen}
+        yunjianPresent
+        defaultDockTopRatio={0.42}
         hostSignal={{ scopeKey: `poetry-map-${mapMode}` }}
         defaultCorner="bottom-left"
         defaultBottomOffset={mapMode === 'poet' ? 280 : 210}

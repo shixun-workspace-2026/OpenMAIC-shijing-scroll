@@ -2236,6 +2236,8 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                 />
                 <MotuanCompanion
                   key={`motuan-${stage.id}`}
+                  yunjianPresent
+                  defaultDockTopRatio={0.48}
                   defaultCorner="bottom-left"
                   defaultBottomOffset={206}
                   compactAnchor={classroomPetAnchor}

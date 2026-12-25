@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { History, Plus, Send, X } from 'lucide-react';
+import { ArrowLeft, History, Plus, Send, X } from 'lucide-react';
+import Link from 'next/link';
 import remarkCjkFriendly from 'remark-cjk-friendly';
 import { defaultRemarkPlugins, Streamdown } from 'streamdown';
 import { AiEvidenceDrawer } from '@/components/poetry/ai-evidence-drawer';
@@ -42,6 +43,25 @@ export function PoetChat({ poet }: { poet: Poet }) {
     <main className={styles.page} lang="zh-CN">
       <header className={styles.header}>
         <div className={styles.identity}>
+          <Link
+            href="/poets/chat"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+              marginRight: '10px',
+              padding: '4px 10px',
+              borderRadius: '999px',
+              border: '1px solid rgba(116, 94, 68, 0.25)',
+              background: '#fcfaf4',
+              color: '#203f39',
+              fontSize: '0.82rem',
+              textDecoration: 'none',
+            }}
+          >
+            <ArrowLeft size={14} aria-hidden="true" />
+            全部诗人
+          </Link>
           <h1>{poet.name}</h1>
           <span>{poet.dynasty} · AI 对谈</span>
         </div>

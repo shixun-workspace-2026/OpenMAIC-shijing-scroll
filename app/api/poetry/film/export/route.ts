@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { sanitizeFilmFilename } from '@/lib/poetry/film';
 import { renderPoetryFilmMp4, resolveFfmpegPath } from '@/lib/server/poetry-film-render';
+import { consumeApiRateLimit, requireSameOriginWrite } from '@/lib/server/api-rate-limit';
+import { getSessionUserFromHeaders } from '@/lib/server/shijing-auth';
 import { apiError } from '@/lib/server/api-response';
 
 export const runtime = 'nodejs';
@@ -50,12 +52,28 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const csrf = requireSameOriginWrite(request);
+  if (csrf) return csrf;
+  if (process.env.OWNER_SINGLE_USER !== 'true' && process.env.DATABASE_URL?.trim()) {
+    const user = await getSessionUserFromHeaders(request.headers);
+    if (!user) {
+      return apiError('UNAUTHENTICATED', 401, '请先登录后再合成导出古诗成片。');
+    }
+  }
+  const limited = consumeApiRateLimit(request, {
+    bucket: 'poetry-film-export',
+    max: 4,
+    windowMs: 300_000,
+    message: '成片合成任务过于频繁，请稍后再试。',
+  });
+  if (limited) return limited;
+
   const ffmpegPath = await resolveFfmpegPath();
   if (!ffmpegPath) {
     return apiError(
       'INTERNAL_ERROR',
       503,
-      '当前服务端未配置 FFmpeg，暂无法直接导出完整 MP4。',
+      '成片合成服务暂未就绪，请先预览镜次或稍后重试。',
     );
   }
 

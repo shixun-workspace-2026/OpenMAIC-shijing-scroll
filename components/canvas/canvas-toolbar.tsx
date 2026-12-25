@@ -227,7 +227,7 @@ export function CanvasToolbar({
                       ? 'text-red-500 dark:text-red-400'
                       : 'text-gray-500 dark:text-gray-400',
                 )}
-                aria-label={ttsMuted ? 'Unmute' : 'Mute'}
+                aria-label={ttsMuted ? '取消静音' : '静音'}
               >
                 <VolumeIcon muted={!!ttsMuted} volume={ttsVolume} disabled={!ttsEnabled} />
               </button>
@@ -261,10 +261,10 @@ export function CanvasToolbar({
                       'bg-gray-200 dark:bg-gray-600',
                       '[writing-mode:vertical-lr] [direction:rtl]',
                       '[&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3',
-                      '[&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-violet-500 [&::-webkit-slider-thumb]:dark:bg-violet-400',
+                      '[&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[#203f39]',
                       '[&::-webkit-slider-thumb]:shadow-sm [&::-webkit-slider-thumb]:cursor-pointer',
                       '[&::-moz-range-thumb]:w-3 [&::-moz-range-thumb]:h-3',
-                      '[&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-violet-500 [&::-moz-range-thumb]:border-0',
+                      '[&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-[#203f39] [&::-moz-range-thumb]:border-0',
                     )}
                   />
                 </div>
@@ -287,10 +287,10 @@ export function CanvasToolbar({
                       'text-[11px] font-semibold tabular-nums leading-none',
                       'active:scale-90',
                       playbackSpeed !== 1
-                        ? 'text-violet-600 dark:text-violet-400 bg-violet-500/10 dark:bg-violet-400/10'
-                        : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200',
+                        ? 'text-[#8b4236] bg-[#8b4236]/10'
+                        : 'text-[#5c635b] hover:text-[#252e29]',
                     )}
-                    aria-label="Playback speed"
+                    aria-label="播放倍速"
                   >
                     {playbackSpeed === 1.5 ? '1.5x' : `${playbackSpeed}x`}
                   </button>
@@ -313,7 +313,7 @@ export function CanvasToolbar({
                 ctrlBtn,
                 'w-6 h-6 text-gray-500 dark:text-gray-400 disabled:opacity-20 disabled:pointer-events-none',
               )}
-              aria-label="Previous scene"
+              aria-label="上一页"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
@@ -344,7 +344,7 @@ export function CanvasToolbar({
                     e.stopPropagation();
                     onContinueDiscussion();
                   }}
-                  className="flex items-center gap-1.5 h-6 px-2.5 rounded-md border border-purple-200 dark:border-purple-700 bg-white/70 dark:bg-gray-800/70 text-purple-600 dark:text-purple-300 text-[11px] font-semibold whitespace-nowrap hover:bg-purple-50 dark:hover:bg-purple-900/20 active:scale-95 transition-all cursor-pointer"
+                  className="flex items-center gap-1.5 h-6 px-2.5 rounded-md border border-[#8b4236]/30 bg-[#fcfaf4]/90 text-[#8b4236] text-[11px] font-semibold whitespace-nowrap hover:bg-[#f4e8e1] active:scale-95 transition-all cursor-pointer"
                   title={t('roundtable.softClosing')}
                 >
                   {t('roundtable.softClosing')}
@@ -363,10 +363,10 @@ export function CanvasToolbar({
                 ctrlBtn,
                 'w-7 h-6',
                 engineState === 'playing'
-                  ? 'text-violet-600 dark:text-violet-400'
-                  : 'text-gray-500 dark:text-gray-400',
+                  ? 'text-[#203f39]'
+                  : 'text-[#5c635b]',
               )}
-              aria-label={engineState === 'playing' ? 'Pause' : 'Play'}
+              aria-label={engineState === 'playing' ? '暂停' : '播放'}
             >
               {engineState === 'playing' ? (
                 <Pause className="w-3.5 h-3.5" />
@@ -385,7 +385,7 @@ export function CanvasToolbar({
                 ctrlBtn,
                 'w-6 h-6 text-gray-500 dark:text-gray-400 disabled:opacity-20 disabled:pointer-events-none',
               )}
-              aria-label="Next scene"
+              aria-label="下一页"
             >
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -404,10 +404,10 @@ export function CanvasToolbar({
                       ctrlBtn,
                       'w-8 h-6',
                       autoPlayLecture
-                        ? 'text-violet-600 dark:text-violet-400'
-                        : 'text-gray-500 dark:text-gray-400',
+                        ? 'text-[#203f39]'
+                        : 'text-[#5c635b]',
                     )}
-                    aria-label="Auto-play"
+                    aria-label="自动连播"
                   >
                     <Repeat className="w-3.5 h-3.5" />
                   </button>
@@ -429,14 +429,14 @@ export function CanvasToolbar({
               ctrlBtn,
               'w-6 h-6',
               whiteboardOpen
-                ? 'text-violet-600 dark:text-violet-400'
-                : 'text-gray-500 dark:text-gray-400',
+                ? 'text-[#8b4236]'
+                : 'text-[#5c635b]',
             )}
             title={whiteboardOpen ? t('whiteboard.minimize') : t('whiteboard.open')}
           >
             <PencilLine className="w-3.5 h-3.5" />
             {!whiteboardOpen && whiteboardElementCount > 0 && (
-              <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 bg-violet-500 dark:bg-violet-400 rounded-full" />
+              <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 bg-[#8b4236] rounded-full" />
             )}
           </button>
 
@@ -451,8 +451,8 @@ export function CanvasToolbar({
               className={cn(
                 'relative flex h-6 w-6 items-center justify-center rounded-md transition-all',
                 elementPickActive
-                  ? 'bg-violet-500/15 text-violet-700 ring-1 ring-violet-400/40 dark:text-violet-300'
-                  : 'text-gray-500 hover:bg-gray-500/[0.08] dark:text-gray-400',
+                  ? 'bg-[#8b4236]/12 text-[#8b4236] ring-1 ring-[#8b4236]/35'
+                  : 'text-[#5c635b] hover:bg-gray-500/[0.08]',
                 !canPickSlideElement && 'cursor-not-allowed opacity-35',
               )}
               aria-label={t('chat.elementReference.button')}
@@ -496,8 +496,8 @@ export function CanvasToolbar({
               ctrlBtn,
               'w-6 h-6',
               isPresenting
-                ? 'text-violet-600 dark:text-violet-400'
-                : 'text-gray-500 dark:text-gray-400',
+                ? 'text-[#203f39]'
+                : 'text-[#5c635b]',
             )}
             aria-label={presentationLabel}
             title={presentationLabel}

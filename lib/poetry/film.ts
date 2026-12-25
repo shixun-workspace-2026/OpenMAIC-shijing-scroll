@@ -466,9 +466,10 @@ export function extractPoetryFilmFromScenes(
     if (resolvedVisuals.length === 0) continue;
 
     const captions = resolvedVisuals.map((item) => findCaptionForVideo(item.el, textElements));
-    // Planned courses use cue IDs only. Classroom explanations never supply recitation text.
-    const slideVerses = poetryPlan ? [] : extractVerseLinesFromSlide(textElements, originalVerses);
+    // Planned shots use cue IDs; unbound/legacy shots recover saved original verses only.
     const unboundVisuals = resolvedVisuals.filter((item) => !item.planShot);
+    const slideVerses =
+      unboundVisuals.length > 0 ? extractVerseLinesFromSlide(textElements, originalVerses) : [];
     const verseBuckets = distributeItems(slideVerses, unboundVisuals.length);
 
     const speechActions = (scene.actions ?? []).filter(
@@ -537,12 +538,7 @@ export function extractPoetryFilmFromScenes(
     title,
     subtitle,
     ...(recitationDirection ? { recitationDirection } : {}),
-    shots:
-      poetryPlan && shots.every((shot) => shotOrder.has(shot.id))
-        ? [...shots]
-            .sort((a, b) => shotOrder.get(a.id)! - shotOrder.get(b.id)!)
-            .map((shot, index) => ({ ...shot, index: index + 1 }))
-        : shots,
+    shots,
   };
 }
 

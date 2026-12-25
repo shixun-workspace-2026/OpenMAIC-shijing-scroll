@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createLogger } from '@/lib/logger';
 import { apiError } from '@/lib/server/api-response';
+import { consumeApiRateLimit, requireSameOriginWrite } from '@/lib/server/api-rate-limit';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
 import { resolveMediaSlot } from '@/lib/server/model-config/media';
 import { requestWorkspaceId } from '@/lib/server/model-config/runtime';
@@ -24,6 +25,16 @@ const requestSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
+  const csrf = requireSameOriginWrite(request);
+  if (csrf) return csrf;
+  const limited = consumeApiRateLimit(request, {
+    bucket: 'poetry-geography-scenery',
+    max: 10,
+    windowMs: 60_000,
+    message: '绘制诗景过于频繁，请稍后再试。',
+  });
+  if (limited) return limited;
+
   let body: unknown;
   try {
     body = await request.json();
@@ -77,7 +88,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ imageUrl }, { status: 200, headers: responseHeaders });
     } catch (error) {
       log.warn('Scenery image generation failed:', error instanceof Error ? error.message : String(error));
-      return apiError('UPSTREAM_ERROR', 502, '此地诗景绘制失败，请检查生图模型配置或稍后重试。');
+      return apiError('UPSTREAM_ERROR', 502, '此地诗景暂未绘制完成，请稍后重试。');
     }
   });
 }

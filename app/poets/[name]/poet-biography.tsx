@@ -576,6 +576,8 @@ export function PoetBiography({ initialData, initialItinerary, back = '/poets' }
 
       <MotuanCompanion
         suspended={yunjianOpen}
+        yunjianPresent
+        defaultDockTopRatio={0.44}
         hostSignal={{ scopeKey: `poet-bio-${author.name}` }}
         defaultCorner="bottom-left"
         defaultBottomOffset={20}

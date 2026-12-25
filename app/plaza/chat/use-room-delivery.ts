@@ -99,12 +99,12 @@ export function useRoomDelivery(id: string, room: string | null, refresh: () => 
     }
   }
 
-  function send(sticker?: string) {
+  function send(overrideText?: string, clearDraft = !overrideText) {
     const current = latest.current.get(room) ?? empty;
-    const text = (sticker ?? current.draft).trim();
+    const text = (overrideText ?? current.draft).trim();
     if (!text || current.pending || text.length > 1000) return false;
     const pending = { text, clientId: deliveryId() };
-    save(room, { pending, ...(!sticker ? { draft: '' } : {}) });
+    save(room, { pending, ...(clearDraft ? { draft: '' } : {}) });
     void dispatch(room, pending);
     return true;
   }

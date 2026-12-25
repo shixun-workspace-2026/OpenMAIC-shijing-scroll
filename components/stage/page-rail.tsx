@@ -141,7 +141,7 @@ export function PageRail({
         width: collapsed ? collapsedWidth : width,
         transition: dragging || prefersReducedMotion ? 'none' : 'width 0.3s ease',
       }}
-      className="relative z-20 flex h-full shrink-0 flex-col border-r border-gray-100 bg-white/80 shadow-[2px_0_24px_rgba(0,0,0,0.02)] backdrop-blur-xl dark:border-gray-800 dark:bg-slate-900/80"
+      className="relative z-20 flex h-full shrink-0 flex-col border-r border-[#ded8ca] bg-[#faf7f0]/92 shadow-[2px_0_24px_rgba(37,46,41,0.03)] backdrop-blur-xl"
     >
       {collapsed ? null : (
         <div
@@ -150,9 +150,9 @@ export function PageRail({
           onPointerMove={handleResizeMove}
           onPointerUp={handleResizeEnd}
           onPointerCancel={handleResizeEnd}
-          className="group absolute right-0 top-0 bottom-0 z-50 w-1.5 cursor-col-resize touch-none transition-colors hover:bg-purple-400/30 active:bg-purple-500/40 dark:hover:bg-purple-600/30 dark:active:bg-purple-500/40"
+          className="group absolute right-0 top-0 bottom-0 z-50 w-1.5 cursor-col-resize touch-none transition-colors hover:bg-[#8b4236]/25 active:bg-[#8b4236]/40"
         >
-          <div className="absolute right-0.5 top-1/2 h-8 w-0.5 -translate-y-1/2 rounded-full bg-gray-300 transition-colors group-hover:bg-purple-400 dark:bg-gray-600 dark:group-hover:bg-purple-500" />
+          <div className="absolute right-0.5 top-1/2 h-8 w-0.5 -translate-y-1/2 rounded-full bg-[#cfc7b8] transition-colors group-hover:bg-[#8b4236]" />
         </div>
       )}
 

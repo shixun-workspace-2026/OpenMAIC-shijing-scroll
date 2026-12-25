@@ -2,6 +2,7 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { apiError } from '@/lib/server/api-response';
+import { consumeApiRateLimit, requireSameOriginWrite } from '@/lib/server/api-rate-limit';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
 import { analyzePoetryGeography, findRelatedPoemsByPlace } from '@/lib/server/poetry-geography';
 
@@ -30,6 +31,16 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const csrf = requireSameOriginWrite(request);
+  if (csrf) return csrf;
+  const limited = consumeApiRateLimit(request, {
+    bucket: 'poetry-geography-analyze',
+    max: 15,
+    windowMs: 60_000,
+    message: '舆图寻迹过于频繁，请稍后再试。',
+  });
+  if (limited) return limited;
+
   let body: unknown;
   try {
     body = await request.json();
@@ -52,8 +63,12 @@ export async function POST(request: NextRequest) {
       responseHeaders.set('cache-control', 'no-store');
       return NextResponse.json({ analysis }, { status: 200, headers: responseHeaders });
     } catch (error) {
-      const msg = error instanceof Error ? error.message : '诗词地理分析失败，请稍后重试。';
-      return apiError('UPSTREAM_ERROR', 502, msg);
+      console.warn('[poetry/geography] analysis fallback error:', error instanceof Error ? error.message : error);
+      return apiError(
+        'UPSTREAM_ERROR',
+        502,
+        '当前诗句暂未能在舆图中自动解析地标，请换一句含名胜地名的诗，或直接点选下方推荐名篇。',
+      );
     }
   });
 }

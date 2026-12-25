@@ -1,30 +1,181 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { BookOpen, Pause, Play, Volume2 } from 'lucide-react';
 import { ShijingLink } from '@/components/poetry/shijing-link';
+import {
+  parseImageToken,
+  parsePoemCardMessage,
+  parseQuoteMessage,
+  parseVoiceToken,
+} from '@/lib/poetry/social-message-format';
+import styles from './chat.module.css';
+
 // Original inline art. Only exact, known tokens can render an illustration.
 export const stickers = ['好诗', '收到', '多谢', '晚安', '喝茶', '妙啊', '想想', '再会'];
 export function token(name: string) {
   return '[墨团·' + name + ']';
 }
-export function InkMessage({ text }: { text: string }) {
-  const i = stickers.findIndex((name) => token(name) === text);
-  if (i < 0)
-    return (
-      <>
-        {text.split('\n').map((line, index) => {
-          const poem = /^\/poems\/cp-[a-f0-9]{24}$/.test(line);
-          const work = /^\/plaza\/pub_[a-f0-9]{24}$/.test(line);
-          return (
-            <span key={index}>
-              {index ? '\n' : ''}
-              {poem || work ? (
-                <ShijingLink href={line}>{poem ? '读原诗' : '查看作品'} ↗</ShijingLink>
-              ) : (
-                line
-              )}
-            </span>
-          );
-        })}
-      </>
+
+function VoiceNoteBubble({ url, durationSec }: { url: string; durationSec: number }) {
+  const [playing, setPlaying] = useState(false);
+  const [error, setError] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      audioRef.current?.pause();
+      audioRef.current = null;
+    };
+  }, []);
+
+  function togglePlay() {
+    if (!audioRef.current) {
+      const audio = new Audio(url);
+      audio.onended = () => setPlaying(false);
+      audio.onerror = () => {
+        setPlaying(false);
+        setError(true);
+      };
+      audioRef.current = audio;
+    }
+    const el = audioRef.current;
+    if (playing) {
+      el.pause();
+      el.currentTime = 0;
+      setPlaying(false);
+      return;
+    }
+    setError(false);
+    void el.play().then(
+      () => setPlaying(true),
+      () => {
+        setPlaying(false);
+        setError(true);
+      },
     );
+  }
+
+  const widthPx = Math.min(220, 108 + durationSec * 3);
+  return (
+    <button
+      type="button"
+      className={styles.voicePill}
+      data-playing={playing}
+      style={{ minWidth: `${widthPx}px` }}
+      onClick={togglePlay}
+      aria-label={playing ? '暂停语音消息' : `播放 ${durationSec} 秒语音消息`}
+    >
+      {playing ? <Pause size={15} /> : <Play size={15} />}
+      <span className={styles.voiceBars} aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+      <span className={styles.voiceDuration}>{error ? '播放失败' : `${durationSec}"`}</span>
+      <Volume2 size={14} className={styles.voiceIcon} aria-hidden="true" />
+    </button>
+  );
+}
+
+function renderPlainOrLinks(text: string) {
+  return (
+    <>
+      {text.split('\n').map((line, index) => {
+        const poem = /^\/poems\/cp-[a-f0-9]{24}$/.test(line);
+        const work = /^\/plaza\/pub_[a-f0-9]{24}$/.test(line);
+        return (
+          <span key={index}>
+            {index ? '\n' : ''}
+            {poem || work ? (
+              <ShijingLink href={line}>{poem ? '读原诗' : '查看作品'} ↗</ShijingLink>
+            ) : (
+              line
+            )}
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
+export function InkMessage({
+  text,
+  onPreviewImage,
+}: {
+  text: string;
+  onPreviewImage?: (url: string) => void;
+}) {
+  // 1. Image message
+  const img = parseImageToken(text);
+  if (img) {
+    const displayW = Math.min(240, Math.max(120, img.width));
+    const displayH = Math.min(240, Math.max(90, Math.round((displayW * img.height) / Math.max(1, img.width))));
+    return (
+      <button
+        type="button"
+        className={styles.chatImageBtn}
+        onClick={() => onPreviewImage?.(img.url)}
+        aria-label="查看大图"
+      >
+        <img
+          src={img.url}
+          alt="聊天图片"
+          width={displayW}
+          height={displayH}
+          style={{ aspectRatio: `${img.width} / ${img.height}` }}
+          className={styles.chatImage}
+        />
+      </button>
+    );
+  }
+
+  // 2. Voice note message
+  const voice = parseVoiceToken(text);
+  if (voice) {
+    return <VoiceNoteBubble url={voice.url} durationSec={voice.durationSec} />;
+  }
+
+  // 3. Quoted reply message
+  const quoted = parseQuoteMessage(text);
+  if (quoted) {
+    return (
+      <div className={styles.quotedWrap}>
+        <div className={styles.quotedBody}>{renderPlainOrLinks(quoted.body)}</div>
+        <div className={styles.quotedRef}>
+          <strong>{quoted.author}</strong>：{quoted.snippet}
+        </div>
+      </div>
+    );
+  }
+
+  // 4. Poem or Plaza Work share card
+  const card = parsePoemCardMessage(text);
+  if (card) {
+    return (
+      <ShijingLink href={card.href} className={styles.poemShareCard}>
+        <div className={styles.poemCardHead}>
+          <span className={styles.poemCardSeal} aria-hidden="true">
+            {card.kind === 'poem' ? '诗' : '作'}
+          </span>
+          <div className={styles.poemCardTitles}>
+            <strong>《{card.title}》</strong>
+            {card.author && <small>{card.author}</small>}
+          </div>
+        </div>
+        {card.excerpt && <p className={styles.poemCardExcerpt}>{card.excerpt}</p>}
+        <span className={styles.poemCardFoot}>
+          <BookOpen size={13} aria-hidden="true" />
+          {card.kind === 'poem' ? '点击品读原诗 ↗' : '点击查看广场作品 ↗'}
+        </span>
+      </ShijingLink>
+    );
+  }
+
+  // 5. Ink sticker
+  const i = stickers.findIndex((name) => token(name) === text);
+  if (i < 0) return renderPlainOrLinks(text);
+
   const happy = [0, 2, 4, 7].includes(i);
   const ink = '#343d36',
     red = '#a24632';

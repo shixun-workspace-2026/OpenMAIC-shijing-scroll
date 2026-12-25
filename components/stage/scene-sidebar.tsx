@@ -96,8 +96,8 @@ export function SceneSidebar({
               className={cn(
                 'group relative rounded-lg transition-all duration-200 cursor-pointer flex flex-col gap-1 p-1.5',
                 isActive
-                  ? 'bg-purple-50 dark:bg-purple-900/20 ring-1 ring-purple-200 dark:ring-purple-700'
-                  : 'hover:bg-gray-50/80 dark:hover:bg-gray-800/50',
+                  ? 'bg-[#f2ece0] ring-1 ring-[#8b4236]/35'
+                  : 'hover:bg-[#f4efe3]/80',
               )}
             >
               {/* Scene Header */}
@@ -107,8 +107,8 @@ export function SceneSidebar({
                     className={cn(
                       'text-[10px] font-black w-4 h-4 rounded-full flex items-center justify-center shrink-0',
                       isActive
-                        ? 'bg-purple-600 dark:bg-purple-500 text-white shadow-sm shadow-purple-500/30'
-                        : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400',
+                        ? 'bg-[#8b4236] text-[#fcfaf4] shadow-sm shadow-[#8b4236]/25'
+                        : 'bg-[#ebe5d8] text-[#5c635b]',
                     )}
                   >
                     {index + 1}
@@ -118,8 +118,8 @@ export function SceneSidebar({
                     className={cn(
                       'text-xs font-bold truncate transition-colors',
                       isActive
-                        ? 'text-purple-700 dark:text-purple-300'
-                        : 'text-gray-600 dark:text-gray-300 group-hover:text-gray-900 dark:group-hover:text-gray-100',
+                        ? 'text-[#203f39]'
+                        : 'text-[#5c635b] group-hover:text-[#252e29]',
                     )}
                   >
                     {scene.title}
@@ -251,9 +251,9 @@ export function SceneSidebar({
                   {isSlide && (
                     <div
                       className={cn(
-                        'absolute inset-0 bg-purple-500/0 transition-colors',
+                        'absolute inset-0 bg-[#203f39]/0 transition-colors',
                         isActive
-                          ? 'bg-purple-500/0'
+                          ? 'bg-[#203f39]/0'
                           : 'group-hover:bg-black/5 dark:group-hover:bg-white/5',
                       )}
                     />
@@ -293,7 +293,7 @@ export function SceneSidebar({
                   !isFailed && !isActive && 'opacity-60',
                   isActive &&
                     !isFailed &&
-                    'bg-purple-50 dark:bg-purple-900/20 ring-1 ring-purple-200 dark:ring-purple-700 opacity-100',
+                    'bg-[#f2ece0] ring-1 ring-[#8b4236]/35 opacity-100',
                 )}
               >
                 {/* Scene Header */}
@@ -303,8 +303,8 @@ export function SceneSidebar({
                       className={cn(
                         'text-[10px] font-black w-4 h-4 rounded-full flex items-center justify-center shrink-0',
                         isActive && !isFailed
-                          ? 'bg-purple-600 dark:bg-purple-500 text-white shadow-sm shadow-purple-500/30'
-                          : 'bg-gray-100 dark:bg-gray-700 text-gray-400 dark:text-gray-500',
+                          ? 'bg-[#8b4236] text-[#fcfaf4] shadow-sm shadow-[#8b4236]/25'
+                          : 'bg-[#ebe5d8] text-[#7c8077]',
                       )}
                     >
                       {scenes.length + 1}
@@ -313,10 +313,10 @@ export function SceneSidebar({
                       className={cn(
                         'text-xs font-bold truncate transition-colors',
                         isActive && !isFailed
-                          ? 'text-purple-700 dark:text-purple-300'
+                          ? 'text-[#203f39]'
                           : isFailed
-                            ? 'text-gray-700 dark:text-gray-200'
-                            : 'text-gray-400 dark:text-gray-500',
+                            ? 'text-[#252e29]'
+                            : 'text-[#7c8077]',
                       )}
                     >
                       {outline.title}

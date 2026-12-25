@@ -2,6 +2,7 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
+import { getSessionUserFromHeaders } from '@/lib/server/shijing-auth';
 import { PHOTO_POLICY_VERSION, resolvePhotoProfile } from '@/lib/poetry/geo-photo-policy';
 import { resolveGallery } from '@/lib/server/poetry-geo-photos';
 import { downloadGeoPhoto } from '@/lib/server/poetry-geo-photo-review';
@@ -32,8 +33,11 @@ export async function GET(request: NextRequest) {
       parsed.data.scenicQuery,
     );
     const raw = params.get('raw') === '1';
-    // Media requests read the approved gallery, never trigger another search/review.
-    const gallery = await resolveGallery(profile, { review: !raw });
+    // Public GET requests only read curated/cached galleries; only signed-in admins trigger auto-review writes.
+    const sessionUser = raw ? null : await getSessionUserFromHeaders(request.headers);
+    const gallery = await resolveGallery(profile, {
+      review: !raw && sessionUser?.role === 'admin',
+    });
     if (raw) {
       const id = params.get('photoId');
       const chosen = id && gallery.photos.find((p) => p.id === id);

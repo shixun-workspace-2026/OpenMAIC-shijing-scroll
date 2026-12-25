@@ -345,6 +345,29 @@ function deckFor(command: Command) {
   return deck;
 }
 
+function playedWorks(used: readonly string[]) {
+  const works = new Set<string>();
+  for (const input of used) {
+    const match = lookup(input);
+    if (match) works.add(`${match.verse[1]}|${match.verse[2]}`);
+  }
+  return works;
+}
+
+function firstUnusedHint(
+  deck: readonly Match[],
+  taken: ReadonlySet<string>,
+  avoidWorks: ReadonlySet<string>,
+) {
+  if (avoidWorks.size > 0) {
+    for (const item of deck) {
+      if (item.keys.some((key) => taken.has(key))) continue;
+      if (!avoidWorks.has(`${item.verse[1]}|${item.verse[2]}`)) return item;
+    }
+  }
+  return firstUnused(deck, taken);
+}
+
 function firstUnused(deck: readonly Match[], taken: ReadonlySet<string>, skip = 0) {
   for (const item of deck) {
     if (item.keys.some((key) => taken.has(key))) continue;
@@ -450,7 +473,7 @@ export function applyTurn(request: TurnRequest): TurnResponse {
     return { status: 'start', command: selected, ...(reply ? { reply: toResult(reply) } : {}) };
   }
   if (request.action === 'hint') {
-    const hint = firstUnused(deck, taken);
+    const hint = firstUnusedHint(deck, taken, playedWorks(request.used));
     return hint
       ? { status: 'hint', hint: makeHint(hint, command, request.level ?? 1) }
       : { status: 'error', message: '暂时没有新的提示，可以继续接句或重开本令。' };
@@ -469,9 +492,10 @@ async function findTurnCandidates(
   taken: ReadonlySet<string>,
   resolver?: FeihualingResolver,
   hintOnly = false,
+  avoidWorks?: ReadonlySet<string>,
 ): Promise<{ hint?: Match; reply?: Match; unavailable?: boolean }> {
   const deck = deckFor(command);
-  const hint = firstUnused(deck, taken);
+  const hint = avoidWorks ? firstUnusedHint(deck, taken, avoidWorks) : firstUnused(deck, taken);
   if (hintOnly && hint) return { hint };
 
   const reply = chooseReply(deck, taken);
@@ -512,7 +536,13 @@ export async function applyTurnAsync(
     };
   }
   if (request.action === 'hint') {
-    const { hint, unavailable } = await findTurnCandidates(command, taken, resolver, true);
+    const { hint, unavailable } = await findTurnCandidates(
+      command,
+      taken,
+      resolver,
+      true,
+      playedWorks(request.used),
+    );
     if (hint) return { status: 'hint', hint: makeHint(hint, command, request.level ?? 1) };
     return {
       status: 'error',

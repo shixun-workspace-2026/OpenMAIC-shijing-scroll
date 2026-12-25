@@ -531,8 +531,9 @@ export function PoetryRecitationStage({
             }),
           });
           if (!response.ok) {
-            if (response.status === 400) {
+            if ([400, 401, 403, 429, 500, 502, 503].includes(response.status)) {
               setServerTtsUnsupported(true);
+              anyFailed = true;
               break;
             }
             anyFailed = true;
@@ -1337,7 +1338,7 @@ export function PoetryRecitationStage({
                   title={
                     canChooseRecitation || hasRecitationAudio
                       ? '播放古诗纯朗诵配音'
-                      : '当前未配置 TTS 语音服务'
+                      : '当前暂不支持在线朗诵配音'
                   }
                   onClick={() => {
                     stopActiveAudio();

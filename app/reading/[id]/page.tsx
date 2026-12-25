@@ -1,7 +1,8 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import {
   ArrowLeft,
-  ArrowUpRight,
+  ArrowRight,
   BookOpenText,
   MapPinned,
   MessagesSquare,
@@ -13,6 +14,20 @@ import { readings } from '@/lib/poetry/shijing-readings';
 import { ShijingLink } from '@/components/poetry/shijing-link';
 import { FindTheDuck, ReadExcerpt } from '../reading-actions';
 import styles from '@/components/poetry/shijing-pages.module.css';
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const id = (await params).id;
+  const poem = readings.find((entry) => entry.id === id);
+  if (!poem) return { title: '诗词导读 · 诗境' };
+  return {
+    title: `《${poem.title}》导读 · 诗境`,
+    description: `${poem.author}《${poem.title}》逐句导读、赏析与诗境延伸。`,
+  };
+}
 
 export default async function ReadingPage({ params }: { params: Promise<{ id: string }> }) {
   const id = (await params).id;
@@ -65,7 +80,7 @@ export default async function ReadingPage({ params }: { params: Promise<{ id: st
                 <b>读馆藏原文</b>
                 <small>直达这一篇，收藏或分享给诗友</small>
               </span>
-              <ArrowUpRight size={15} aria-hidden="true" />
+              <ArrowRight size={15} aria-hidden="true" />
             </ShijingLink>
             <ShijingLink href={selection}>
               <Search size={19} aria-hidden="true" />
@@ -73,7 +88,7 @@ export default async function ReadingPage({ params }: { params: Promise<{ id: st
                 <b>在诗库查原诗</b>
                 <small>查阅这个题名的其他收录</small>
               </span>
-              <ArrowUpRight size={15} aria-hidden="true" />
+              <ArrowRight size={15} aria-hidden="true" />
             </ShijingLink>
             {map && (
               <ShijingLink href={map}>
@@ -82,7 +97,7 @@ export default async function ReadingPage({ params }: { params: Promise<{ id: st
                   <b>在舆图寻庐山</b>
                   <small>看看诗里的香炉峰在哪里</small>
                 </span>
-                <ArrowUpRight size={15} aria-hidden="true" />
+                <ArrowRight size={15} aria-hidden="true" />
               </ShijingLink>
             )}
             <ShijingLink href={`/poets/chat/${poem.poet}`}>
@@ -91,7 +106,7 @@ export default async function ReadingPage({ params }: { params: Promise<{ id: st
                 <b>与诗人对话</b>
                 <small>继续问这首诗背后的故事</small>
               </span>
-              <ArrowUpRight size={15} aria-hidden="true" />
+              <ArrowRight size={15} aria-hidden="true" />
             </ShijingLink>
             <ShijingLink href="/classrooms">
               <School size={19} aria-hidden="true" />
@@ -99,7 +114,7 @@ export default async function ReadingPage({ params }: { params: Promise<{ id: st
                 <b>去诗词课堂</b>
                 <small>听讲解，写下自己的札记</small>
               </span>
-              <ArrowUpRight size={15} aria-hidden="true" />
+              <ArrowRight size={15} aria-hidden="true" />
             </ShijingLink>
           </nav>
         </section>

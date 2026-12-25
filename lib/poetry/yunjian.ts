@@ -33,7 +33,20 @@ export const YUNJIAN_PERSONA_EVENT = 'openmaic:yunjian-persona';
 export const YUNJIAN_NAME = '云间先生';
 export const YUNJIAN_AVATAR = '/poetry/characters/yunjian/female-avatar.png';
 export const YUNJIAN_MALE_AVATAR = '/poetry/characters/yunjian/male-avatar.png';
-export const SCHOLAR_USER_AVATAR = '/poetry/characters/learner/scholar-avatar-left.png';
+export const SCHOLAR_USER_AVATAR = '/poetry/poet-gallery/portraits/placeholder-poet.webp';
+
+const LEGACY_LEARNER_AVATARS = new Set([
+  '/poetry/characters/learner/scholar-avatar.png',
+  '/poetry/characters/learner/scholar-avatar-left.png',
+]);
+
+export function normalizeLearnerAvatar(avatar?: string | null): string {
+  const trimmed = avatar?.trim();
+  if (!trimmed || LEGACY_LEARNER_AVATARS.has(trimmed)) {
+    return SCHOLAR_USER_AVATAR;
+  }
+  return trimmed;
+}
 /** Exact I-frame timestamp (frame 149 @ 30fps) where female idle-kf2v.mp4 transitions from its one-shot head-lift intro into the native first/last-frame closed loop. */
 export const YUNJIAN_IDLE_LOOP_START_SEC = 149 / 30;
 

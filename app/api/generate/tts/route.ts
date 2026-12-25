@@ -24,6 +24,7 @@ import {
 } from '@/lib/server/provider-config';
 import type { TTSProviderId } from '@/lib/audio/types';
 import { createLogger } from '@/lib/logger';
+import { consumeApiRateLimit, requireSameOriginWrite } from '@/lib/server/api-rate-limit';
 import { apiError, apiSuccess, type ApiErrorCode } from '@/lib/server/api-response';
 import { findUnsafeNetworkTargetError, validatePublicUrlForSSRF } from '@/lib/server/ssrf-guard';
 import { QwenVoiceCloneError, qwenVoiceCloneErrorMessage } from '@/lib/audio/qwen-voice-clone';
@@ -55,6 +56,16 @@ const REFUSAL_CODES: Record<NarrationRefusal, ApiErrorCode> = {
 };
 
 export async function POST(req: NextRequest) {
+  const csrf = requireSameOriginWrite(req);
+  if (csrf) return csrf;
+  const limited = consumeApiRateLimit(req, {
+    bucket: 'generate-tts',
+    max: 45,
+    windowMs: 60_000,
+    message: '语音合成过于频繁，请稍后再试。',
+  });
+  if (limited) return limited;
+
   // The provider and voice the narration resolves, for the failure log.
   const trace: { providerId?: string; voice?: string } = {};
   let audioId: string | undefined;

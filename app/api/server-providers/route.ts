@@ -1,3 +1,4 @@
+import type { NextRequest } from 'next/server';
 import {
   getServerProviders,
   getServerTTSProviders,
@@ -8,12 +9,15 @@ import {
   getServerWebSearchProviders,
   getParallelSceneConcurrency,
 } from '@/lib/server/provider-config';
+import { requireAdminInMultiUser } from '@/lib/server/api-rate-limit';
 import { apiError, apiSuccess } from '@/lib/server/api-response';
 import { createLogger } from '@/lib/logger';
 
 const log = createLogger('ServerProviders');
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const denied = await requireAdminInMultiUser(request, '需要管理员权限查看服务商配置。');
+  if (denied) return denied;
   try {
     return apiSuccess({
       providers: getServerProviders(),

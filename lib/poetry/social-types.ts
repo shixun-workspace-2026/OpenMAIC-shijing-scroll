@@ -4,18 +4,30 @@ export interface ChatPerson {
   id: string;
   username: string;
   displayName: string;
+  poetryCode?: string;
+  avatar?: string;
+  signature?: string;
+  gender?: string;
+  birthday?: string;
+  zodiac?: string;
+  mbti?: string;
+  region?: string;
 }
 export interface ChatContact extends ChatPerson {
   preview?: string;
   activity?: string;
   lastSender?: string;
   lastId?: string;
+  remark?: string;
+  pinned?: boolean;
+  unreadCount?: number;
   state: 'accepted' | 'incoming' | 'outgoing';
 }
 export interface ChatMessage {
   id: string;
   author: ChatPerson;
   text: string;
+  recalled?: boolean;
   createdAt: string;
 }
 export interface ChatCall {
@@ -30,6 +42,7 @@ export interface ChatCall {
 export interface SocialSnapshot {
   viewerId?: string;
   groupLatest?: ChatMessage | null;
+  groupUnreadCount?: number;
   hasMore?: boolean;
   contacts: ChatContact[];
   messages: ChatMessage[];

@@ -1,10 +1,21 @@
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { z } from 'zod';
 import { cookiesAreSecure } from '@/lib/server/cookie-secure';
 import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
 import { OWNER_ROLES, type OwnerAuthMethod, type OwnerAuthRequest } from '@/lib/server/identity';
-import { SCHOLAR_USER_AVATAR } from '@/lib/poetry/yunjian';
+import { normalizeLearnerAvatar, SCHOLAR_USER_AVATAR } from '@/lib/poetry/yunjian';
+import {
+  deriveFallbackPoetryCode,
+  GENDER_OPTIONS,
+  isAllowedAvatarPath,
+  isValidBirthday,
+  MAX_REGION_LENGTH,
+  MAX_SIGNATURE_LENGTH,
+  MBTI_OPTIONS,
+  POETRY_CODE_PREFIX,
+  ZODIAC_OPTIONS,
+} from '@/lib/poetry/user-profile';
 import type { AccountUser } from '@/lib/shijing-account-types';
 
 export const SHIJING_SESSION_COOKIE = 'shijing_session';
@@ -32,9 +43,51 @@ export const loginCredentialsSchema = z.object({
 
 export const profileUpdateSchema = z
   .object({
-    displayName: z.string().trim().min(1, '请输入昵称').max(32, '昵称最多 32 个字符'),
+    displayName: z.string().trim().min(1, '请输入昵称').max(32, '昵称最多 32 个字符').optional(),
+    avatar: z
+      .string()
+      .trim()
+      .max(200, '头像地址过长')
+      .refine(isAllowedAvatarPath, '请选择内置诗境头像或通过上传更换头像')
+      .optional(),
+    signature: z
+      .string()
+      .trim()
+      .max(MAX_SIGNATURE_LENGTH, `个性签名最多 ${MAX_SIGNATURE_LENGTH} 个字符`)
+      .optional(),
+    gender: z.enum(GENDER_OPTIONS, { error: '性别选项无效' }).optional(),
+    birthday: z
+      .string()
+      .trim()
+      .refine(isValidBirthday, '请输入有效的出生日期（YYYY-MM-DD）')
+      .optional(),
+    zodiac: z
+      .string()
+      .trim()
+      .refine(
+        (value) => value === '' || (ZODIAC_OPTIONS as readonly string[]).includes(value),
+        '星座选项无效',
+      )
+      .optional(),
+    mbti: z
+      .string()
+      .trim()
+      .transform((value) => value.toUpperCase())
+      .refine(
+        (value) => value === '' || (MBTI_OPTIONS as readonly string[]).includes(value),
+        'MBTI 类型无效',
+      )
+      .optional(),
+    region: z
+      .string()
+      .trim()
+      .max(MAX_REGION_LENGTH, `所在地区最多 ${MAX_REGION_LENGTH} 个字符`)
+      .optional(),
   })
-  .strict();
+  .strict()
+  .refine((obj) => Object.keys(obj).length > 0, '未提供需要更新的资料项');
+
+export type ProfileUpdateInput = z.infer<typeof profileUpdateSchema>;
 
 export interface Queryable {
   query<TRow extends Record<string, unknown>>(
@@ -43,7 +96,7 @@ export interface Queryable {
   ): Promise<{ rows: TRow[] }>;
 }
 
-const SCHEMA_READY_KEY = Symbol.for('openmaic.shijing-auth.schema-ready');
+const SCHEMA_READY_KEY = Symbol.for('openmaic.shijing-auth.schema-ready.v2');
 const globalAuth = globalThis as typeof globalThis & { [SCHEMA_READY_KEY]?: Promise<void> };
 
 export async function authDatabase(): Promise<Queryable> {
@@ -82,7 +135,33 @@ export async function ensureAuthSchema(db?: Queryable): Promise<void> {
       ALTER TABLE shijing_users
         ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'user',
         ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active',
-        ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ
+        ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS poetry_code TEXT,
+        ADD COLUMN IF NOT EXISTS signature TEXT NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS gender TEXT NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS birthday TEXT NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS zodiac TEXT NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS mbti TEXT NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS region TEXT NOT NULL DEFAULT ''
+    `);
+    await backfillMissingPoetryCodes(queryable);
+    await deduplicateLegacyDisplayNames(queryable);
+    await queryable.query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS shijing_users_poetry_code_idx
+      ON shijing_users (poetry_code)
+      WHERE poetry_code IS NOT NULL AND poetry_code <> ''
+    `);
+    await queryable.query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS shijing_users_display_name_lower_idx
+      ON shijing_users (lower(btrim(display_name)))
+    `);
+    await queryable.query(`
+      CREATE TABLE IF NOT EXISTS shijing_user_avatars (
+        user_id    TEXT PRIMARY KEY REFERENCES shijing_users(id) ON DELETE CASCADE,
+        bytes      BYTEA NOT NULL,
+        mime_type  TEXT NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
     `);
     await queryable.query(`
       CREATE TABLE IF NOT EXISTS shijing_sessions (
@@ -173,8 +252,15 @@ export interface UserRow extends Record<string, unknown> {
   id: string;
   username: string;
   display_name: string;
+  poetry_code?: string | null;
   password_hash?: string;
   avatar: string;
+  signature?: string | null;
+  gender?: string | null;
+  birthday?: string | null;
+  zodiac?: string | null;
+  mbti?: string | null;
+  region?: string | null;
   created_at: Date | string;
   role: 'user' | 'admin';
   status: 'active' | 'disabled';
@@ -186,13 +272,83 @@ export function toShijingUser(row: UserRow): ShijingUser {
     id: row.id,
     username: row.username,
     displayName: row.display_name,
-    avatar: row.avatar || SCHOLAR_USER_AVATAR,
+    poetryCode: row.poetry_code?.trim() || deriveFallbackPoetryCode(row.id),
+    avatar: normalizeLearnerAvatar(row.avatar),
+    signature: row.signature ?? '',
+    gender: row.gender ?? '',
+    birthday: row.birthday ?? '',
+    zodiac: row.zodiac ?? '',
+    mbti: row.mbti ?? '',
+    region: row.region ?? '',
     createdAt:
       row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
     role: row.role,
     status: row.status,
     lastLoginAt: row.last_login_at ? new Date(row.last_login_at).toISOString() : null,
   };
+}
+
+function generateRandomPoetryCode(): string {
+  return `${POETRY_CODE_PREFIX}${randomInt(100000, 1000000)}`;
+}
+
+async function allocateUniquePoetryCode(db: Queryable, seedId?: string): Promise<string> {
+  const candidates: string[] = [];
+  if (seedId) candidates.push(deriveFallbackPoetryCode(seedId));
+  for (let i = 0; i < 16; i += 1) {
+    candidates.push(generateRandomPoetryCode());
+  }
+  for (const candidate of candidates) {
+    const exists = await db.query<{ id: string }>(
+      `SELECT id FROM shijing_users WHERE poetry_code = $1 LIMIT 1`,
+      [candidate],
+    );
+    if (exists.rows.length === 0) return candidate;
+  }
+  // Extremely unlikely fallback: 8-digit code
+  return `${POETRY_CODE_PREFIX}${randomInt(10000000, 100000000)}`;
+}
+
+async function backfillMissingPoetryCodes(db: Queryable): Promise<void> {
+  const missing = await db.query<{ id: string }>(
+    `SELECT id FROM shijing_users
+      WHERE poetry_code IS NULL OR btrim(poetry_code) = ''
+      ORDER BY created_at ASC, id ASC`,
+  );
+  for (const row of missing.rows) {
+    const code = await allocateUniquePoetryCode(db, row.id);
+    await db.query(
+      `UPDATE shijing_users SET poetry_code = $2
+        WHERE id = $1 AND (poetry_code IS NULL OR btrim(poetry_code) = '')`,
+      [row.id, code],
+    );
+  }
+}
+
+async function deduplicateLegacyDisplayNames(db: Queryable): Promise<void> {
+  const dupes = await db.query<{ norm: string }>(
+    `SELECT lower(btrim(display_name)) AS norm
+       FROM shijing_users
+      GROUP BY lower(btrim(display_name))
+     HAVING COUNT(*) > 1`,
+  );
+  for (const group of dupes.rows) {
+    const members = await db.query<{ id: string; display_name: string }>(
+      `SELECT id, display_name FROM shijing_users
+        WHERE lower(btrim(display_name)) = $1
+        ORDER BY created_at ASC, id ASC`,
+      [group.norm],
+    );
+    for (let i = 1; i < members.rows.length; i += 1) {
+      const member = members.rows[i]!;
+      const suffix = `·${member.id.slice(0, 4)}`;
+      const base = member.display_name.trim().slice(0, Math.max(1, 32 - suffix.length));
+      await db.query(`UPDATE shijing_users SET display_name = $2 WHERE id = $1`, [
+        member.id,
+        `${base}${suffix}`,
+      ]);
+    }
+  }
 }
 
 async function mintSession(
@@ -213,6 +369,7 @@ export class ShijingAuthError extends Error {
   constructor(
     readonly code:
       | 'USERNAME_TAKEN'
+      | 'DISPLAY_NAME_TAKEN'
       | 'INVALID_CREDENTIALS'
       | 'AUTH_UNAVAILABLE'
       | 'ACCOUNT_DISABLED',
@@ -235,19 +392,46 @@ export async function registerShijingUser(input: {
 
   try {
     return await authTransaction(async (db) => {
+      const existingUsername = await db.query<{ id: string }>(
+        `SELECT id FROM shijing_users WHERE username = $1 LIMIT 1`,
+        [normalized],
+      );
+      if (existingUsername.rows.length > 0) {
+        throw new ShijingAuthError('USERNAME_TAKEN', 409, '该用户名已被注册，请换一个或直接登录。');
+      }
+      const existingName = await db.query<{ id: string }>(
+        `SELECT id FROM shijing_users WHERE lower(btrim(display_name)) = lower(btrim($1)) LIMIT 1`,
+        [displayName],
+      );
+      if (existingName.rows.length > 0) {
+        throw new ShijingAuthError(
+          'DISPLAY_NAME_TAKEN',
+          409,
+          '该昵称已被其他诗友使用，请换一个昵称。',
+        );
+      }
+      const poetryCode = await allocateUniquePoetryCode(db);
       const inserted = await db.query<UserRow>(
-        `INSERT INTO shijing_users (id, username, display_name, password_hash, avatar, last_login_at)
-       VALUES ($1, $2, $3, $4, $5, now())
+        `INSERT INTO shijing_users (id, username, display_name, poetry_code, password_hash, avatar, last_login_at)
+       VALUES ($1, $2, $3, $4, $5, $6, now())
        RETURNING *`,
-        [userId, normalized, displayName, passwordHash, SCHOLAR_USER_AVATAR],
+        [userId, normalized, displayName, poetryCode, passwordHash, SCHOLAR_USER_AVATAR],
       );
       const user = toShijingUser(inserted.rows[0]!);
       const { setCookie } = await mintSession(db, user.id);
       return { user, setCookie };
     });
   } catch (err) {
-    const pgCode = (err as { code?: string })?.code;
-    if (pgCode === '23505') {
+    if (err instanceof ShijingAuthError) throw err;
+    const pgErr = err as { code?: string; constraint?: string };
+    if (pgErr?.code === '23505') {
+      if (pgErr.constraint?.includes('display_name')) {
+        throw new ShijingAuthError(
+          'DISPLAY_NAME_TAKEN',
+          409,
+          '该昵称已被其他诗友使用，请换一个昵称。',
+        );
+      }
       throw new ShijingAuthError('USERNAME_TAKEN', 409, '该用户名已被注册，请换一个或直接登录。');
     }
     throw err;
@@ -267,7 +451,11 @@ export async function loginShijingUser(input: {
       [normalized],
     );
     const row = found.rows[0];
-    if (!row || !row.password_hash || !verifyPassword(input.password, row.password_hash)) {
+    // Constant-time scrypt execution prevents timing-based username enumeration.
+    const dummyHash =
+      '00000000000000000000000000000000:00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000';
+    const passwordOk = verifyPassword(input.password, row?.password_hash || dummyHash);
+    if (!row || !row.password_hash || !passwordOk) {
       throw new ShijingAuthError('INVALID_CREDENTIALS', 401, '用户名或密码不正确。');
     }
     if (row.status !== 'active') {
@@ -310,18 +498,149 @@ export async function getSessionUserFromHeaders(headers: Headers): Promise<Shiji
   return lookupUserBySessionToken(token);
 }
 
+export async function updateShijingProfile(
+  userId: string,
+  patch: ProfileUpdateInput,
+): Promise<ShijingUser | null> {
+  const db = await authDatabase();
+  await ensureAuthSchema(db);
+
+  if (patch.displayName !== undefined) {
+    const conflict = await db.query<{ id: string }>(
+      `SELECT id FROM shijing_users
+        WHERE lower(btrim(display_name)) = lower(btrim($1))
+          AND id <> $2
+        LIMIT 1`,
+      [patch.displayName, userId],
+    );
+    if (conflict.rows.length > 0) {
+      throw new ShijingAuthError(
+        'DISPLAY_NAME_TAKEN',
+        409,
+        '该昵称已被其他诗友使用，请换一个昵称。',
+      );
+    }
+  }
+
+  if (
+    patch.avatar !== undefined &&
+    patch.avatar.startsWith('/api/auth/avatar/') &&
+    !patch.avatar.startsWith(`/api/auth/avatar/${userId}`)
+  ) {
+    throw new ShijingAuthError('INVALID_CREDENTIALS', 403, '无权引用其他用户的自定义头像。');
+  }
+
+  const sets: string[] = [];
+  const params: unknown[] = [userId];
+  const push = (column: string, value: unknown) => {
+    params.push(value);
+    sets.push(`${column} = $${params.length}`);
+  };
+
+  if (patch.displayName !== undefined) push('display_name', patch.displayName);
+  if (patch.avatar !== undefined) push('avatar', patch.avatar);
+  if (patch.signature !== undefined) push('signature', patch.signature);
+  if (patch.gender !== undefined) push('gender', patch.gender);
+  if (patch.birthday !== undefined) push('birthday', patch.birthday);
+  if (patch.zodiac !== undefined) push('zodiac', patch.zodiac);
+  if (patch.mbti !== undefined) push('mbti', patch.mbti);
+  if (patch.region !== undefined) push('region', patch.region);
+
+  if (sets.length === 0) return null;
+
+  try {
+    const result = await db.query<UserRow>(
+      `UPDATE shijing_users SET ${sets.join(', ')} WHERE id = $1 RETURNING *`,
+      params,
+    );
+    return result.rows[0] ? toShijingUser(result.rows[0]) : null;
+  } catch (err) {
+    const pgErr = err as { code?: string; constraint?: string };
+    if (pgErr?.code === '23505' && pgErr.constraint?.includes('display_name')) {
+      throw new ShijingAuthError(
+        'DISPLAY_NAME_TAKEN',
+        409,
+        '该昵称已被其他诗友使用，请换一个昵称。',
+      );
+    }
+    throw err;
+  }
+}
+
+export async function isShijingDisplayNameAvailable(
+  displayName: string,
+  excludeUserId?: string,
+): Promise<boolean> {
+  const trimmed = displayName.trim();
+  if (!trimmed || trimmed.length > 32) return false;
+  if (!process.env.DATABASE_URL?.trim()) return true;
+  const db = await authDatabase();
+  await ensureAuthSchema(db);
+  const res = excludeUserId
+    ? await db.query<{ id: string }>(
+        `SELECT id FROM shijing_users
+          WHERE lower(btrim(display_name)) = lower(btrim($1))
+            AND id <> $2
+          LIMIT 1`,
+        [trimmed, excludeUserId],
+      )
+    : await db.query<{ id: string }>(
+        `SELECT id FROM shijing_users
+          WHERE lower(btrim(display_name)) = lower(btrim($1))
+          LIMIT 1`,
+        [trimmed],
+      );
+  return res.rows.length === 0;
+}
+
 export async function updateShijingDisplayName(
   userId: string,
   displayName: string,
 ): Promise<ShijingUser | null> {
+  return updateShijingProfile(userId, { displayName });
+}
+
+export async function saveShijingUserAvatar(
+  userId: string,
+  bytes: Buffer,
+  mimeType: string,
+): Promise<{ user: ShijingUser; avatarUrl: string } | null> {
+  const avatarUrl = `/api/auth/avatar/${encodeURIComponent(userId)}?v=${Date.now()}`;
+  return authTransaction(async (db) => {
+    await db.query(
+      `INSERT INTO shijing_user_avatars (user_id, bytes, mime_type, updated_at)
+       VALUES ($1, $2, $3, NOW())
+       ON CONFLICT (user_id) DO UPDATE
+         SET bytes = EXCLUDED.bytes,
+             mime_type = EXCLUDED.mime_type,
+             updated_at = NOW()`,
+      [userId, bytes, mimeType],
+    );
+    const updated = await db.query<UserRow>(
+      `UPDATE shijing_users SET avatar = $2 WHERE id = $1 RETURNING *`,
+      [userId, avatarUrl],
+    );
+    if (!updated.rows[0]) return null;
+    return { user: toShijingUser(updated.rows[0]), avatarUrl };
+  });
+}
+
+export async function readShijingUserAvatar(
+  userId: string,
+): Promise<{ bytes: Buffer; mimeType: string } | null> {
+  if (!process.env.DATABASE_URL?.trim()) return null;
   const db = await authDatabase();
   await ensureAuthSchema(db);
-  const result = await db.query<UserRow>(
-    `UPDATE shijing_users SET display_name = $2 WHERE id = $1
-     RETURNING *`,
-    [userId, displayName],
+  const result = await db.query<{ bytes: Uint8Array | Buffer; mime_type: string }>(
+    `SELECT bytes, mime_type FROM shijing_user_avatars WHERE user_id = $1 LIMIT 1`,
+    [userId],
   );
-  return result.rows[0] ? toShijingUser(result.rows[0]) : null;
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    bytes: Buffer.isBuffer(row.bytes) ? row.bytes : Buffer.from(row.bytes),
+    mimeType: row.mime_type || 'image/webp',
+  };
 }
 
 export async function revokeSessionFromHeaders(headers: Headers): Promise<string> {

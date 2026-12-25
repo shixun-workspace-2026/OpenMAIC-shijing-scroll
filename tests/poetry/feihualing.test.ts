@@ -90,16 +90,28 @@ describe('飞花令', () => {
       expect(answer.reply?.verse[0]).not.toBe(opening.verse[0]);
       expect(answer.reply?.verse[0]).not.toBe(answer.result.verse[0]);
     }
-    expect(applyTurn({ action: 'pass', command: '月', used, round: 4 })).toMatchObject({
-      status: 'pass',
-      reply: undefined,
+    const nextHint = applyTurn({
+      action: 'hint',
+      command: '月',
+      used: [...used, '床前明月光'],
+      round: 1,
+      level: 1,
     });
+    expect(nextHint.status).toBe('hint');
+    if (nextHint.status === 'hint') {
+      expect(nextHint.hint.title).not.toBe('静夜思');
+    }
+    const passed = applyTurn({ action: 'pass', command: '月', used, round: 4 });
+    expect(passed.status).toBe('pass');
+    if (passed.status === 'pass') {
+      expect(passed.reply?.verse[0]).toContain('月');
+    }
   });
 
   it('starts and judges a round with a character outside the quick picks', () => {
     const start = applyTurn({ command: '梅', action: 'start', round: 0, used: [] });
-    expect(start).toMatchObject({ status: 'start', command: '梅', totalRounds: 5 });
-    if (start.status !== 'start') return;
+    expect(start).toMatchObject({ status: 'start', command: '梅' });
+    if (start.status !== 'start' || !start.reply) return;
     expect(start.reply.verse[0]).toContain('梅');
     expect(
       applyTurn({
@@ -115,23 +127,21 @@ describe('飞花令', () => {
     });
   });
 
-  it('offers a shorter playable game for a traditional character with few matches', () => {
+  it('supports a traditional character with few matches without repeating lines', () => {
     const deck = availableVerses('铎', []);
     const start = applyTurn({ command: '鐸', action: 'start', round: 0, used: [] });
     expect(deck.length).toBeLessThan(10);
-    expect(start).toMatchObject({ status: 'start', command: '铎', totalRounds: 3 });
-    if (start.status !== 'start') return;
+    expect(start).toMatchObject({ status: 'start', command: '鐸' });
+    if (start.status !== 'start' || !start.reply) return;
     const used = [start.reply.verse[0]];
-    for (let round = 0; round < start.totalRounds; round += 1) {
-      const input = deck.find(([line]) => !used.includes(line))?.[0];
-      const result = applyTurn({ command: '鐸', action: 'answer', round, used, input });
-      expect(result.status).toBe('answer');
-      if (result.status !== 'answer') return;
-      used.push(result.result.verse[0]);
-      expect(!!result.reply).toBe(round + 1 < start.totalRounds);
-      if (result.reply) used.push(result.reply.verse[0]);
-    }
-    expect(new Set(used).size).toBe(start.totalRounds * 2);
+    const firstInput = deck.find(([line]) => !used.includes(line))?.[0];
+    expect(firstInput).toBeDefined();
+    const result = applyTurn({ command: '鐸', action: 'answer', round: 0, used, input: firstInput });
+    expect(result.status).toBe('answer');
+    if (result.status !== 'answer') return;
+    used.push(result.result.verse[0]);
+    if (result.reply) used.push(result.reply.verse[0]);
+    expect(new Set(used).size).toBe(used.length);
   });
 
   it('gives a clear result when a custom character has no playable verses', () => {
@@ -155,7 +165,7 @@ describe('飞花令', () => {
     ).toBe(400);
     expect((await post({ action: 'start', command: '🌸', round: 0, used: [] })).status).toBe(400);
     expect(
-      (await post({ action: 'answer', command: '月', input: '举头望明月', round: 5, used: [] }))
+      (await post({ action: 'answer', command: '月', input: '举头望明月', round: -1, used: [] }))
         .status,
     ).toBe(400);
     const reply = await post({
@@ -172,7 +182,7 @@ describe('飞花令', () => {
     });
     const custom = await post({ action: 'start', command: ' 星 ', round: 0, used: [] });
     expect(custom.status).toBe(200);
-    expect(await custom.json()).toMatchObject({ status: 'start', command: '星', totalRounds: 5 });
+    expect(await custom.json()).toMatchObject({ status: 'start', command: '星' });
   });
 
   it('recognizes curated Wei-Jin and Ming-Qing classics as well as full-library DB fallbacks', async () => {

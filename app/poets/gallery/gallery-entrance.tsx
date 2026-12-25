@@ -791,6 +791,27 @@ export function GalleryEntrance({ chapters }: { chapters: Entry[] }) {
           </div>
         )}
       </div>
+      <section className={styles.mobileIndex} aria-label="七朝总目速览">
+        <div className={styles.mobileIndexHead}>
+          <p className={styles.mobileIndexKicker}>诗境 · 历代诗人列传</p>
+          <h2>择一朝代，展卷入画</h2>
+        </div>
+        <div className={styles.mobileEraGrid}>
+          {chapters.map((entry) => (
+            <Link
+              key={`card-${entry.id}`}
+              href={entry.href}
+              prefetch={false}
+              data-poetry-turn=""
+              className={styles.mobileEraCard}
+              onClick={(event) => open(event, entry)}
+            >
+              <strong>{entry.name}</strong>
+              <span>{ERA_MOTIF[entry.id] || '展卷赏读历代名家'}</span>
+            </Link>
+          ))}
+        </div>
+      </section>
     </main>
   );
 }

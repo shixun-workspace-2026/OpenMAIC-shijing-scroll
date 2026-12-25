@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { createLogger } from '@/lib/logger';
+import { requireAdminInMultiUser } from '@/lib/server/api-rate-limit';
 import { apiError, apiSuccess } from '@/lib/server/api-response';
 import {
   readUsageRecords,
@@ -69,6 +70,8 @@ function dayKey(createdAt: number): string {
  * day, and by modality. Pure usage — no cost. Optional `?months=YYYY-MM,...`.
  */
 export async function GET(req: NextRequest) {
+  const denied = await requireAdminInMultiUser(req, '需要管理员权限查看用量统计。');
+  if (denied) return denied;
   try {
     const monthsParam = req.nextUrl.searchParams.get('months');
     const months = monthsParam ? monthsParam.split(',').map((s) => s.trim()) : undefined;

@@ -81,6 +81,30 @@
   transition: background-color 160ms ease, color 160ms ease;
 }
 .searchToggle:hover { background: #f4efdf; color: var(--shijing-seal) }
+@media (hover: hover) and (pointer: fine) {
+  .searchDock { pointer-events: none }
+  .searchDock::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(320px, 100%);
+    height: 72px;
+    pointer-events: auto;
+  }
+  .searchToggle {
+    position: relative;
+    opacity: 0;
+    transform: translateY(-10px);
+    pointer-events: auto;
+    transition: opacity 180ms ease, transform 180ms ease, background-color 160ms ease, color 160ms ease;
+  }
+  .searchDock:hover .searchToggle,
+  .searchDock:focus-within .searchToggle,
+  .searchDock[data-open='true'] .searchToggle { opacity: 1; transform: translateY(0) }
+  .searchDock[data-open='true'] { pointer-events: auto }
+}
 .entranceSearchIcon { flex-shrink: 0; color: var(--shijing-moss) }
 .entranceSearch input[type='search'] {
   flex: 1;
@@ -597,5 +621,5 @@
 .archiveRow a { justify-self: end; white-space: nowrap }
 .archivePages { justify-content: center; padding-block: 1rem }
 @media (prefers-reduced-motion: reduce) {
-  .searchReveal, .entranceSearch { transition: none }
+  .searchReveal, .entranceSearch, .searchToggle { transition: none }
 }

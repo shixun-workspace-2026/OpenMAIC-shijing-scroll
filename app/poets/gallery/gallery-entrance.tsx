@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
+import { ArrowRight, ChevronDown, ChevronUp, Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import {
   useEffect,
@@ -611,6 +612,13 @@ export function GalleryEntrance({ chapters }: { chapters: Entry[] }) {
   const activeIdRef = useRef<string | null>(null);
   const prefetched = useRef<Set<string>>(new Set());
   const [activeEntry, setActiveEntry] = useState<Entry | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchToggle = useRef<HTMLButtonElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (searchOpen) searchInput.current?.focus({ preventScroll: true });
+  }, [searchOpen]);
 
   function clearTransition() {
     cancelAnimationFrame(frame.current);
@@ -752,6 +760,27 @@ export function GalleryEntrance({ chapters }: { chapters: Entry[] }) {
           sizes="100vw"
           className={styles.muralArt}
         />
+        <div className={styles.searchDock} data-open={searchOpen} onKeyDown={(event) => {
+          if (event.key === 'Escape' && searchOpen) {
+            setSearchOpen(false);
+            searchToggle.current?.focus({ preventScroll: true });
+          }
+        }}>
+        <div id="poet-global-search" className={styles.searchReveal} aria-hidden={!searchOpen} inert={!searchOpen}>
+        <div className={styles.searchClip}>
+        <form action="/poets" method="get" role="search" aria-label="历代诗人搜索" className={styles.entranceSearch}>
+          <input type="hidden" name="mode" value="people" />
+          <Search size={18} aria-hidden="true" className={styles.entranceSearchIcon} />
+          <input ref={searchInput} type="search" name="q" maxLength={80} aria-label="搜索历代诗人" placeholder="搜诗人姓名、字号或小传关键词…" />
+          <button type="submit">寻人</button>
+          <Link href="/poets?mode=people" prefetch={false} className={styles.allPoetsLink}>全部诗人 <ArrowRight size={16} aria-hidden="true" /></Link>
+        </form>
+        </div>
+        </div>
+        <button ref={searchToggle} type="button" className={styles.searchToggle} aria-expanded={searchOpen} aria-controls="poet-global-search" aria-label={searchOpen ? '向上收起诗人搜索' : '展开诗人搜索'} onClick={() => setSearchOpen(!searchOpen)}>
+          {searchOpen ? <ChevronUp size={16} aria-hidden="true" /> : <><Search size={14} aria-hidden="true" /><span>寻人</span><ChevronDown size={14} aria-hidden="true" /></>}
+        </button>
+        </div>
         <nav aria-label="画中朝代">
           {chapters.map((entry, idx) => (
             <Link

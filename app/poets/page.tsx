@@ -5,6 +5,7 @@ import { featuredAuthorFor } from '@/lib/poetry/featured-author-aliases';
 import { searchPoetryAuthors } from '@/lib/server/poetry-authors';
 import { chapters, galleryPath } from './gallery/gallery-data';
 import { GalleryEntrance } from './gallery/gallery-entrance';
+import { PoetCatalog } from './poet-catalog';
 
 export const metadata: Metadata = { title: '诗人列传 · 诗境' };
 
@@ -19,6 +20,16 @@ export default async function PoetsPage({
     return typeof value === 'string' ? value.trim().slice(0, 100) : '';
   };
   const q = read('q');
+  if (params.mode === 'people') {
+    const page = Math.min(10000, Math.max(1, Number.parseInt(read('page'), 10) || 1));
+    const dynasty = read('dynasty');
+    const result = await searchPoetryAuthors(q, dynasty, page, 18)
+      .then(people => ({ mode: 'people' as const, people }))
+      .catch(() => null);
+    return (
+      <PoetCatalog filters={{ mode: 'people', q, dynasty, page, author: '', genre: '', collection: '', field: 'all' }} result={result} />
+    );
+  }
   if (params.mode === 'works' || chapters.some(({ id }) => id === params.era)) {
     const works = params.mode === 'works';
     const next = new URLSearchParams();

@@ -1,7 +1,7 @@
 import type { PPTElement, PPTVideoElement, Slide } from '@openmaic/dsl';
 import type { Scene, Stage } from '@/lib/types/stage';
 import { getVideoMediaRefForElement } from '@/lib/media/video-manifest';
-import { isConcreteMediaAddress } from '@/lib/media/resolve-media-ref';
+import { isConcreteMediaAddress } from '@openmaic/dsl';
 import { slideMediaReferenceSlots } from '@/lib/media/slide-media-slots';
 
 export interface MediaTaskLookupEntry {

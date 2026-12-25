@@ -19,6 +19,8 @@ import { authDatabase, ensureAuthSchema, type ShijingUser } from './shijing-auth
 import { accountRoute, accountTransaction, AccountRequestError } from './shijing-account-route';
 import { copyPublicationAssets, projectPublicScenes } from './poetry-publication-snapshot';
 import { publicationMediaResponse } from './publication-media';
+import { publicationFilmSnapshot } from './poetry-publication-film';
+import type { AppDocumentOutline } from '@/lib/document-store/persistence-types';
 
 type Row = Record<string, unknown>;
 const publishSchema = z
@@ -149,7 +151,38 @@ async function publish(tx: Queryable, stageId: string, user: ShijingUser, input:
     throw new AccountRequestError(400, '请从当前作品的图片中选择封面。');
   const id = previous ? String(previous.id) : `pub_${randomBytes(12).toString('hex')}`;
   const revision = Number(previous?.revision ?? 0) + 1;
+  const outlineRows = await tx.query<{ data: AppDocumentOutline | string }>(
+    'SELECT data FROM document_outlines WHERE stage_id=$1 FOR SHARE',
+    [stageId],
+  );
+  const rawOutline = outlineRows.rows[0]?.data;
+  const outline =
+    typeof rawOutline === 'string' ? (JSON.parse(rawOutline) as AppDocumentOutline) : rawOutline;
+  const film = await publicationFilmSnapshot(
+    tx,
+    {
+      id: stageId,
+      name: String(source.name),
+      description: String(source.description ?? ''),
+    },
+    scenes,
+    outline,
+  );
   const copied = await copyPublicationAssets(tx, id, `user:${user.id}`, scenes);
+  const filmManifest = film
+    ? {
+        ...film,
+        stageId: id,
+        shots: film.shots.map((shot, index) => ({
+          ...shot,
+          id: `pub:${id}:${index}`,
+          videoRef: copied.replacements.get(shot.videoRef) ?? shot.videoRef,
+          ...(shot.posterRef
+            ? { posterRef: copied.replacements.get(shot.posterRef) ?? shot.posterRef }
+            : {}),
+        })),
+      }
+    : null;
   const coverSource = data.coverRef ?? null;
   const coverRef = coverSource ? (copied.replacements.get(coverSource) ?? coverSource) : null;
   await changeAssetRoots(tx, {
@@ -189,7 +222,7 @@ async function publish(tx: Queryable, stageId: string, user: ShijingUser, input:
       coverSource,
       revision,
       copied.scenes.length,
-      JSON.stringify({ scenes: copied.scenes }),
+      JSON.stringify({ scenes: copied.scenes, filmManifest }),
       copied.assetIds,
     ],
   );
@@ -285,7 +318,18 @@ export async function handlePlazaRequest(request: Request) {
       );
       const row = result.rows[0];
       if (!row) throw new AccountRequestError(404, '作品已撤回、下架或暂不可用。');
-      if (!action) return { ...summary(row), scenes: payload(row).scenes } as PublicPublication;
+      if (!action) {
+        const saved = payload(row) as Pick<PublicPublication, 'scenes' | 'filmManifest'>;
+        const filmManifest =
+          saved.filmManifest === undefined
+            ? await publicationFilmSnapshot(
+                tx,
+                { id: String(row.id), name: String(row.title) },
+                saved.scenes,
+              )
+            : saved.filmManifest;
+        return { ...summary(row), scenes: saved.scenes, filmManifest } as PublicPublication;
+      }
       if (action !== 'media') throw new AccountRequestError(404, '媒体不存在。');
       const ref = parse(z.string().min(1).max(2048), new URL(request.url).searchParams.get('ref'));
       if (!(row.asset_ids as string[]).includes(ref))

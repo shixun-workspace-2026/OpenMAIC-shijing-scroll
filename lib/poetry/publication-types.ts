@@ -1,4 +1,5 @@
 import type { Slide } from '@openmaic/dsl';
+import type { PoetryFilmManifest } from './film';
 
 export type PublicationState = 'published' | 'withdrawn' | 'removed';
 export interface PublicScene {
@@ -22,6 +23,7 @@ export interface PublicationSummary {
 }
 export interface PublicPublication extends PublicationSummary {
   scenes: PublicScene[];
+  filmManifest?: PoetryFilmManifest | null;
 }
 export interface OwnedPublication extends PublicationSummary {
   stageId: string;

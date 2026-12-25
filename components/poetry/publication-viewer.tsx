@@ -5,12 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SlideCanvas } from '@openmaic/renderer';
 import type { PPTVideoElement, Slide } from '@openmaic/dsl';
 import { BookOpen, ChevronLeft, ChevronRight, Film, Headphones, LoaderCircle } from 'lucide-react';
-import { poems as catalogPoems } from '@/lib/poetry/catalog';
-import {
-  FILM_DEFAULT_SHOT_MS,
-  type PoetryFilmManifest,
-  type PoetryFilmShot,
-} from '@/lib/poetry/film';
+import { buildPublishedFilmManifest } from '@/lib/poetry/publication-film';
 import { useModelCapabilities } from '@/lib/model-settings/use-model-settings';
 import type { PublicPublication, PublicScene } from '@/lib/poetry/publication-types';
 import {
@@ -20,97 +15,6 @@ import {
 } from '@/lib/poetry/publication-client';
 import { PoetryRecitationStage } from './poetry-recitation-stage';
 import styles from './publication-styles.module.css';
-
-const NON_VERSE_LINE_RE = /^(?:朗读|镜头|影片|想一想|核心|对仗|赏析|注释|译文|作者|诗题|第\s*\d)/;
-
-function extractVerseLinesFromPublishedScene(scene: PublicScene): string[] {
-  const candidates: string[] = [];
-  for (const raw of scene.texts) {
-    const pieces = raw
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean);
-    for (const line of pieces) {
-      if (line === scene.title) continue;
-      if (line.length < 4 || line.length > 42) continue;
-      if (NON_VERSE_LINE_RE.test(line)) continue;
-      if (/[：:→｜|《》]/.test(line)) continue;
-      if (!/[，。！？；]/.test(line)) continue;
-      const hanCount = line.match(/\p{Script=Han}/gu)?.length ?? 0;
-      if (hanCount >= 4 && !candidates.includes(line)) {
-        candidates.push(line);
-      }
-    }
-  }
-  return candidates;
-}
-
-function buildPublishedFilmManifest(work: PublicPublication): PoetryFilmManifest | null {
-  const cleanTitle = work.title.trim();
-  const bareTitle = cleanTitle.replace(/[《》]/g, '').trim();
-  const matchedCurated = catalogPoems.find(
-    (poem) => poem.title === bareTitle || cleanTitle.includes(poem.title),
-  );
-  const title = cleanTitle.includes('《') ? cleanTitle : `《${cleanTitle}》`;
-  const desc = (work.description ?? '').trim();
-  const subtitle =
-    matchedCurated?.author || (desc && desc.length <= 24 ? desc : '') || '诗境声画成片';
-
-  const shots: PoetryFilmShot[] = [];
-  for (const scene of work.scenes) {
-    const sceneVideos = scene.media.filter((media) => media.kind === 'video');
-    if (sceneVideos.length === 0) continue;
-    const verses = extractVerseLinesFromPublishedScene(scene);
-    const narrationText = scene.narration.map((item) => item.text).join('\n');
-
-    sceneVideos.forEach((video, vIdx) => {
-      let verseText = '';
-      if (verses.length > 0) {
-        if (sceneVideos.length === 1) {
-          verseText = verses.join('');
-        } else {
-          const perShot = Math.max(1, Math.ceil(verses.length / sceneVideos.length));
-          verseText = verses.slice(vIdx * perShot, (vIdx + 1) * perShot).join('');
-        }
-      }
-      shots.push({
-        id: `pub:${work.id}:${scene.id}:${vIdx}`,
-        index: shots.length + 1,
-        sceneId: scene.id,
-        sceneTitle: scene.title,
-        videoRef: publicMediaUrl(work.id, video.ref, work.revision),
-        verseText,
-        caption: scene.title,
-        narrationText,
-        audioIds: [],
-        defaultDurationMs: FILM_DEFAULT_SHOT_MS,
-      });
-    });
-  }
-
-  if (shots.length === 0) return null;
-
-  // Fill any empty shot verses from curated poem verses when available
-  if (matchedCurated && shots.every((s) => !s.verseText)) {
-    const perShot = Math.max(1, Math.ceil(matchedCurated.verses.length / shots.length));
-    return {
-      stageId: work.id,
-      title,
-      subtitle,
-      shots: shots.map((shot, idx) => ({
-        ...shot,
-        verseText: matchedCurated.verses.slice(idx * perShot, (idx + 1) * perShot).join(''),
-      })),
-    };
-  }
-
-  return {
-    stageId: work.id,
-    title,
-    subtitle,
-    shots,
-  };
-}
 
 function PublishedScene({ work, scene }: { work: PublicPublication; scene: PublicScene }) {
   const audio = useRef<HTMLAudioElement>(null);

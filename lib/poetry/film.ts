@@ -305,6 +305,7 @@ export function extractPoetryFilmFromScenes(
   mediaTasks: Readonly<Record<string, MediaTaskLookupEntry>> = {},
   poetryPlan?: PoetryPlan | null,
   outlines: readonly SceneOutline[] = [],
+  originalPoem?: Pick<import('./catalog').Poem, 'title' | 'author' | 'verses'>,
 ): PoetryFilmManifest {
   const stageId = stage?.id ?? 'poetry-film';
   const orderedScenes = [...scenes].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
@@ -314,7 +315,8 @@ export function extractPoetryFilmFromScenes(
   const spokenVerseIds = new Set<string>();
   const shotOrder = new Map<string, number>();
   const bracketTitle = stage?.name.match(/《([^》]+)》/)?.[1];
-  const curated = poems.find((poem) => poem.title === (bracketTitle ?? stage?.name.trim()));
+  const curated =
+    originalPoem ?? poems.find((poem) => poem.title === (bracketTitle ?? stage?.name.trim()));
   const originalVerses = poetryPlan?.verses.map((verse) => verse.text) ?? curated?.verses ?? [];
 
   for (const [sceneIndex, scene] of orderedScenes.entries()) {
@@ -527,11 +529,14 @@ export function extractPoetryFilmFromScenes(
     });
   }
 
-  const { title, subtitle } = extractPoemTitleAndSubtitle(
+  const titleMetadata = extractPoemTitleAndSubtitle(
     stage?.name ?? '',
     allTextLines,
     stage?.description,
   );
+  const { title, subtitle } = originalPoem
+    ? { title: `《${originalPoem.title}》`, subtitle: originalPoem.author }
+    : titleMetadata;
   const recitationDirection = poetryPlan?.recitationDirection?.trim() || undefined;
   return {
     stageId,

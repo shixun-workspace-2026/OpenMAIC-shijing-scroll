@@ -178,6 +178,8 @@ beforeAll(async () => {
     CREATE TABLE document_stages(id TEXT PRIMARY KEY,name TEXT,description TEXT,created_at DOUBLE PRECISION,updated_at DOUBLE PRECISION,data JSONB);
     CREATE TABLE stage_meta(stage_id TEXT PRIMARY KEY REFERENCES document_stages(id) ON DELETE CASCADE,owner_id TEXT,is_public BOOLEAN DEFAULT false,published_at DOUBLE PRECISION,generation_complete BOOLEAN DEFAULT false,deleted_at TIMESTAMPTZ);
     CREATE TABLE document_scenes(stage_id TEXT,id TEXT,scene_order DOUBLE PRECISION,data JSONB);
+    CREATE TABLE document_outlines(stage_id TEXT PRIMARY KEY,data JSONB);
+    CREATE TABLE poetry_library(title TEXT,author TEXT,normalized_title TEXT,paragraphs JSONB);
   `);
   await ensureAssetSchema(state.db);
   assetStore = new PgAssetStore(state.db, {
@@ -203,6 +205,50 @@ afterAll(async () => {
 });
 
 describe('poetry public plaza', () => {
+  async function recitationDraft() {
+    const id = await draft();
+    const video = await assetStore.put(
+      { key: `owner:user:${ownerId}` },
+      new Blob(['poem-video'], { type: 'video/mp4' }),
+    );
+    const sceneRows = await state.db.query<{
+      data: { content: { canvas: { elements: Record<string, unknown>[] } } };
+    }>('SELECT data FROM document_scenes WHERE stage_id=$1', [id]);
+    const scene = sceneRows.rows[0].data;
+    scene.content.canvas.elements.push(
+      { id: 'gen_vid_poetry_shot_a', type: 'video', src: video },
+      {
+        id: 'verse',
+        type: 'text',
+        content: '<p>春眠不觉晓，处处闻啼鸟。</p><p>画面以风声传达清晨，情绪由讲解完成。</p>',
+      },
+    );
+    await state.db.query('UPDATE document_scenes SET data=$2 WHERE stage_id=$1', [
+      id,
+      JSON.stringify(scene),
+    ]);
+    const plan = {
+      poemId: 'custom-spring',
+      verses: [
+        { id: 'line-1', text: '春眠不觉晓，' },
+        { id: 'line-2', text: '处处闻啼鸟。' },
+      ],
+      lessons: [],
+      shots: [{ id: 'a', method: 'image-to-video', durationMs: 6500 }],
+      cues: [
+        { shotId: 'a', verseId: 'line-1', recitation: '轻读' },
+        { shotId: 'a', verseId: 'line-2', recitation: '收住尾音' },
+      ],
+      recitationDirection: '平缓诵读',
+      privatePrompt: 'private-plan-prompt',
+    };
+    await state.db.query('INSERT INTO document_outlines VALUES ($1,$2)', [
+      id,
+      JSON.stringify({ outlines: [], poetryPlan: plan }),
+    ]);
+    return { id, video, plan };
+  }
+
   it('keeps new private work off the public list and requires a signed-in owner to publish', async () => {
     const id = await draft();
     expect((await (await publicRead()).json()).total).toBe(0);
@@ -370,5 +416,71 @@ describe('poetry public plaza', () => {
     );
     expect(admin.status).toBe(200);
     expect((await admin.json()).items.length).toBeGreaterThan(0);
+  });
+  it('publishes pure-poem cue metadata with copied media and keeps it frozen through private draft edits', async () => {
+    const { id, video, plan } = await recitationDraft();
+    const publication = (await (await publish(id)).json()).publication;
+    const detail = await (await publicRead(`/${publication.id}`)).json();
+    expect(detail.filmManifest.shots).toHaveLength(1);
+    expect(detail.filmManifest.shots[0]).toMatchObject({
+      verseText: '春眠不觉晓， 处处闻啼鸟。',
+      defaultDurationMs: 6500,
+      narrationText: '',
+      audioIds: [],
+      recitationCue: '轻读；收住尾音',
+    });
+    expect(detail.filmManifest.recitationDirection).toBe('平缓诵读');
+    const ref = detail.filmManifest.shots[0].videoRef;
+    expect(ref).not.toBe(video);
+    expect(detail.scenes[0].media).toContainEqual({ kind: 'video', ref });
+    expect(await (await publicRead(`/${publication.id}/media?ref=${ref}`)).text()).toBe(
+      'poem-video',
+    );
+    expect(JSON.stringify(detail)).not.toMatch(
+      /private-plan-prompt|private-voice|private-prompt|private-key/,
+    );
+    plan.verses[0].text = '这是后来修改的私人草稿';
+    await state.db.query('UPDATE document_outlines SET data=$2 WHERE stage_id=$1', [
+      id,
+      JSON.stringify({ outlines: [], poetryPlan: plan }),
+    ]);
+    const unchanged = await (await publicRead(`/${publication.id}`)).json();
+    expect(unchanged.filmManifest).toEqual(detail.filmManifest);
+  });
+
+  it('repairs legacy playback from public text and corpus editions without reading the current private plan', async () => {
+    const { id, plan } = await recitationDraft();
+    const publication = (await (await publish(id)).json()).publication;
+    await state.db.query(
+      "UPDATE shijing_publications SET payload=payload-'filmManifest' WHERE id=$1",
+      [publication.id],
+    );
+    plan.verses[0].text = '这是后来修改的私人草稿';
+    await state.db.query('UPDATE document_outlines SET data=$2 WHERE stage_id=$1', [
+      id,
+      JSON.stringify({ outlines: [], poetryPlan: plan }),
+    ]);
+    await state.db.query('INSERT INTO poetry_library VALUES ($1,$2,$1,$3)', [
+      '春晓',
+      '孟浩然',
+      JSON.stringify(['春眠不觉晓，处处闻啼鸟。', '夜来风雨声，花落知多少。']),
+    ]);
+    await state.db.query('INSERT INTO poetry_library VALUES ($1,$2,$1,$3)', [
+      '春晓',
+      '同名作者',
+      JSON.stringify(['这是另一首诗，不能根据标题混用。']),
+    ]);
+    const detail = await (await publicRead(`/${publication.id}`)).json();
+    expect(detail.filmManifest.shots[0].verseText.replace(/\s/g, '')).toBe(
+      '春眠不觉晓，处处闻啼鸟。',
+    );
+    expect(detail.filmManifest.subtitle).toBe('孟浩然');
+    expect(JSON.stringify(detail.filmManifest)).not.toMatch(/画面以风声|私人草稿|这是课堂讲解/);
+    const saved = await state.db.query<{ payload: Record<string, unknown> }>(
+      'SELECT payload FROM shijing_publications WHERE id=$1',
+      [publication.id],
+    );
+    expect(saved.rows[0].payload).not.toHaveProperty('filmManifest');
+    expect(detail.revision).toBe(1);
   });
 });

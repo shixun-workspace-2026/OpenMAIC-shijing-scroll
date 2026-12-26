@@ -95,6 +95,7 @@ export function PoetryPicker({ initial, facets }: Props) {
   const [detailState, setDetailState] = useState<{ id: string; poem: LibraryPoem | null }>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [generationUnavailable, setGenerationUnavailable] = useState(false);
 
   const params = new URLSearchParams();
   if (query) params.set('q', query);
@@ -124,8 +125,8 @@ export function PoetryPicker({ initial, facets }: Props) {
       .then((data) => {
         if (active) setSearchState({ key: requestKey, result: data });
       })
-      .catch((cause) => {
-        if (!active || (cause instanceof DOMException && cause.name === 'AbortError')) return;
+      .catch(() => {
+        if (!active) return;
         setSearchState({ key: requestKey, result: null });
       })
       .finally(() => clearTimeout(timer));
@@ -152,8 +153,8 @@ export function PoetryPicker({ initial, facets }: Props) {
       .then((poem) => {
         if (active) setDetailState({ id: detailKey, poem });
       })
-      .catch((cause) => {
-        if (!active || (cause instanceof DOMException && cause.name === 'AbortError')) return;
+      .catch(() => {
+        if (!active) return;
         setDetailState({ id: detailKey, poem: null });
       })
       .finally(() => clearTimeout(timer));
@@ -266,10 +267,13 @@ export function PoetryPicker({ initial, facets }: Props) {
     starting.current = true;
     setPending(true);
     setError('');
+    setGenerationUnavailable(false);
     try {
       const capabilities = await requireModelCapabilities();
-      if (!capabilities || !courseGenerationUsable(capabilities))
-        throw new Error(t('poetry.unavailable'));
+      if (!capabilities || !courseGenerationUsable(capabilities)) {
+        setGenerationUnavailable(true);
+        throw new Error('当前无法使用课堂生成模型。你可以继续阅读，或体验《枫桥夜泊》样课。');
+      }
       const run = await startClassicRun({
         customPoem: source,
         materialIds: [],
@@ -395,6 +399,7 @@ export function PoetryPicker({ initial, facets }: Props) {
                 <label>
                   诗集
                   <select
+                    aria-label="诗集"
                     value={collection}
                     disabled={pending}
                     onChange={(event) => {
@@ -512,7 +517,8 @@ export function PoetryPicker({ initial, facets }: Props) {
                   <i />
                 </div>
               ) : !result ? (
-                <p className={styles.listMessage}>
+                <p className={styles.listMessage} role="alert">
+                  诗库暂时无法读取。{' '}
                   <button
                     type="button"
                     className={styles.textButton}
@@ -658,11 +664,17 @@ export function PoetryPicker({ initial, facets }: Props) {
                   {' · '}
                   {manual ? '手动录入' : '馆藏题录'}
                 </p>
-                <div className={styles.verses}>
+                <div
+                  className={styles.verses}
+                  tabIndex={verses.length > 5 ? 0 : undefined}
+                  aria-label="诗词原文"
+                  role="region"
+                >
                   {verses.map((verse, index) => (
                     <p key={index}>{verse || '\u00A0'}</p>
                   ))}
                 </div>
+                {verses.length > 5 && <p className={styles.scrollHint}>上下滚动阅读全文</p>}
                 {selected && (
                   <a
                     href={selected.sourceUrl}
@@ -755,9 +767,12 @@ export function PoetryPicker({ initial, facets }: Props) {
                 </nav>
               )}
               {error && (
-                <p className={styles.error} role="alert">
+                <div className={styles.error} role="alert">
                   {error}
-                </p>
+                  {generationUnavailable && !isSample && (
+                    <SampleClassroomButton label="体验《枫桥夜泊》样课" className={styles.secondary} />
+                  )}
+                </div>
               )}
             </div>
           )}

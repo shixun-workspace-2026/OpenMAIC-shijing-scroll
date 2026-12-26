@@ -388,7 +388,8 @@ function PoetChatSurface({ poet }: { poet: Poet }) {
           </div>
           {error ? (
             <p className={styles.error} role="alert">
-              {error}
+              {error}{' '}
+              <Link href={'/poets/' + encodeURIComponent(poet.name)}>读{poet.name}的小传与诗作</Link>
             </p>
           ) : (
             <p className={styles.note}>AI 角色演绎。诗句、典故与史实请以可靠资料为准。</p>

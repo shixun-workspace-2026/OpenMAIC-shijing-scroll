@@ -262,6 +262,8 @@
   scrollbar-color: var(--shijing-rule-strong, var(--shijing-rule)) transparent;
 }
 .verses p { margin: 0 0 .2rem; white-space: pre-wrap }
+.verses:focus-visible { outline: 2px solid var(--shijing-moss); outline-offset: 4px }
+.scrollHint { margin: -.55rem 0 .55rem; color: var(--shijing-muted); font: 400 .8rem/1.55 var(--shijing-ui-font) }
 .source {
   display: inline-flex;
   align-items: center;
@@ -279,7 +281,7 @@
 .variant,
 .error { margin: 0; color: var(--shijing-seal) }
 .variant { font-size: .94rem }
-.error { padding: .6rem .8rem; background: #8b42360e; border-inline-start: 2px solid var(--shijing-seal) }
+.error { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .8rem; padding: .6rem .8rem; background: #8b42360e; border-inline-start: 2px solid var(--shijing-seal) }
 .spinner { animation: spin .9s linear infinite }
 @keyframes spin { to { transform: rotate(360deg) } }
 

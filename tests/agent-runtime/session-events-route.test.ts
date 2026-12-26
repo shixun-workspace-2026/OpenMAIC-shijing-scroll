@@ -31,11 +31,8 @@ vi.mock('@/lib/server/agent-runtime/event-notify-bus', () => ({
   }),
 }));
 
-import {
-  GET,
-  POLL_INTERVAL_MS,
-  TERMINAL_POLL_INTERVAL_MS,
-} from '@/app/api/agent/sessions/[id]/events/route';
+import { GET } from '@/app/api/agent/sessions/[id]/events/route';
+import { POLL_INTERVAL_MS, TERMINAL_POLL_INTERVAL_MS } from '@/lib/server/event-stream-timing';
 
 const terminalEvent = {
   id: 4,

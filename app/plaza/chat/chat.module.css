@@ -1397,7 +1397,7 @@ button.monogram:hover {
   background: #fffef9;
   border: 1px solid #e1ddce;
   border-radius: 2px 12px 12px 12px;
-  line-height: 1.7;
+  font: 400 .94rem/1.7 var(--shijing-ui-font);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   box-shadow: 0 2px 6px #55361906;

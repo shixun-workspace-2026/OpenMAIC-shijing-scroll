@@ -30,7 +30,9 @@ describe('poetry library search', () => {
         ],
       });
     const result = await searchPoetryLibrary('苏轼 明月', '宋词', 2);
-    expect(mocks.query.mock.calls[0][1]).toEqual([['苏轼', '明月'], '宋词', '苏轼明月', 12, 12]);
+    expect(mocks.query.mock.calls[0][1]).toEqual([
+      ['苏轼', '明月'], '宋词', '苏轼明月', 12, 12, '', '', 'all', '', false,
+    ]);
     expect(result).toMatchObject({
       total: 8,
       libraryTotal: 78653,

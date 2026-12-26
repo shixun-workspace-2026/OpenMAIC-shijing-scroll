@@ -219,7 +219,7 @@ export function Feihualing() {
                   role={role}
                   command={value.highlight ? command : undefined}
                   move={move}
-                  combo={role === 'player' && correct > 0 ? correct : undefined}
+                  combo={role === 'player' ? stamp : undefined}
                   followingPlayer={
                     role === 'opponent' && stamp !== undefined && index === moves.length - 1
                   }

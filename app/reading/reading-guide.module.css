@@ -13,9 +13,11 @@
   flex-direction: column;
   height: 100%;
 }
-.plateGrid {
+.plateGrid.plateGrid {
+  grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
   align-items: stretch;
 }
+.plate h2 { min-block-size: 2.6em }
 .art {
   position: relative;
   overflow: hidden;

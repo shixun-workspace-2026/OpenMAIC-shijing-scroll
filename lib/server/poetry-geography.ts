@@ -27,6 +27,7 @@ import {
 } from '@/lib/poetry/poem-geography';
 import { matchCuratedPoemGeography } from '@/lib/poetry/poem-geography-curated';
 import { resolveModelFromRequest } from '@/lib/server/resolve-model';
+import { relatedPoemPlaceTerms } from '@/lib/poetry/related-poem-places';
 
 const log = createLogger('PoetryGeography');
 
@@ -463,16 +464,14 @@ export async function findRelatedPoemsByPlace(
 ): Promise<RelatedPoemSummary[]> {
   const pool = await getPool();
   if (!pool) return [];
-  const clean = normalizePoetryQuery(
-    placeName.replace(/(?:省|市|区|县|遗址|景区|山脉|自治区|特别行政区)$/u, ''),
-  );
-  if (!clean || clean.length < 2) return [];
+  const terms = relatedPoemPlaceTerms(placeName);
+  if (!terms.length) return [];
   try {
     const res = await pool.query<RelatedPoemSummary>(
       `SELECT id, title, author, dynasty, collection,
               left(coalesce(paragraphs->>0, '') || coalesce(paragraphs->>1, ''), 120) AS preview
          FROM poetry_library
-        WHERE strpos(search_text, $1) > 0
+        WHERE EXISTS (SELECT 1 FROM unnest($1::text[]) AS term WHERE strpos(search_text, term) > 0)
           AND normalized_title <> ''
           AND char_length(normalized_title) >= 2
           AND normalized_title NOT IN ('句', '断句', '残句', '佚句', '存目', '失题', '联句')
@@ -482,19 +481,25 @@ export async function findRelatedPoemsByPlace(
           AND strpos(title, '残句') = 0
           AND strpos(title, '佚句') = 0
           AND jsonb_array_length(paragraphs) >= 2
-          AND char_length(coalesce(paragraphs->>0, '')) >= 8
+          AND char_length(coalesce(paragraphs->>0, '')) >= 4
           AND paragraphs::text !~ '${COLLATION_NOTE_SQL_REGEX}'
         ORDER BY
-          CASE WHEN strpos(normalized_title, $1) > 0 THEN 0 ELSE 1 END,
+          CASE WHEN EXISTS (SELECT 1 FROM unnest($1::text[]) AS term WHERE strpos(normalized_title, term) > 0) THEN 0 ELSE 1 END,
           CASE WHEN author = ANY($3::text[]) THEN 0 ELSE 1 END,
           CASE collection WHEN '唐诗' THEN 0 WHEN '宋词' THEN 1 WHEN '诗经' THEN 2 ELSE 3 END,
           CASE WHEN jsonb_array_length(paragraphs) BETWEEN 2 AND 8 THEN 0 ELSE 1 END,
           char_length(normalized_title),
           id
         LIMIT $2`,
-      [clean, Math.max(1, Math.min(limit, 12)), CLASSIC_GEO_POETS],
+      [terms, Math.max(1, Math.min(limit, 12)) * 4, CLASSIC_GEO_POETS],
     );
-    return res.rows.map((row) => ({
+    const seen = new Set<string>();
+    return res.rows.filter((row) => {
+      const key = `${normalizePoetryQuery(row.author)}:${normalizePoetryQuery(row.title)}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).slice(0, Math.max(1, Math.min(limit, 12))).map((row) => ({
       ...row,
       preview: cleanPoemLineText(row.preview),
     }));

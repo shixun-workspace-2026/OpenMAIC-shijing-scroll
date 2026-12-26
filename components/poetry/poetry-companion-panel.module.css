@@ -178,4 +178,142 @@
 
 .poetLink:hover {
   background: rgba(47, 94, 71, 0.12);
+  text-decoration: none;
+}
+
+/* Standalone poem reading leaf variant: seamless Song-edition Xuan paper typography. */
+.panel.reading {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.panel.reading .tags {
+  justify-content: center;
+  gap: 0.5rem;
+  margin-bottom: 1.15rem;
+}
+
+.panel.reading .tag {
+  padding: 0.16rem 0.65rem;
+  border-radius: 2px;
+  border: 1px solid rgba(138, 114, 82, 0.28);
+  background: transparent;
+  color: #6f503c;
+  font: 400 0.82rem/1.45 var(--shijing-serif);
+  letter-spacing: 0.08em;
+}
+
+.panel.reading .tabBar {
+  justify-content: center;
+  gap: 1.35rem;
+  border-bottom: 1px solid var(--shijing-rule, rgba(138, 114, 82, 0.22));
+  margin-bottom: 1.35rem;
+}
+
+.panel.reading .tabBtn {
+  padding: 0.45rem 0.25rem 0.65rem;
+  font: 400 1rem/1.5 var(--shijing-serif);
+  letter-spacing: 0.14em;
+  text-indent: 0.14em;
+  color: #756756;
+}
+
+.panel.reading .tabBtn:hover {
+  color: #273b31;
+}
+
+.panel.reading .tabBtnActive {
+  color: var(--shijing-seal, #943e31);
+  border-bottom-color: var(--shijing-seal, #943e31);
+  font-weight: 600;
+}
+
+.panel.reading .body {
+  font: 400 1rem/1.95 var(--shijing-serif);
+  color: var(--shijing-ink, #29362e);
+  letter-spacing: 0.025em;
+}
+
+.panel.reading .noteList {
+  gap: 0.8rem;
+}
+
+.panel.reading .noteItem {
+  padding-left: 0.9rem;
+  border-left: 1.5px solid rgba(138, 114, 82, 0.34);
+}
+
+.panel.reading .noteTerm {
+  color: var(--shijing-seal, #943e31);
+  font-weight: 600;
+}
+
+.panel.reading .noteSep {
+  color: #8c7a64;
+}
+
+.panel.reading .proseWrap {
+  gap: 0.9rem;
+}
+
+.panel.reading .moreBtn {
+  margin: 0.35rem auto 0;
+  align-self: center;
+  padding: 0.25rem 0.4rem;
+  color: var(--shijing-seal, #943e31);
+  font: 400 0.9rem/1.6 var(--shijing-serif);
+  letter-spacing: 0.06em;
+}
+
+.panel.reading .poetWrap {
+  gap: 0.85rem;
+}
+
+.panel.reading .poetHeader {
+  padding-bottom: 0.45rem;
+  border-bottom: 1px dashed rgba(138, 114, 82, 0.24);
+}
+
+.panel.reading .poetName {
+  font: 500 1.08rem/1.6 var(--shijing-serif);
+  letter-spacing: 0.08em;
+  color: #273b31;
+}
+
+.panel.reading .poetCount {
+  font: 400 0.86rem/1.5 var(--shijing-serif);
+  letter-spacing: 0.04em;
+  color: #7a6b58;
+}
+
+.panel.reading .poetLink {
+  margin-top: 0.25rem;
+  padding: 0.15rem 0 0.12rem;
+  border: 0;
+  border-bottom: 1px solid #ac9b76;
+  border-radius: 0;
+  background: transparent;
+  color: #203f39;
+  font: 400 0.94rem/1.6 var(--shijing-serif);
+  letter-spacing: 0.06em;
+}
+
+.panel.reading .poetLink:hover {
+  background: transparent;
+  color: var(--shijing-seal, #943e31);
+  border-bottom-color: var(--shijing-seal, #943e31);
+  text-decoration: none;
+}
+
+@media (max-width: 620px) {
+  .panel.reading .tabBar {
+    gap: 0.85rem;
+  }
+
+  .panel.reading .tabBtn {
+    font-size: 0.94rem;
+    letter-spacing: 0.1em;
+    text-indent: 0.1em;
+  }
 }

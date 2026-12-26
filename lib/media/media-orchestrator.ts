@@ -34,6 +34,7 @@ import {
 import { fetchProxiedMediaUrl } from '@/lib/media/proxy-media-cache';
 import { createLogger } from '@/lib/logger';
 import { runMediaRetryFor } from '@/lib/generation-run-client/run-media';
+import { captureVideoFirstFrame } from '@/lib/media/video-first-frame';
 
 const log = createLogger('MediaOrchestrator');
 
@@ -323,11 +324,13 @@ async function allocatePoster(args: {
   stageId: string;
   posterBlob: Blob;
   posterMimeType?: string;
+  firstFrameOf?: string;
 }): Promise<string | undefined> {
   const outcome = await commitToPool<void>({
     slot: args.elementId,
     bytes: args.posterBlob,
     mimeType: args.posterMimeType ?? args.posterBlob.type,
+    ...(args.firstFrameOf ? { meta: { firstFrameOf: args.firstFrameOf } } : {}),
     writeBack: async () => undefined,
     mirror: async () => undefined,
   });
@@ -363,7 +366,24 @@ async function commitPooledMedia(args: {
   posterBlob?: Blob;
   posterMimeType?: string;
 }): Promise<void> {
-  const { req, stageId, paramsJson, blob, mimeType, posterBlob, posterMimeType } = args;
+  const { req, stageId, paramsJson, blob, mimeType } = args;
+  const posterBlob =
+    req.type === 'video'
+      ? await captureVideoFirstFrame(blob).catch(() => undefined)
+      : args.posterBlob;
+  const posterMimeType = posterBlob?.type || args.posterMimeType;
+  let firstFrameOf: string | undefined;
+  if (req.type === 'video' && posterBlob && globalThis.crypto?.subtle) {
+    try {
+      firstFrameOf =
+        'sha256-' +
+        Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())))
+          .map((byte) => byte.toString(16).padStart(2, '0'))
+          .join('');
+    } catch {
+      /* Missing provenance is repaired later; it must not lose a generated video. */
+    }
+  }
 
   const outcome = await commitToPool<GeneratedMediaPlacement>({
     slot: req.elementId,
@@ -375,6 +395,7 @@ async function commitPooledMedia(args: {
             elementId: req.elementId,
             stageId,
             posterBlob,
+            firstFrameOf,
             ...(posterMimeType ? { posterMimeType } : {}),
           })
         : undefined;
@@ -653,18 +674,12 @@ async function generateSingleMedia(
     }
     const result = await callVideoApi(req);
     const blob = await fetchAsBlob(result.ossUrl || result.url);
-    const posterSource = result.posterOssUrl || result.poster;
-    const posterBlob = posterSource
-      ? await fetchAsBlob(posterSource).catch(() => undefined)
-      : undefined;
     await commitPooledMedia({
       req,
       stageId,
       paramsJson,
       blob,
       mimeType: storedMediaType(blob, 'video/mp4'),
-      posterBlob,
-      ...(posterBlob ? { posterMimeType: storedMediaType(posterBlob, 'image/jpeg') } : {}),
     });
     return true;
   } catch (err) {

@@ -31,11 +31,16 @@ export interface OwnedPublication extends PublicationSummary {
   ownerId: string;
   coverSource: string | null;
 }
+export interface PublicationAuthorFacet {
+  name: string;
+  count: number;
+}
 export interface PublicationPage<T> {
   items: T[];
   total: number;
   page: number;
   pageSize: number;
+  authors?: PublicationAuthorFacet[];
 }
 export interface PublicationDraft {
   publication: OwnedPublication | null;

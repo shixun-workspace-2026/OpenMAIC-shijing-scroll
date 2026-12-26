@@ -24,6 +24,7 @@ export function Plaza() {
   const page = Number(params.get('page'));
   const query = {
     q: (params.get('q') ?? '').trim().slice(0, 100),
+    author: (params.get('author') ?? '').trim().slice(0, 80),
     page: Number.isInteger(page) && page > 0 && page <= 100000 ? page : 1,
   };
   const [input, setInput] = useState(query.q);
@@ -36,6 +37,7 @@ export function Plaza() {
   function setQuery(next: typeof query) {
     const entries = new URLSearchParams();
     if (next.q) entries.set('q', next.q);
+    if (next.author) entries.set('author', next.author);
     if (next.page > 1) entries.set('page', String(next.page));
     const url = '/plaza' + (entries.size ? '?' + entries.toString() : '');
     if (url !== location.pathname + location.search) history.pushState(null, '', url);
@@ -52,9 +54,15 @@ export function Plaza() {
   } | null>(null);
   const [error, setError] = useState<{ key: string; message: string } | null>(null);
   const data = result?.key === key ? result.data : null;
+  const authorFacets = result?.data.authors ?? [];
+  const allAuthorsTotal = authorFacets.reduce((sum, item) => sum + item.count, 0);
   useEffect(() => {
     const controller = new AbortController();
-    const params = new URLSearchParams({ q: query.q, page: String(query.page) });
+    const params = new URLSearchParams({
+      q: query.q,
+      author: query.author,
+      page: String(query.page),
+    });
     publicationRequest<PublicationPage<PublicationSummary>>(`/api/poetry/plaza?${params}`, {
       signal: controller.signal,
     })
@@ -69,10 +77,10 @@ export function Plaza() {
           setError({ key, message: error instanceof Error ? error.message : '广场暂不可用。' });
       });
     return () => controller.abort();
-  }, [key, retry, query.q, query.page]);
+  }, [key, retry, query.q, query.author, query.page]);
   const search = (event: FormEvent) => {
     event.preventDefault();
-    setQuery({ q: input.trim(), page: 1 });
+    setQuery({ ...query, q: input.trim(), page: 1 });
   };
   return (
     <main className={`${styles.page} ${plaza.surface} shijingTokens`} lang="zh-CN">
@@ -102,13 +110,13 @@ export function Plaza() {
         <div className={[styles.searchRow, plaza.toolbar].join(' ')}>
           <div>
             <h2 id="plaza-results" tabIndex={-1}>
-              {query.q ? '搜索结果' : '新近发布'}
+              {query.author ? `${query.author} 的作品` : query.q ? '搜索结果' : '新近发布'}
             </h2>
             <p className={styles.muted} role="status">
               {data
                 ? data.total > 0
                   ? `${data.total} 份公开作品`
-                  : query.q
+                  : query.q || query.author
                     ? '0 份匹配作品'
                     : '馆藏精选样课 · 静候诗友首发'
                 : '检索中'}
@@ -128,7 +136,7 @@ export function Plaza() {
               <button
                 type="button"
                 aria-label="清除搜索，查看所有作品"
-                onClick={() => setQuery({ q: '', page: 1 })}
+                onClick={() => setQuery({ ...query, q: '', page: 1 })}
               >
                 <X size={17} />
               </button>
@@ -136,6 +144,41 @@ export function Plaza() {
             <button type="submit">搜索</button>
           </form>
         </div>
+        {authorFacets.length > 0 && (
+          <div className={plaza.authorFilterBar} role="tablist" aria-label="按诗友筛选作品">
+            <span className={plaza.authorFilterLabel}>按诗友</span>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!query.author}
+              className={plaza.authorPill}
+              data-active={!query.author ? 'true' : 'false'}
+              onClick={() => setQuery({ ...query, author: '', page: 1 })}
+            >
+              全部
+              <small>{allAuthorsTotal}</small>
+            </button>
+            {authorFacets.map((item) => {
+              const active = query.author === item.name;
+              return (
+                <button
+                  key={item.name}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  className={plaza.authorPill}
+                  data-active={active ? 'true' : 'false'}
+                  onClick={() =>
+                    setQuery({ ...query, author: active ? '' : item.name, page: 1 })
+                  }
+                >
+                  {item.name}
+                  <small>{item.count}</small>
+                </button>
+              );
+            })}
+          </div>
+        )}
         {error?.key === key ? (
           <ShijingState
             kind="error"
@@ -159,7 +202,19 @@ export function Plaza() {
           <>
             <div className={[styles.grid, plaza.gallery].join(' ')}>
               {data.items.map((work, index) => (
-                <PublicationCard key={work.id} work={work} index={index} returnQuery={query} />
+                <PublicationCard
+                  key={work.id}
+                  work={work}
+                  index={index}
+                  returnQuery={query}
+                  onSelectAuthor={(authorName) =>
+                    setQuery({
+                      ...query,
+                      author: query.author === authorName ? '' : authorName,
+                      page: 1,
+                    })
+                  }
+                />
               ))}
             </div>
             {data.total > data.pageSize && (
@@ -184,7 +239,7 @@ export function Plaza() {
               </div>
             )}
           </>
-        ) : !query.q && query.page === 1 ? (
+        ) : !query.q && !query.author && query.page === 1 ? (
           <div style={{ display: 'grid', gap: '1.5rem' }}>
             <div className={[styles.grid, plaza.gallery].join(' ')}>
               <article
@@ -311,7 +366,7 @@ export function Plaza() {
               query.page > 1 ? (
                 <button
                   className={styles.secondary}
-                  onClick={() => setQuery({ q: query.q, page: 1 })}
+                  onClick={() => setQuery({ q: query.q, author: query.author, page: 1 })}
                 >
                   回到第一页
                 </button>
@@ -321,7 +376,7 @@ export function Plaza() {
                     className={styles.secondary}
                     onClick={() => {
                       setInput('');
-                      setQuery({ q: '', page: 1 });
+                      setQuery({ q: '', author: '', page: 1 });
                     }}
                   >
                     查看全部作品

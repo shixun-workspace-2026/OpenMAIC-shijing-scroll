@@ -37,6 +37,11 @@ const YunjianStudyAgent = dynamic(
 );
 import { poetBioHref } from '@/lib/poetry/author-types';
 import {
+  CURATED_PLACE_GROUPS,
+  searchMapPlaces,
+  type PlaceSearchItem,
+} from '@/lib/poetry/place-search';
+import {
   FEATURED_GEO_POEMS,
   findGeoLandmarksInText,
   GEO_CATEGORY_META,
@@ -195,7 +200,7 @@ const MAP_STUDIO_STATE_KEY = 'shijing.map.studioState.v2';
 
 interface PersistedMapStudioState {
   version: 2;
-  mapMode: 'poem' | 'poet';
+  mapMode: 'poem' | 'poet' | 'place';
   mapLayer: PoetryMapLayer;
   queryInput: string;
   rawAnalysis: PoetryGeographyAnalysis;
@@ -205,6 +210,7 @@ interface PersistedMapStudioState {
   poemFocus: { kind: PoemMapFocus['mode']; placeId?: string };
   activeItinerary: PoetItinerary;
   poetSearchInput: string;
+  placeSearchInput?: string;
   showFullJourney: boolean;
   drawerOpen: boolean;
   selectedRegionId: string | null;
@@ -371,8 +377,20 @@ export function PoetryMapStudio() {
         : '返回诗境';
   const deepLinkAppliedRef = useRef(false);
 
-  const [mapMode, setMapMode] = useState<'poem' | 'poet'>(
-    initialModeParam === 'poet' || Boolean(initialPoetParam) ? 'poet' : 'poem',
+  const [mapMode, setMapMode] = useState<'poem' | 'poet' | 'place'>(
+    initialModeParam === 'place'
+      ? 'place'
+      : initialModeParam === 'poet' || Boolean(initialPoetParam)
+        ? 'poet'
+        : 'poem',
+  );
+  const [placeSearchInput, setPlaceSearchInput] = useState('');
+  const [placeDropdownOpen, setPlaceDropdownOpen] = useState(false);
+  const [placeActiveIdx, setPlaceActiveIdx] = useState(0);
+  const [placeOverviewReq, setPlaceOverviewReq] = useState(0);
+  const placeSearchResults = useMemo(
+    () => searchMapPlaces(placeSearchInput, 10),
+    [placeSearchInput],
   );
   const [mapLayer, setMapLayer] = useState<PoetryMapLayer>(
     initialModeParam === 'poet' || initialPoetParam ? 'journey' : 'regions',
@@ -587,12 +605,13 @@ export function PoetryMapStudio() {
             if (parsed.rawAnalysis?.poem?.title) {
               skipAnalysisResetRawRef.current = parsed.rawAnalysis;
             }
-            if (parsed.mapMode === 'poem' || parsed.mapMode === 'poet') {
+            if (parsed.mapMode === 'poem' || parsed.mapMode === 'poet' || parsed.mapMode === 'place') {
               setMapMode(parsed.mapMode);
             }
             if (parsed.mapLayer) setMapLayer(parsed.mapLayer);
             if (typeof parsed.queryInput === 'string') setQueryInput(parsed.queryInput);
             if (typeof parsed.poetSearchInput === 'string') setPoetSearchInput(parsed.poetSearchInput);
+            if (typeof parsed.placeSearchInput === 'string') setPlaceSearchInput(parsed.placeSearchInput);
             if (typeof parsed.showFullJourney === 'boolean') setShowFullJourney(parsed.showFullJourney);
             if (typeof parsed.drawerOpen === 'boolean') setDrawerOpen(parsed.drawerOpen);
             if (parsed.selectedRegionId !== undefined) setSelectedRegionId(parsed.selectedRegionId);
@@ -653,6 +672,7 @@ export function PoetryMapStudio() {
         poemFocus: { kind: poemFocus.kind, placeId: poemFocus.placeId },
         activeItinerary,
         poetSearchInput,
+        placeSearchInput,
         showFullJourney,
         drawerOpen,
         selectedRegionId,
@@ -680,6 +700,7 @@ export function PoetryMapStudio() {
     poemFocus.placeId,
     activeItinerary,
     poetSearchInput,
+    placeSearchInput,
     showFullJourney,
     drawerOpen,
     selectedRegionId,
@@ -1207,11 +1228,27 @@ export function PoetryMapStudio() {
   };
 
   const switchMapMode = useCallback(
-    (nextMode: 'poem' | 'poet') => {
+    (nextMode: 'poem' | 'poet' | 'place') => {
       setProvinceMode(false);
       setProvinceName(null);
       setProvinceDetail(false);
+      setPlaceDropdownOpen(false);
       if (provinceMode) { setTraceCard(null); setDrawerOpen(true); }
+      if (nextMode === 'place') {
+        analysisRequestIdRef.current += 1;
+        setAnalyzing(false);
+        setTraceCard(null);
+        setDrawerOpen(true);
+        setActiveVerseIdx(-1);
+        setError(null);
+        setSelectedRegionId(null);
+        setSelectedPlaceId(null);
+        setMapMode('place');
+        setMapLayer('regions');
+        setPlaceOverviewReq((n) => n + 1);
+        inspectorRef.current?.scrollTo({ top: 0 });
+        return;
+      }
       if (nextMode === 'poem') {
         pendingMapTarget.current = null;
         setPoemFocus((previous) => ({ kind: 'country', request: previous.request + 1 }));
@@ -1389,7 +1426,13 @@ export function PoetryMapStudio() {
       setTraceCard({
         ...spot,
         returnLabel:
-          provinceMode && provinceName ? `返回${provinceName}` : mapMode === 'poet' ? `返回${activeItinerary.name}行迹` : `返回《${analysis.poem.title}》`,
+          provinceMode && provinceName
+            ? `返回${provinceName}`
+            : mapMode === 'place'
+              ? '返回寻地览胜'
+              : mapMode === 'poet'
+                ? `返回${activeItinerary.name}行迹`
+                : `返回《${analysis.poem.title}》`,
       });
       inspectorRef.current?.scrollTo({ top: 0, behavior: provinceMode ? 'auto' : 'smooth' });
     },
@@ -1457,6 +1500,79 @@ export function PoetryMapStudio() {
     },
     [],
   );
+
+  const handleSelectPlaceSearchItem = useCallback(
+    (item: PlaceSearchItem) => {
+      setError(null);
+      setPlaceDropdownOpen(false);
+      setPlaceActiveIdx(0);
+      setPlaceSearchInput(item.title);
+      setSelectedRegionId(null);
+      if (item.kind === 'province') {
+        handleSelectProvinceTrace(item.provinceName);
+        return;
+      }
+      setProvinceMode(false);
+      setProvinceName(null);
+      setProvinceDetail(false);
+      if (item.kind === 'landmark') {
+        openTraceSpot({
+          id: item.landmark.id,
+          name: item.landmark.name,
+          modernName: item.landmark.modernName,
+          province: item.landmark.province,
+          region: item.landmark.region,
+          lng: item.landmark.lng,
+          lat: item.landmark.lat,
+          category: item.landmark.category,
+          landform: item.landmark.landform,
+          climate: item.landmark.climate,
+          sceneryTheme: item.landmark.sceneryTheme,
+          scenicQuery: item.landmark.scenicQuery,
+          locationNote: item.landmark.locationNote,
+        });
+        return;
+      }
+      openTraceSpot({
+        id: item.key,
+        name: item.title,
+        modernName: item.modernName,
+        province: item.province,
+        region: item.region,
+        lng: item.lng,
+        lat: item.lat,
+        category: item.category,
+        landform: '',
+        climate: '',
+        sceneryTheme: item.sceneryTheme,
+        scenicQuery: item.title,
+        historicalNote: item.historicalNote,
+      });
+    },
+    [handleSelectProvinceTrace, openTraceSpot],
+  );
+
+  const handlePlaceSearchSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = placeSearchInput.trim();
+    if (!trimmed) {
+      setError(null);
+      setPlaceDropdownOpen(false);
+      setTraceCard(null);
+      setProvinceMode(false);
+      setProvinceName(null);
+      setProvinceDetail(false);
+      setPlaceOverviewReq((n) => n + 1);
+      return;
+    }
+    if (placeSearchResults.length > 0) {
+      const chosen = placeSearchResults[Math.min(placeActiveIdx, placeSearchResults.length - 1)]!;
+      handleSelectPlaceSearchItem(chosen);
+      return;
+    }
+    setPlaceDropdownOpen(false);
+    setError(`暂未收录「${trimmed}」，可尝试输入古称、名胜或所属省市（如：金陵、岳阳楼、黄州、四川）。`);
+  };
 
   const returnToProvince = () => {
     analysisRequestIdRef.current += 1;
@@ -1604,10 +1720,18 @@ export function PoetryMapStudio() {
 
   const traceTargetProp =
     traceCard && traceCard.lng !== null && traceCard.lat !== null
-      ? { id: traceCard.id, name: traceCard.name, lng: traceCard.lng, lat: traceCard.lat }
+      ? { id: traceCard.id, name: traceCard.name, category: traceCard.category, lng: traceCard.lng, lat: traceCard.lat }
       : null;
 
-  const drawerTabLabel = provinceOverview ? '省域' : traceCard ? '溯源' : mapMode === 'poet' ? '行迹' : '诗志';
+  const drawerTabLabel = provinceOverview
+    ? '省域'
+    : traceCard
+      ? '溯源'
+      : mapMode === 'place'
+        ? '寻地'
+        : mapMode === 'poet'
+          ? '行迹'
+          : '诗志';
   const showSceneryCard = Boolean(
     activePhoto && (traceCard ||
       (selectedPlace &&
@@ -1632,18 +1756,24 @@ export function PoetryMapStudio() {
     />
   );
   const mapYunjianScopeKey = provinceOverview
-    ? `map:province:${provinceName ?? 'country'}` : traceCard
-    ? `map:trace:${traceCard.id}`
-    : mapMode === 'poet'
-      ? `map:poet:${activeItinerary.name}`
-      : `map:poem:${analysis.poem.title}`;
+    ? `map:province:${provinceName ?? 'country'}`
+    : traceCard
+      ? `map:trace:${traceCard.id}`
+      : mapMode === 'place'
+        ? 'map:place:directory'
+        : mapMode === 'poet'
+          ? `map:poet:${activeItinerary.name}`
+          : `map:poem:${analysis.poem.title}`;
 
   const mapYunjianSubject = provinceOverview
-    ? `${provinceName ?? '全国'} · 诗词与山水` : traceCard
-    ? `点地溯源 · ${traceCard.name}`
-    : mapMode === 'poet'
-      ? `${activeItinerary.name} · ${selectedPlace?.ancientName.replace(/^\d+\.\s*/, '') || '行迹'}`
-      : `《${analysis.poem.title}》`;
+    ? `${provinceName ?? '全国'} · 诗词与山水`
+    : traceCard
+      ? `点地溯源 · ${traceCard.name}`
+      : mapMode === 'place'
+        ? '寻地览胜 · 古今山河'
+        : mapMode === 'poet'
+          ? `${activeItinerary.name} · ${selectedPlace?.ancientName.replace(/^\d+\.\s*/, '') || '行迹'}`
+          : `《${analysis.poem.title}》`;
 
   const mapYunjianContext = useMemo(() => {
     if (provinceOverview) {
@@ -1664,6 +1794,9 @@ export function PoetryMapStudio() {
       ]
         .filter(Boolean)
         .join('\n');
+    }
+    if (mapMode === 'place') {
+      return '当前场景：寻地览胜 · 自由检索古今地名、名山大川、古城古渡与省域，随图赏读各地诗史与风物。';
     }
     if (mapMode === 'poet') {
       const stopName = selectedPlace?.ancientName.replace(/^\d+\.\s*/, '') ?? '';
@@ -1719,6 +1852,13 @@ export function PoetryMapStudio() {
         `推荐两首描写${traceCard.name}不同朝代的名作对比`,
       ];
     }
+    if (mapMode === 'place') {
+      return [
+        '唐宋诗词里最常出现的江南名楼与古渡有哪些？',
+        '广陵、金陵、姑苏、浔阳分别对应今天哪里？',
+        '推荐几个有代表性的边塞关隘地名与名作',
+      ];
+    }
     if (mapMode === 'poet') {
       const stopName = selectedPlace?.ancientName.replace(/^\d+\.\s*/, '') || '此地';
       return [
@@ -1735,11 +1875,14 @@ export function PoetryMapStudio() {
   }, [traceCard, mapMode, activeItinerary.name, selectedPlace, analysis.poem.title, provinceOverview, provinceName]);
 
   const mapYunjianGreeting = provinceOverview
-    ? `正在探索「${provinceName ?? '全国各省'}」的诗词与山水风物。可以问我省内地标、古今地名和关联名篇。` : traceCard
-    ? `当前正在考据「${traceCard.name}（今${traceCard.modernName}）」。可以问我此地古今沿革、名家题咏与山水典故。`
-    : mapMode === 'poet'
-      ? `正在随图考据「${activeItinerary.name}」的生平行迹。可以问我当前这一时期的路线动因、时代背景或关联名篇。`
-      : `正在随图赏读《${analysis.poem.title}》。可以问我诗中地名考据、山水气候意境，回复里的地名和名篇可直接联动 3D 地图。`;
+    ? `正在探索「${provinceName ?? '全国各省'}」的诗词与山水风物。可以问我省内地标、古今地名和关联名篇。`
+    : traceCard
+      ? `当前正在考据「${traceCard.name}（今${traceCard.modernName}）」。可以问我此地古今沿革、名家题咏与山水典故。`
+      : mapMode === 'place'
+        ? '当前处于「寻地览胜」模式。可在上方搜索任意古今地名、名山或省份，也可直接问我古地名考据与名胜诗词。'
+        : mapMode === 'poet'
+          ? `正在随图考据「${activeItinerary.name}」的生平行迹。可以问我当前这一时期的路线动因、时代背景或关联名篇。`
+          : `正在随图赏读《${analysis.poem.title}》。可以问我诗中地名考据、山水气候意境，回复里的地名和名篇可直接联动 3D 地图。`;
 
   return (
     <div className={styles.page} lang="zh-CN">
@@ -1750,14 +1893,49 @@ export function PoetryMapStudio() {
             fullBleed
             bottomInset={!provinceMode && mapMode === 'poet' ? 126 : 16}
             rightInset={drawerOnRightEdge ? 446 : 48}
-            places={provinceOverview ? [] : analysis.places}
-            routes={provinceOverview ? [] : mapMode === 'poem' ? verseSelection.routes : analysis.routes}
-            poemFocus={provinceOverview ? { key: `province:${provinceName ?? 'country'}`, mode: 'country', fitPlaceIds: [], highlightedPlaceIds: [], activeRouteKeys: [] } : poemMapFocus}
-            selectedPlaceId={provinceOverview || poemMapFocus?.mode === 'country' ? null : (selectedPlace?.id ?? null)}
+            places={provinceOverview || mapMode === 'place' ? [] : analysis.places}
+            routes={
+              provinceOverview || mapMode === 'place'
+                ? []
+                : mapMode === 'poem'
+                  ? verseSelection.routes
+                  : analysis.routes
+            }
+            poemFocus={
+              provinceOverview
+                ? {
+                    key: `province:${provinceName ?? 'country'}`,
+                    mode: 'country',
+                    fitPlaceIds: [],
+                    highlightedPlaceIds: [],
+                    activeRouteKeys: [],
+                  }
+                : mapMode === 'place'
+                  ? {
+                      key: `place:overview:${placeOverviewReq}`,
+                      mode: 'country',
+                      fitPlaceIds: [],
+                      highlightedPlaceIds: [],
+                      activeRouteKeys: [],
+                    }
+                  : poemMapFocus
+            }
+            selectedPlaceId={
+              provinceOverview || mapMode === 'place' || poemMapFocus?.mode === 'country'
+                ? null
+                : (selectedPlace?.id ?? null)
+            }
             preferProvinceSelection
             selectedProvince={provinceMode ? provinceName ?? undefined : undefined}
             onResetView={() => {
-              if (provinceMode) { setProvinceName(null); setProvinceDetail(false); setTraceCard(null); }
+              if (provinceMode) {
+                setProvinceName(null);
+                setProvinceDetail(false);
+                setTraceCard(null);
+              } else if (mapMode === 'place') {
+                setTraceCard(null);
+                setPlaceOverviewReq((n) => n + 1);
+              }
             }}
             provinceTints={undefined}
             mapLayer={mapLayer}
@@ -1898,6 +2076,17 @@ export function PoetryMapStudio() {
               <Footprints size={13} />
               诗人行迹
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mapMode === 'place'}
+              className={styles.modeBtn}
+              data-active={mapMode === 'place' ? 'true' : 'false'}
+              onClick={() => switchMapMode('place')}
+            >
+              <MapPin size={13} />
+              寻地览胜
+            </button>
           </div>
         </div>
 
@@ -1965,16 +2154,23 @@ export function PoetryMapStudio() {
                 <button
                   type="button"
                   className={styles.traceReturnBtn}
-                  onClick={() => setTraceCard(null)}
+                  onClick={() => {
+                    setTraceCard(null);
+                    if (mapMode === 'place') setPlaceOverviewReq((n) => n + 1);
+                  }}
                 >
                   <ArrowLeft size={13} />
                   {traceCard.returnLabel}
                 </button>
               ) : (
                 <span className={styles.drawerKicker}>
-                  {provinceOverview ? `${provinceName ?? '全国'} · 诗词与景点` : mapMode === 'poet'
-                    ? `点人溯事 · ${activeItinerary.name}生平`
-                    : `以诗寻地 · 《${analysis.poem.title}》`}
+                  {provinceOverview
+                    ? `${provinceName ?? '全国'} · 诗词与景点`
+                    : mapMode === 'place'
+                      ? '寻地览胜 · 古今山河'
+                      : mapMode === 'poet'
+                        ? `点人溯事 · ${activeItinerary.name}生平`
+                        : `以诗寻地 · 《${analysis.poem.title}》`}
                 </span>
               )}
             </div>
@@ -2023,7 +2219,99 @@ export function PoetryMapStudio() {
 
           {/* Integrated Search Bar pinned at top of the floating drawer */}
           <div className={styles.drawerSearchBar}>
-            {mapMode === 'poem' ? (
+            {mapMode === 'place' ? (
+              <div className={styles.placeSearchWrap}>
+                <form className={styles.drawerSearchForm} onSubmit={handlePlaceSearchSubmit}>
+                  <Search size={14} className={styles.searchIcon} aria-hidden="true" />
+                  <input
+                    type="text"
+                    value={placeSearchInput}
+                    onChange={(e) => {
+                      setPlaceSearchInput(e.target.value);
+                      setPlaceDropdownOpen(true);
+                      setPlaceActiveIdx(0);
+                      setError(null);
+                    }}
+                    onFocus={() => setPlaceDropdownOpen(true)}
+                    onBlur={() => {
+                      window.setTimeout(() => setPlaceDropdownOpen(false), 120);
+                    }}
+                    onKeyDown={(e) => {
+                      if (!placeSearchResults.length) return;
+                      if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        setPlaceDropdownOpen(true);
+                        setPlaceActiveIdx((prev) => (prev + 1) % placeSearchResults.length);
+                      } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        setPlaceDropdownOpen(true);
+                        setPlaceActiveIdx(
+                          (prev) => (prev - 1 + placeSearchResults.length) % placeSearchResults.length,
+                        );
+                      } else if (e.key === 'Escape') {
+                        setPlaceDropdownOpen(false);
+                      }
+                    }}
+                    placeholder="搜古今地名、名山或省份，如：金陵、岳阳楼、黄州"
+                    aria-label="搜索古今地名、名山或省份"
+                    autoComplete="off"
+                  />
+                  {placeSearchInput && (
+                    <button
+                      type="button"
+                      className={styles.placeClearBtn}
+                      onClick={() => {
+                        setPlaceSearchInput('');
+                        setPlaceDropdownOpen(false);
+                        setPlaceActiveIdx(0);
+                        setError(null);
+                      }}
+                      aria-label="清空地名输入"
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                  <button type="submit">寻地</button>
+                </form>
+
+                {placeDropdownOpen && placeSearchInput.trim().length > 0 && (
+                  <div className={styles.placeSuggestList} role="listbox" aria-label="匹配地名">
+                    {placeSearchResults.length > 0 ? (
+                      placeSearchResults.map((item, idx) => (
+                        <button
+                          key={item.key}
+                          type="button"
+                          role="option"
+                          aria-selected={idx === placeActiveIdx}
+                          className={styles.placeSuggestItem}
+                          data-active={idx === placeActiveIdx ? 'true' : 'false'}
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            handleSelectPlaceSearchItem(item);
+                          }}
+                          onMouseEnter={() => setPlaceActiveIdx(idx)}
+                        >
+                          <div className={styles.placeSuggestMain}>
+                            <span className={styles.placeSuggestTitle}>
+                              {item.title}
+                              {item.kind === 'landmark' && item.matchedAlias && (
+                                <em className={styles.placeSuggestAlias}>{item.matchedRelation === 'nearby' ? '关联地点' : '别名'}「{item.matchedAlias}」</em>
+                              )}
+                            </span>
+                            <span className={styles.placeSuggestSub}>{item.subtitle}</span>
+                          </div>
+                          <span className={styles.placeSuggestBadge}>{item.badge}</span>
+                        </button>
+                      ))
+                    ) : (
+                      <p className={styles.placeSuggestEmpty}>
+                        未匹配到「{placeSearchInput.trim()}」，试试输入古称、名胜或省市名。
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : mapMode === 'poem' ? (
               <form className={styles.drawerSearchForm} onSubmit={handleSubmit}>
                 <Search size={14} className={styles.searchIcon} aria-hidden="true" />
                 <input
@@ -2222,6 +2510,36 @@ export function PoetryMapStudio() {
                     )}
                   </div>
                 )}
+              </div>
+            ) : mapMode === 'place' ? (
+              <div className={styles.placeDirectory}>
+                <p className={styles.placeDirIntro}>
+                  支持古今地名互搜（如广陵、金陵、黄州、大散关）与省域览胜，选中后直飞 3D 实景并查阅历代题咏。
+                </p>
+                {CURATED_PLACE_GROUPS.map((group) => (
+                  <section key={group.id} className={styles.placeDirGroup} aria-label={group.label}>
+                    <h3 className={styles.placeDirLabel}>{group.label}</h3>
+                    <div className={styles.placeDirGrid}>
+                      {group.items.map((item) => (
+                        <button
+                          key={item.key}
+                          type="button"
+                          className={styles.placeDirChip}
+                          onClick={() => handleSelectPlaceSearchItem(item)}
+                        >
+                          <span className={styles.placeDirChipTitle}>{item.title}</span>
+                          <span className={styles.placeDirChipSub}>
+                            {item.kind === 'province'
+                              ? `${item.landmarkCount} 处地标`
+                              : item.kind === 'landmark'
+                                ? item.landmark.province.replace(/(?:壮族|回族|维吾尔)?自治区$|特别行政区$|省$|市$/u, '')
+                                : item.province.replace(/(?:壮族|回族|维吾尔)?自治区$|特别行政区$|省$|市$/u, '')}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                ))}
               </div>
             ) : (
               <>

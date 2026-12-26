@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Bookmark, BookMarked, Check, Copy, MessagesSquare, Type } from 'lucide-react';
+import { Bookmark, BookMarked, Check, Compass, Copy, MessagesSquare, Type } from 'lucide-react';
 import { useShijingAuth } from '@/lib/store/shijing-auth';
 import { ShijingLink } from '@/components/poetry/shijing-link';
 import {
@@ -14,7 +14,7 @@ import {
 } from '@/lib/poetry/reading-shelf';
 import styles from './reading.module.css';
 
-export function ReadingTools({ poem }: { poem: ShelfPoem }) {
+export function ReadingTools({ poem, mapHref }: { poem: ShelfPoem; mapHref?: string }) {
   const reader = useReader();
   const userId = reader?.userId ?? null;
   const owner = reader?.key;
@@ -180,6 +180,12 @@ export function ReadingTools({ poem }: { poem: ShelfPoem }) {
           <Type size={17} aria-hidden="true" />
           {large ? '标准字号' : '放大字号'}
         </button>
+        {mapHref && (
+          <ShijingLink href={mapHref} title={`在诗境舆图寻迹《${poem.title}》`}>
+            <Compass size={17} aria-hidden="true" />
+            全诗舆图
+          </ShijingLink>
+        )}
       </div>
       <div className={styles.feedback} role="status">
         {copyStatus || (unavailable ? '暂时无法确认书斋身份。' : current?.message)}

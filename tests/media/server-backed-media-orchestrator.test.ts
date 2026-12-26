@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setModelSettingsViewForTests } from '../helpers/model-settings-view';
 
 const mocks = vi.hoisted(() => ({
+  captureVideoFirstFrame: vi.fn(),
   mediaPut: vi.fn(),
   mediaDelete: vi.fn(),
   mediaGet: vi.fn(),
@@ -24,6 +25,9 @@ const mocks = vi.hoisted(() => ({
   forgetAllocation: vi.fn(),
   takeAllocations: vi.fn(),
   mediaWhere: vi.fn(),
+}));
+vi.mock('@/lib/media/video-first-frame', () => ({
+  captureVideoFirstFrame: mocks.captureVideoFirstFrame,
 }));
 
 vi.mock('@/lib/store/stage', () => ({
@@ -118,6 +122,7 @@ describe('server-backed media retry', () => {
   let fetchMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    mocks.captureVideoFirstFrame.mockReset().mockResolvedValue(undefined);
     resetProxyMediaFailureCache();
     mocks.mediaPut.mockReset().mockResolvedValue(undefined);
     mocks.mediaDelete.mockReset().mockResolvedValue(undefined);
@@ -1001,6 +1006,7 @@ describe('server-backed media retry', () => {
 
   it('keeps a stored video when only its poster fails to store', async () => {
     serveVideo();
+    mocks.captureVideoFirstFrame.mockResolvedValue(new Blob(['poster'], { type: 'image/jpeg' }));
     mocks.stageState.mockReturnValue({
       stage: { id: stageId },
       scenes: [sceneWithImage(1, videoRef)],
@@ -1027,6 +1033,36 @@ describe('server-backed media retry', () => {
     );
     expect(useMediaGenerationStore.getState().tasks.ast_video?.status).toBe('done');
     expect(mocks.removeAsset).not.toHaveBeenCalled();
+  });
+
+  it('uses a decoded video frame on retry instead of downloading the provider poster', async () => {
+    serveVideo();
+    mocks.captureVideoFirstFrame.mockResolvedValue(
+      new Blob(['opening-frame'], { type: 'image/jpeg' }),
+    );
+    mocks.stageState.mockReturnValue({
+      stage: { id: stageId },
+      scenes: [sceneWithImage(1, videoRef)],
+      generationComplete: false,
+    });
+    mocks.putAsset.mockImplementation(async (blob: Blob) =>
+      (await blob.text()) === 'opening-frame' ? 'ast_cover' : 'ast_video',
+    );
+    noteStageGenerationOwnership(stageId, 'owner');
+    useMediaGenerationStore.setState({
+      tasks: {
+        [videoRef]: { ...failedTask(), elementId: videoRef, type: 'video', prompt: 'A clip' },
+      },
+    });
+    await retryMediaTask(videoRef);
+    expect(await mocks.captureVideoFirstFrame.mock.calls[0][0].text()).toBe('video');
+    expect(mocks.persistReference).toHaveBeenCalledWith(
+      expect.objectContaining({ assetId: 'ast_video', posterAssetId: 'ast_cover' }),
+    );
+    const proxyRequests = fetchMock.mock.calls.filter(
+      ([url]) => String(url) === '/api/proxy-media',
+    );
+    expect(proxyRequests.every(([, init]) => !String(init?.body).includes('/poster'))).toBe(true);
   });
 
   it('records a specific media type rather than a generic transfer type', async () => {

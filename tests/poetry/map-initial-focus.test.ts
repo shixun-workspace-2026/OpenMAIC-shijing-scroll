@@ -11,9 +11,9 @@ import {
 import { FEATURED_GEO_POEMS } from '@/lib/poetry/geo-gazetteer';
 import { findPoetItinerary, itineraryToGeographyAnalysis } from '@/lib/poetry/poet-itineraries';
 import { buildMapJourney } from '@/lib/poetry/map-exploration';
-import { readFileSync } from 'node:fs';
 import { poemRouteKey } from '@/lib/poetry/poem-geography';
 import { projectChina } from '@/components/poetry/china-scroll-map';
+import * as mapLandmarks from '@/lib/poetry/map-landmarks';
 
 const frames = vi.hoisted(() => ({ camera: null as unknown, scene: null as unknown, controls: null as unknown, pick: vi.fn(), hoverProvince: vi.fn() }));
 
@@ -36,6 +36,8 @@ vi.mock('three', async (importOriginal) => {
       domElement = document.createElement('canvas');
       setPixelRatio() {}
       setSize() {}
+      clear() {}
+      clearDepth() {}
       dispose() {}
       render(_scene: unknown, camera: unknown) {
         frames.camera = camera;
@@ -176,6 +178,82 @@ describe('map focus on arrival from biography', () => {
     });
   };
   const cameraPosition = () => (frames.camera as THREE.PerspectiveCamera).position.clone();
+  it('frames successive walking periods from the side-front, stays steady during travel, and preserves manual views', async () => {
+    const poet = findPoetItinerary('李白')!;
+    const analysis = itineraryToGeographyAnalysis(poet);
+    for (const index of [2, 3]) {
+      const props = {
+        places: analysis.places, routes: analysis.routes,
+        selectedPlaceId: poet.stops[index].id, rightInset: 360,
+        journey: { ...buildMapJourney(poet, poet.stops[index].id), singleSegment: true },
+      };
+      await render(props);
+      const controls = frames.controls as OrbitControls, camera = frames.camera as THREE.PerspectiveCamera;
+      const route = analysis.routes.find(r => r.toIndex === index)!;
+      const a = analysis.places[route.fromIndex], b = analysis.places[route.toIndex];
+      const [ax, az] = projectChina(a.lng!, a.lat!), [bx, bz] = projectChina(b.lng!, b.lat!);
+      const heading = new THREE.Vector3(bx - ax, 0, bz - az).normalize();
+      const view = camera.position.clone().sub(controls.target).setY(0).normalize();
+      expect(view.dot(heading)).toBeGreaterThan(.3);
+      const before = camera.position.clone(); await tick(); await tick();
+      expect(camera.position.distanceTo(before)).toBeLessThan(.001);
+      await render({ ...props, rightInset: 240 });
+      expect(camera.position.clone().sub(controls.target).setY(0).normalize().dot(view)).toBeGreaterThan(.999);
+      // A deliberate camera interaction cancels automatic framing; drawer/UI rerenders cannot restore it.
+      controls.dispatchEvent({ type: 'start' });
+      const delta = camera.position.clone().sub(controls.target).applyAxisAngle(new THREE.Vector3(0, 1, 0), .4);
+      camera.position.copy(controls.target).add(delta); camera.lookAt(controls.target); controls.update();
+      const manual = camera.position.clone().sub(controls.target).normalize();
+      await render({ ...props, rightInset: 300 });
+      expect(camera.position.clone().sub(controls.target).normalize().dot(manual)).toBeGreaterThan(.999);
+    }
+  });
+  it('keeps the focused landmark mounted across search-input rerenders', async () => {
+    const load = vi.fn(async () => new THREE.Group());
+    const descriptor = { id: 'test-tower', maxDistance: 200, focusDistance: 10, load, seat: vi.fn() };
+    vi.spyOn(mapLandmarks, 'mapLandmarkForPlace').mockImplementation((place) => place?.id === 'test-tower' ? descriptor : undefined);
+    const trace = { id: 'test-tower', name: '岳阳楼', lng: 113.0956, lat: 29.3834 };
+    await render({ places: [], selectedPlaceId: null, traceTarget: { ...trace } });
+    expect(load).toHaveBeenCalledTimes(1);
+    // Typing rerenders the parent with new arrays/objects but the same selected place.
+    await render({ places: [], selectedPlaceId: null, traceTarget: { ...trace } });
+    await render({ places: [], selectedPlaceId: null, traceTarget: { ...trace } });
+    expect(load).toHaveBeenCalledTimes(1);
+    await render({ places: [], selectedPlaceId: null, traceTarget: { ...trace, lng: 114 } });
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+  it('mounts both verse endpoints, retains both while typing, and stops the scholar outside the city', async () => {
+    const load = vi.fn(async () => {
+      const group = new THREE.Group(); group.name = 'test-city';
+      group.add(new THREE.Mesh(new THREE.BoxGeometry(.6, .6, .6), new THREE.MeshBasicMaterial()));
+      return group;
+    });
+    vi.spyOn(mapLandmarks, 'mapLandmarkForPlace').mockImplementation(place =>
+      place?.id === 'city-a' || place?.id === 'city-b' ? {
+        id: place.id, maxDistance: 200, focusDistance: 10, load,
+        access: { halfWidth: .3, halfDepth: .3, yaw: 0 },
+        seat: (model, x, z) => { model.position.set(x, .3, z); model.userData.labelHeight = .7; },
+      } : undefined);
+    const pair = [
+      { ...places[0], id: 'city-a', ancientName: '襄阳', lng: 112.14, lat: 32.04 },
+      { ...places[0], id: 'city-b', ancientName: '洛阳', lng: 112.45, lat: 34.62 },
+    ];
+    const route = { fromIndex: 0, toIndex: 1, label: '襄阳 → 洛阳', distanceNote: '', kind: 'imagined' as const };
+    const props = { places: pair, routes: [route], selectedPlaceId: pair[0].id,
+      poemFocus: { key: 'verse:both', mode: 'verse' as const, fitPlaceIds: pair.map(p => p.id), highlightedPlaceIds: pair.map(p => p.id), activeRouteKeys: [poemRouteKey(route)] } };
+    await render(props); await tick();
+    const scene = frames.scene as THREE.Scene;
+    const models = scene.children.filter(model => model.name === 'test-city');
+    expect(models).toHaveLength(2); expect(models.every(model => model.visible)).toBe(true);
+    const scholar = host.querySelector<HTMLElement>('[data-renderer="directional"]')!;
+    expect(scholar.dataset.anim).toBe('idle');
+    expect(['s', 'se', 'sw']).toContain(scholar.dataset.direction);
+    await render({ ...props, places: pair.map(p => ({ ...p })) });
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(scene.children.filter(model => model.name === 'test-city')).toEqual(models);
+    await render({ ...props, poemFocus: { ...props.poemFocus, mode: 'country' }, selectedPlaceId: null });
+    expect(scene.children.filter(model => model.name === 'test-city')).toHaveLength(0);
+  });
   const clickFocus = async () => {
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[aria-label="聚焦当前诗词地点"]')!.click();
@@ -183,7 +261,7 @@ describe('map focus on arrival from biography', () => {
     await tick();
   };
 
-  it('keeps the first stop standing while rotating between independent front and back paintings', async () => {
+  it('keeps the first stop standing and front-facing when the camera rotates behind it', async () => {
     await render(periodProps(0));
     const viewport = host.querySelector<HTMLElement>('[data-renderer="directional"]')!;
     expect(viewport).not.toBeNull();
@@ -202,7 +280,7 @@ describe('map focus on arrival from biography', () => {
     camera.lookAt(controls.target);
     controls.update();
     await tick();
-    expect(viewport.dataset.direction).toBe('n');
+    expect(viewport.dataset.direction).toBe('s');
     expect(viewport.dataset.frame).toBe('0');
     expect(viewport.querySelector('img')?.getAttribute('src')).toContain('scholar-25d-v2.webp');
   });
@@ -393,23 +471,30 @@ describe('map focus on arrival from biography', () => {
     expect(host.querySelector('[aria-label="地图视角调节"]')).toBeNull();
   });
 
-  it('mounts the city relief at a focused Chang’an and removes it when leaving the city', async () => {
-    const data = JSON.parse(readFileSync('public/poetry/landmarks/changan-v3.json', 'utf8'));
-    vi.mocked(fetch).mockImplementation(async (url) => ({
-      ok: true,
-      json: async () => String(url).includes('changan-v3.json') ? data : String(url).includes('china-water') ? { rivers: [], lakes: [] } : geo,
-      arrayBuffer: async () => new ArrayBuffer(0),
-    } as Response));
+  it('uses the shared city model for Changan and Hangzhou across legacy trace entries', async () => {
+    const resolve = mapLandmarks.mapLandmarkForPlace;
+    vi.spyOn(mapLandmarks, 'mapLandmarkForPlace').mockImplementation(place => {
+      const descriptor = resolve(place);
+      if (!descriptor) return undefined;
+      return { ...descriptor, load: async () => {
+        const model = new THREE.Group(); model.name = descriptor.id;
+        model.userData.archetypeId = 'city-gate';
+        model.add(new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.9, 1.8)));
+        return model;
+      } };
+    });
     await render({ traceTarget: { id: 'changan-xian', name: '长安', lng: 108.9402, lat: 34.3416 } });
     await tick();
     const scene = frames.scene as THREE.Scene;
-    const model = scene.getObjectByName('changan-city-relief');
+    const model = scene.getObjectByName('changan-xian');
     expect(model).toBeDefined();
-    expect(model!.position.y).toBeCloseTo(0);
+    expect(model!.userData.archetypeId).toBe('city-gate');
     expect(new THREE.Box3().setFromObject(model!).getSize(new THREE.Vector3()).y).toBeLessThan(1);
     expect(scene.getObjectByProperty('type', 'Mesh')).toBeDefined();
     await render({ traceTarget: { id: 'hangzhou', name: '杭州', lng: 120.15, lat: 30.28 } });
-    expect(scene.getObjectByName('changan-city-relief')).toBeUndefined();
+    await tick();
+    expect(scene.getObjectByName('changan-xian')).toBeUndefined();
+    expect(scene.getObjectByName('hangzhou')?.userData.archetypeId).toBe('city-gate');
   });
 
   it('shows delayed province feedback without moving the camera or selecting a province, and clears on exit and drag', async () => {
@@ -434,6 +519,17 @@ describe('map focus on arrival from biography', () => {
     const calls = frames.hoverProvince.mock.calls.length;
     await act(async () => vi.advanceTimersByTime(200));
     expect(frames.hoverProvince).toHaveBeenCalledTimes(calls);
+
+    // Single click on bare province terrain must not enter province view; double-click enters it.
+    await act(async () => {
+      canvas.dispatchEvent(new MouseEvent('pointerdown', { clientX: 200, clientY: 200, button: 0 }));
+      canvas.dispatchEvent(new MouseEvent('pointerup', { clientX: 200, clientY: 200, button: 0 }));
+    });
+    expect(onSelectProvince).not.toHaveBeenCalled();
+    await act(async () => {
+      canvas.dispatchEvent(new MouseEvent('dblclick', { clientX: 200, clientY: 200, button: 0 }));
+    });
+    expect(onSelectProvince).toHaveBeenCalledWith('四川省');
   });
 
   it('gives a landmark hover priority over the province underneath', async () => {

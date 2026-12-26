@@ -1,8 +1,8 @@
 import type * as THREE from 'three';
-import { loadTerrainLandmark, seatLandmarkOnTerrain } from './landmark-model';
+import { LANDMARK_ARCHETYPES, loadGlbLandmarkArchetype, seatGlbLandmarkOnTerrain } from './landmark-archetypes';
 
-export const HANSHAN_MODEL_URL = '/poetry/landmarks/hanshan-v1.json?v=2';
-export const HANSHAN_MAP_SCALE = 0.28;
+export const HANSHAN_MODEL_URL = LANDMARK_ARCHETYPES['temple-bell'].glbUrl;
+export const HANSHAN_MAP_SCALE = LANDMARK_ARCHETYPES['temple-bell'].defaultScale;
 export const HANSHAN_MODEL_MAX_DISTANCE = 29;
 
 export function isHanshanLocation(place: {
@@ -14,11 +14,11 @@ export function isHanshanLocation(place: {
 }
 
 export function loadHanshanLandmark(): Promise<THREE.Group> {
-  return loadTerrainLandmark(HANSHAN_MODEL_URL, 'hanshan-bell-pavilion');
+  return loadGlbLandmarkArchetype('temple-bell', { name: 'hanshan-temple-hall' });
 }
 
 export function seatHanshanOnTerrain(
   model: THREE.Group, x: number, z: number, heightAt: (x: number, z: number) => number,
 ) {
-  seatLandmarkOnTerrain(model, x, z, heightAt, HANSHAN_MAP_SCALE);
+  seatGlbLandmarkOnTerrain(model, x, z, heightAt, { scale: HANSHAN_MAP_SCALE, yaw: -0.18 });
 }

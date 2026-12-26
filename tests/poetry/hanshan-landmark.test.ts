@@ -1,69 +1,71 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { isHanshanLocation, loadHanshanLandmark, seatHanshanOnTerrain } from '@/lib/poetry/hanshan-landmark';
 import { mapLandmarkForPlace, visibleLandmarkForPlace } from '@/lib/poetry/map-landmarks';
-import { isTaishanLocation } from '@/lib/poetry/taishan-landmark';
 
 const place = { id: 'hanshan-temple', lng: 120.5683, lat: 31.3112 };
-const data = JSON.parse(readFileSync('public/poetry/landmarks/hanshan-v1.json', 'utf8'));
-afterEach(() => vi.unstubAllGlobals());
+const modelBytes = readFileSync('public/poetry/landmarks/archetypes/temple-bell.glb');
+function mockModelLoad() {
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, arrayBuffer: async () => Uint8Array.from(modelBytes).buffer })));
+  vi.spyOn(GLTFLoader.prototype, 'parse').mockImplementation((_bytes, _path, onLoad) => {
+    const scene = new THREE.Group();
+    const hall = new THREE.Mesh(new THREE.BoxGeometry(1.85, 1, 1.35), new THREE.MeshStandardMaterial());
+    hall.position.y = .5;
+    scene.add(hall);
+    onLoad({ scene } as GLTF);
+  });
+}
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('Hanshan map landmark', () => {
-  it('uses the versioned model resource so a browser cannot retain the unmounted bell', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => data })));
-    await loadHanshanLandmark();
-    expect(fetch).toHaveBeenCalledWith('/poetry/landmarks/hanshan-v1.json?v=2');
+  it('loads the optimized temple hall GLB rather than the old bell pavilion JSON', async () => {
+    expect(modelBytes.subarray(0,4).toString()).toBe('glTF');
+    expect(modelBytes.length).toBeLessThan(2_500_000);
+    const gltf = JSON.parse(modelBytes.subarray(20,20+modelBytes.readUInt32LE(12)).toString());
+    expect(gltf.images.length).toBeGreaterThan(0);
+    expect(gltf.meshes.length).toBeGreaterThan(0);
+    mockModelLoad();
+    const model = await loadHanshanLandmark();
+    expect(fetch).toHaveBeenCalledWith('/poetry/landmarks/archetypes/temple-bell.glb');
+    expect(model.userData.archetypeId).toBe('temple-bell');
   });
 
   it('recognizes the temple without substituting the neighboring bridge or city', () => {
     expect(mapLandmarkForPlace(place)?.id).toBe('hanshan-temple');
     expect(isHanshanLocation({ name: '枫桥寺', lng: 120.5683, lat: 31.3112 })).toBe(true);
-    expect(mapLandmarkForPlace({ id: 'fengqiao', name: '枫桥', lng: 120.5665, lat: 31.3145 })).toBeUndefined();
-    expect(mapLandmarkForPlace({ id: 'gusu-suzhou', name: '姑苏', lng: 120.5853, lat: 31.2989 })).toBeUndefined();
+    expect(isHanshanLocation({ id: 'fengqiao', name: '枫桥', lng: 120.5665, lat: 31.3145 })).toBe(false);
+    expect(mapLandmarkForPlace({ id: 'fengqiao', name: '枫桥', lng: 120.5665, lat: 31.3145 })?.id).toBe('fengqiao');
+    expect(isHanshanLocation({ id: 'gusu-suzhou', name: '姑苏', lng: 120.5853, lat: 31.2989 })).toBe(false);
+    expect(mapLandmarkForPlace({ id: 'gusu-suzhou', name: '姑苏', lng: 120.5853, lat: 31.2989 })?.id).toBe('gusu-suzhou');
     expect(isHanshanLocation({ ...place, lng: 108.94 })).toBe(false);
     expect(isHanshanLocation({ ...place, lat: null })).toBe(false);
     expect(mapLandmarkForPlace({ id: 'changan-xian', lng: 108.9402, lat: 34.3416 })?.id).toBe('changan-xian');
-    expect(mapLandmarkForPlace({ id: 'mt-taishan', lng: 117.1, lat: 36.26 })?.id).toBe('taishan');
-    expect(isTaishanLocation({ name: '岱宗', lng: 117.1, lat: 36.26 })).toBe(true);
+    // Taishan uses real SRTM terrain relief rather than a procedural block model.
+    expect(mapLandmarkForPlace({ id: 'mt-taishan', name: '泰山', category: 'mountain', lng: 117.1, lat: 36.26 })).toBeUndefined();
   });
 
-  it('loads independently owned models and seats the foundation and contact shadow on sloping terrain', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => data })));
+  it('loads disposable instances and seats the temple shadow on terrain', async () => {
+    mockModelLoad();
     const model = await loadHanshanLandmark();
     const second = await loadHanshanLandmark();
     expect(model).not.toBe(second);
-    const firstBell = model.getObjectByName('visible-bronze-bell') as THREE.Mesh;
-    const secondBell = second.getObjectByName('visible-bronze-bell') as THREE.Mesh;
-    expect(firstBell.geometry).not.toBe(secondBell.geometry);
-    expect(firstBell.material).not.toBe(secondBell.material);
+    const firstMesh = model.getObjectByName('temple-bell-mesh')!.children[0] as THREE.Mesh;
+    const secondMesh = second.getObjectByName('temple-bell-mesh')!.children[0] as THREE.Mesh;
+    expect(firstMesh.geometry).not.toBe(secondMesh.geometry);
+    expect(firstMesh.material).not.toBe(secondMesh.material);
     const terrain = (x: number, z: number) => .3 + x * .1 + z * .07;
     seatHanshanOnTerrain(model, 10, 20, terrain);
-    const foundation = model.getObjectByName('terrain-foundation') as THREE.Mesh;
-    const pos = foundation.geometry.getAttribute('position');
-    let buried = 0;
-    for (let i = 0; i < pos.count; i++) {
-      const world = foundation.localToWorld(new THREE.Vector3().fromBufferAttribute(pos, i));
-      if (pos.getY(i) < 0) {
-        expect(world.y - terrain(world.x, world.z)).toBeCloseTo(-.025, 4);
-        buried++;
-      }
-    }
-    expect(buried).toBeGreaterThan(0);
     const shadow = model.getObjectByName('terrain-contact-shadow') as THREE.Mesh;
-    const shadowPos = shadow.geometry.getAttribute('position');
-    for (let i = 0; i < shadowPos.count; i++) {
-      const world = shadow.localToWorld(new THREE.Vector3().fromBufferAttribute(shadowPos, i));
-      expect(world.y - terrain(world.x, world.z)).toBeCloseTo(.004, 4);
+    const positions = shadow.geometry.getAttribute('position');
+    for (let i = 0; i < positions.count; i++) {
+      const world = shadow.localToWorld(new THREE.Vector3().fromBufferAttribute(positions,i));
+      expect(world.y - terrain(world.x,world.z)).toBeCloseTo(.006,4);
     }
-    const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
-    expect(size.y).toBeGreaterThan(.8);
-    expect(size.x).toBeLessThan(1);
-    expect(new THREE.Box3().setFromObject(firstBell).min.y).toBeGreaterThan(.45);
-    expect(firstBell.position.z).toBeGreaterThan(.25);
-    expect(model.getObjectByName('bell-assembly')?.getObjectByName('visible-bronze-bell')).toBeTruthy();
-    expect(model.getObjectByName('bell-assembly')?.getObjectByName('bell-clapper')).toBeTruthy();
     expect(Number.isFinite(model.userData.labelHeight)).toBe(true);
+    expect(model.position.x).toBe(10);
+    expect(model.position.z).toBe(20);
   });
 
   it('hides only the active model’s fallback and restores it when the model is hidden', () => {

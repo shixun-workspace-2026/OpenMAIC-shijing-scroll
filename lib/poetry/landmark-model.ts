@@ -92,11 +92,13 @@ export function landmarkFocusView(
   heightAt: (x: number, z: number) => number,
   distance = 10.5,
   bearing?: number,
+  elevationDeg = 38,
 ) {
   const target = shiftedTarget.clone();
   target.y = anchor.y + 0.27;
   let camPos = target.clone();
-  for (const angle of [38, 48, 60, 70, 78]) {
+  const preferredElevation = THREE.MathUtils.clamp(elevationDeg, 10, 78);
+  for (const angle of [preferredElevation, ...[38, 48, 60, 70, 78].filter(value => value > preferredElevation)]) {
     const pitch = THREE.MathUtils.degToRad(angle);
     const horizontal = Math.cos(pitch) * distance;
     camPos = target.clone().add(new THREE.Vector3(

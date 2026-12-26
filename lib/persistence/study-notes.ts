@@ -51,6 +51,20 @@ CREATE TABLE poetry_notebook_imports (
 );
 `,
     },
+    {
+      version: 3,
+      name: 'private-notebook-images',
+      transaction: true,
+      up: `
+CREATE TABLE poetry_notebook_images (
+ owner_id TEXT NOT NULL, id UUID NOT NULL, notebook_id UUID NOT NULL,
+ bytes BYTEA NOT NULL, mime_type TEXT NOT NULL CHECK(mime_type='image/webp'),
+ width INTEGER NOT NULL CHECK(width>0), height INTEGER NOT NULL CHECK(height>0),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY(owner_id,id)
+);
+CREATE INDEX poetry_notebook_images_book ON poetry_notebook_images(owner_id,notebook_id);
+`,
+    },
   ],
 };
 

@@ -6,6 +6,7 @@ import {
   listStageMediaSummaries,
   runSnapshot,
 } from '@/lib/server/generation/run/store';
+import { listStageCoverRefs } from '@/lib/server/stage-cover';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
 
 export const runtime = 'nodejs';
@@ -25,8 +26,15 @@ export async function GET(request: Request) {
           : Promise.resolve({}),
       ]);
       const hasStageRuns = stageRuns && Object.keys(stageRuns).length > 0;
+      const stageCovers = await listStageCoverRefs(stages.map((stage) => stage.id)).catch(() => ({}));
+      const hasStageCovers = Object.keys(stageCovers).length > 0;
       return ownerJson(
-        { stages, runs: runs.map(runSnapshot), ...(hasStageRuns ? { stageRuns } : {}) },
+        {
+          stages,
+          runs: runs.map(runSnapshot),
+          ...(hasStageRuns ? { stageRuns } : {}),
+          ...(hasStageCovers ? { stageCovers } : {}),
+        },
         200,
         headers,
       );

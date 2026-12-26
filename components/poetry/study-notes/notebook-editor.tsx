@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { EditorState, TextSelection } from 'prosemirror-state';
 import { EditorView } from 'prosemirror-view';
 import { closeHistory, history, undo, redo } from 'prosemirror-history';
@@ -12,7 +12,12 @@ import {
   type NotebookDocument,
   type NotebookSource,
 } from '@/lib/poetry/notebook-types';
-import { sourceHref } from '@/lib/poetry/notebook-client';
+import { sourceHref, uploadNotebookImage } from '@/lib/poetry/notebook-client';
+import {
+  notebookImageUploads,
+  notebookImageUploadPlugin,
+  finishNotebookImageUpload,
+} from './notebook-image-upload';
 import styles from './study-notes.module.css';
 
 /** ProseMirror splits the current paragraph so the source lands at the cursor. */
@@ -45,6 +50,8 @@ export function updateNotebookExcerptText(state: EditorState, pos: number, nextT
   );
 }
 interface Props {
+  notebookId?: string;
+  onUploadingChange?: (uploading: boolean) => void;
   document: NotebookDocument;
   availableSourceIds?: string[];
   pending: NotebookSource | null;
@@ -53,6 +60,8 @@ interface Props {
   disabled?: boolean;
 }
 export function NotebookEditor({
+  notebookId,
+  onUploadingChange,
   document: initial,
   availableSourceIds = [],
   pending,
@@ -66,13 +75,22 @@ export function NotebookEditor({
   changeRef.current = onChange;
   const links = useRef(new Set(availableSourceIds));
   links.current = new Set(availableSourceIds);
+  const uploadCallback = useRef(onUploadingChange);
+  uploadCallback.current = onUploadingChange;
+  const fileInput = useRef<HTMLInputElement>(null);
+  const addFiles = useRef<(files: File[]) => void>(() => {});
+  const [uploadError, setUploadError] = useState('');
+  const [uploadCount, setUploadCount] = useState(0);
   useEffect(() => {
     if (!host.current) return;
+    let alive = true;
+    const uploads = new Set<AbortController>();
     const editor = new EditorView(host.current, {
       state: EditorState.create({
         schema: notebookSchema,
         doc: notebookSchema.nodeFromJSON(initial),
         plugins: [
+          notebookImageUploadPlugin,
           history(),
           keymap({
             'Mod-z': undo,
@@ -99,6 +117,22 @@ export function NotebookEditor({
         if (tr.docChanged) changeRef.current(next.doc.toJSON() as NotebookDocument);
       },
       handlePaste(_v, event) {
+        const data = event.clipboardData;
+        const files = Array.from(data?.files ?? []).filter((file) =>
+          file.type.startsWith('image/'),
+        );
+        if (!files.length)
+          for (const item of Array.from(data?.items ?? [])) {
+            if (item.kind === 'file' && item.type.startsWith('image/')) {
+              const file = item.getAsFile();
+              if (file) files.push(file);
+            }
+          }
+        if (files.length) {
+          event.preventDefault();
+          addFiles.current(files);
+          return true;
+        }
         const text = event.clipboardData?.getData('text/plain');
         if (text === undefined) return false;
         event.preventDefault();
@@ -273,8 +307,72 @@ export function NotebookEditor({
         },
       },
     });
+    addFiles.current = (files) => {
+      if (!editor.editable || !notebookId) return;
+      setUploadError('');
+      let imageCount = 0;
+      editor.state.doc.descendants((node) => {
+        if (node.type.name === 'image') imageCount++;
+      });
+      if (imageCount + uploads.size + files.length > 50) {
+        setUploadError('每份札记最多包含 50 张图片。');
+        return;
+      }
+      for (const file of files) {
+        if (
+          !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type) ||
+          file.size > 5 * 1024 * 1024
+        ) {
+          setUploadError('请使用 5MB 以内的 PNG、JPG、WebP 或 GIF 图片。');
+          continue;
+        }
+        const token = crypto.randomUUID(),
+          controller = new AbortController();
+        uploads.add(controller);
+        setUploadCount(uploads.size);
+        uploadCallback.current?.(true);
+        editor.dispatch(
+          editor.state.tr
+            .setMeta(notebookImageUploads, { add: { id: token, pos: editor.state.selection.from } })
+            .setMeta('addToHistory', false),
+        );
+        const timeout = setTimeout(() => controller.abort(), 30000);
+        void uploadNotebookImage(file, notebookId, controller.signal)
+          .then((image) => {
+            if (!alive || controller.signal.aborted) return;
+            const tr = finishNotebookImageUpload(editor.state, token, image);
+            if (tr) editor.dispatch(tr);
+          })
+          .catch((error) => {
+            if (alive)
+              setUploadError(
+                controller.signal.aborted
+                  ? '图片上传超时，请重试。'
+                  : error instanceof Error
+                    ? error.message
+                    : '图片上传失败，请重试。',
+              );
+          })
+          .finally(() => {
+            clearTimeout(timeout);
+            uploads.delete(controller);
+            if (!alive) return;
+            editor.dispatch(
+              editor.state.tr
+                .setMeta(notebookImageUploads, { remove: token })
+                .setMeta('addToHistory', false),
+            );
+            setUploadCount(uploads.size);
+            uploadCallback.current?.(uploads.size > 0);
+          });
+      }
+    };
     view.current = editor;
     return () => {
+      alive = false;
+      for (const controller of uploads) controller.abort();
+      uploadCallback.current?.(false);
+      addFiles.current = () => {};
       editor.destroy();
       view.current = null;
     };
@@ -307,6 +405,16 @@ export function NotebookEditor({
   return (
     <div className={styles.richEditor}>
       <div className={styles.richToolbar} role="toolbar" aria-label="札记格式">
+        {notebookId && (
+          <button
+            type="button"
+            disabled={disabled}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => fileInput.current?.click()}
+          >
+            插图
+          </button>
+        )}
         {[
           ['正文', setBlockType(notebookSchema.nodes.paragraph)],
           ['小标题', setBlockType(notebookSchema.nodes.heading, { level: 2 })],
@@ -327,6 +435,29 @@ export function NotebookEditor({
           </button>
         ))}
       </div>
+      {notebookId && (
+        <input
+          ref={fileInput}
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          multiple
+          hidden
+          onChange={(event) => {
+            addFiles.current(Array.from(event.target.files ?? []));
+            event.target.value = '';
+          }}
+        />
+      )}
+      {uploadError && (
+        <p role="alert" className={styles.error}>
+          {uploadError}
+        </p>
+      )}
+      {uploadCount > 0 && (
+        <p role="status" className={styles.hint}>
+          正在上传 {uploadCount} 张图片，可继续书写…
+        </p>
+      )}
       <div ref={host} />
     </div>
   );

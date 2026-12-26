@@ -3,9 +3,12 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { readings } from '@/lib/poetry/shijing-readings';
 import { readLibraryPoem } from '@/lib/server/poetry-library';
+import { lookupPoetryCompanion } from '@/lib/server/poetry-annotations';
+import { buildPoetryMapHref } from '@/lib/poetry/geo-gazetteer';
 import { poetBioHref } from '@/lib/poetry/author-types';
 import { ShijingLink } from '@/components/poetry/shijing-link';
 import { SampleClassroomButton } from '@/components/poetry/sample-classroom-button';
+import { PoetryCompanionPanel } from '@/components/poetry/poetry-companion-panel';
 import { ReadingTools } from '../reading-tools';
 import styles from '../reading.module.css';
 
@@ -77,10 +80,33 @@ export default async function PoemReading({
   const isJingyesi = shortTitle === '静夜思' && /李白$/u.test(authorName);
   const familiar = poem.paragraphs.some((line) => line.includes('床前明月光'));
   const hasOriginal = Array.isArray(plain) && plain.join('') !== poem.paragraphs.join('');
+  const companion = await lookupPoetryCompanion({
+    title: shortTitle,
+    author: authorName,
+    strictAuthor: true,
+  }).catch(() => null);
+  const hasCompanion = Boolean(
+    companion &&
+      (companion.notes.length > 0 ||
+        companion.translation.length > 0 ||
+        companion.appreciation.length > 0 ||
+        companion.poet),
+  );
+  const mapHref = buildPoetryMapHref({
+    query: shortTitle,
+    title: shortTitle,
+    author: authorName,
+    source: 'poem',
+    from: '/poems/' + encodeURIComponent(poem.id),
+  });
 
   return (
     <main className={styles.page}>
-      <article className={styles.paper} id="reading-leaf" aria-label="读原诗">
+      <article
+        className={hasCompanion ? `${styles.paper} ${styles.paperSpread}` : styles.paper}
+        id="reading-leaf"
+        aria-label="读原诗"
+      >
         <nav className={styles.path}>
           <ShijingLink
             href={
@@ -98,57 +124,72 @@ export default async function PoemReading({
           </ShijingLink>
           <ShijingLink href={sameTitle}>同题与不同收录</ShijingLink>
         </nav>
-        <header>
-          <p className={styles.edition}>
-            {poem.genre && <span>{poem.genre}</span>}
-            {poem.collection}
-          </p>
-          <h1 className={poem.title.length > 12 ? styles.longTitle : undefined}>{poem.title}</h1>
-          <p>
-            {dynasty && `${dynasty} · `}
-            {authorHref ? <ShijingLink href={authorHref}>{authorName}</ShijingLink> : authorName}
-          </p>
-        </header>
-        <div id="poem-body" className={styles.lines}>
-          {poem.paragraphs.map((line, index) => (
-            <p key={index}>
-              {/^(.{5}|.{7})，(.{5}|.{7})[。！？]$/u.test(line)
-                ? line.split(/(?<=，)/u).map((half, i) => <span key={i}>{half}</span>)
-                : line}
-            </p>
-          ))}
-        </div>
-        {poem.title === '枫桥夜泊' &&
-          poem.author === '张继' &&
-          poem.paragraphs.some((line) => line.includes('江枫渔父对愁眠')) && (
-            <aside className={styles.variant}>异文　此处作「渔父」，诗境样课作「渔火」。</aside>
-          )}
-        {isJingyesi && (
-          <aside className={styles.variant}>
-            {familiar ? '本篇采用「床前明月光」。' : '本篇采用「床前看月光」。'}
-            <ShijingLink
-              href={'/seek?' + new URLSearchParams({ q: familiar ? '床前看月光' : '床前明月光' })}
-            >
-              {familiar ? '查看「看月光」版本' : '查看「明月光」版本'}
-            </ShijingLink>
-          </aside>
-        )}
-        {hasSample && (
-          <div className={styles.sampleEntry}>
-            <SampleClassroomButton label="进入《枫桥夜泊》样课" className={styles.primary} />
+        <div className={hasCompanion ? styles.readingSpread : undefined}>
+          <div className={hasCompanion ? styles.poemColumn : undefined}>
+            <header>
+              <p className={styles.edition}>
+                {poem.genre && <span>{poem.genre}</span>}
+                {poem.collection}
+              </p>
+              <h1 className={poem.title.length > 12 ? styles.longTitle : undefined}>{poem.title}</h1>
+              <p>
+                {dynasty && `${dynasty} · `}
+                {authorHref ? <ShijingLink href={authorHref}>{authorName}</ShijingLink> : authorName}
+              </p>
+            </header>
+            <div id="poem-body" className={styles.lines}>
+              {poem.paragraphs.map((line, index) => (
+                <p key={index}>
+                  {/^(.{5}|.{7})，(.{5}|.{7})[。！？]$/u.test(line)
+                    ? line.split(/(?<=，)/u).map((half, i) => <span key={i}>{half}</span>)
+                    : line}
+                </p>
+              ))}
+            </div>
+            {poem.title === '枫桥夜泊' &&
+              poem.author === '张继' &&
+              poem.paragraphs.some((line) => line.includes('江枫渔父对愁眠')) && (
+                <aside className={styles.variant}>异文　此处作「渔父」，诗境样课作「渔火」。</aside>
+              )}
+            {isJingyesi && (
+              <aside className={styles.variant}>
+                {familiar ? '本篇采用「床前明月光」。' : '本篇采用「床前看月光」。'}
+                <ShijingLink
+                  href={'/seek?' + new URLSearchParams({ q: familiar ? '床前看月光' : '床前明月光' })}
+                >
+                  {familiar ? '查看「看月光」版本' : '查看「明月光」版本'}
+                </ShijingLink>
+              </aside>
+            )}
+            {hasSample && (
+              <div className={styles.sampleEntry}>
+                <SampleClassroomButton label="进入《枫桥夜泊》样课" className={styles.primary} />
+              </div>
+            )}
+            <ReadingTools
+              key={poem.id}
+              mapHref={mapHref}
+              poem={{
+                id: poem.id,
+                title: poem.title,
+                author: authorName,
+                dynasty,
+                collection: poem.collection,
+                preview: (poem.paragraphs[0] || '').slice(0, 120),
+              }}
+            />
           </div>
-        )}
-        <ReadingTools
-          key={poem.id}
-          poem={{
-            id: poem.id,
-            title: poem.title,
-            author: authorName,
-            dynasty,
-            collection: poem.collection,
-            preview: (poem.paragraphs[0] || '').slice(0, 120),
-          }}
-        />
+          {hasCompanion && (
+            <div className={styles.companionSection}>
+              <PoetryCompanionPanel
+                title={shortTitle}
+                author={authorName}
+                data={companion}
+                variant="reading"
+              />
+            </div>
+          )}
+        </div>
         {hasOriginal && (
           <details className={styles.source}>
             <summary>对照底本文字</summary>

@@ -7,11 +7,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  extractVideoFirstFrame: vi.fn().mockRejectedValue(new Error('no decoded frame')),
   generateImageStep: vi.fn(),
   generateVideoStep: vi.fn(),
   resolveMediaSlot: vi.fn(),
   storeGeneratedAsset: vi.fn(),
   commitGenerationRunIn: vi.fn(),
+}));
+vi.mock('@/lib/server/video-first-frame', () => ({
+  extractVideoFirstFrame: mocks.extractVideoFirstFrame,
 }));
 
 vi.mock('@/lib/server/model-config/media', async (importOriginal) => ({
@@ -331,6 +335,22 @@ describe('recording a submitted video task', () => {
           return { status: 'stored', assetId: 'ast_v' };
         },
       );
+  });
+
+  it('stores the decoded first frame with the generated video checkpoint', async () => {
+    const { ctx } = laneContext(async () => undefined);
+    mocks.extractVideoFirstFrame.mockResolvedValueOnce(new Uint8Array([255, 216]));
+    await runMediaLane(ctx as never);
+    expect(mocks.storeGeneratedAsset).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'poster',
+        bytes: new Uint8Array([255, 216]),
+        firstFrameOf: expect.stringMatching(/^sha256-[a-f0-9]{64}$/),
+      }),
+    );
+    expect(ctx.steps.get('media:gen_vid_1')).toEqual(
+      expect.objectContaining({ assetId: 'ast_v', posterAssetId: 'ast_v' }),
+    );
   });
 
   it('renders a local poetry camera move with video generation disabled', async () => {

@@ -130,7 +130,7 @@ export function PublicationControls({ stageId }: { stageId: string }) {
       setDraft(data);
       setTitle(data.publication?.title ?? data.name);
       setDescription(data.publication?.description ?? data.description.slice(0, 300));
-      setCoverRef(data.publication?.coverSource ?? '');
+      setCoverRef(data.publication?.coverSource ?? data.images[0]?.ref ?? '');
     } catch (error) {
       if (current()) setError(error instanceof Error ? error.message : '作品状态暂不可用。');
     } finally {

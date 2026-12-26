@@ -52,7 +52,9 @@ const publish = (id: string, input: Record<string, unknown> = {}) =>
     ...input,
   });
 
-async function draft(options: { complete?: boolean; owner?: string; ref?: string } = {}) {
+async function draft(
+  options: { complete?: boolean; owner?: string; ref?: string; audioRef?: string } = {},
+) {
   const id = `draft-${++sequence}`;
   await state.db.query('INSERT INTO document_stages VALUES ($1,$2,$3,1000,1000,$4)', [
     id,
@@ -140,7 +142,7 @@ async function draft(options: { complete?: boolean; owner?: string; ref?: string
         {
           type: 'speech',
           text: '春日清晨，鸟鸣唤醒诗人。',
-          audioId: audio,
+          audioId: options.audioRef ?? audio,
           voice: { apiKey: 'private-voice' },
         },
       ],
@@ -482,5 +484,45 @@ describe('poetry public plaza', () => {
     );
     expect(saved.rows[0].payload).not.toHaveProperty('filmManifest');
     expect(detail.revision).toBe(1);
+  });
+
+  it('groups live plaza works by publisher and filters by author query param', async () => {
+    const otherAudio = await assetStore.put(
+      { key: `owner:user:${otherId}` },
+      new Blob(['other-audio'], { type: 'audio/mpeg' }),
+    );
+    const otherDraftId = await draft({
+      owner: `user:${otherId}`,
+      ref: otherImage,
+      audioRef: otherAudio,
+    });
+    const otherPubRes = await author(
+      otherDraftId,
+      'POST',
+      {
+        title: '登鹳雀楼',
+        description: '白日依山尽，黄河入海流。',
+        coverRef: otherImage,
+      },
+      otherCookie,
+    );
+    expect(otherPubRes.status).toBe(200);
+
+    const all = await (await publicRead('')).json();
+    expect(all.authors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: '青衫客' }),
+        expect.objectContaining({ name: '远游学子', count: 1 }),
+      ]),
+    );
+
+    const filtered = await (
+      await publicRead(`?author=${encodeURIComponent('远游学子')}`)
+    ).json();
+    expect(filtered.total).toBe(1);
+    expect(filtered.items).toHaveLength(1);
+    expect(filtered.items[0].authorName).toBe('远游学子');
+    expect(filtered.items[0].title).toBe('登鹳雀楼');
+    expect(filtered.authors.length).toBeGreaterThanOrEqual(2);
   });
 });

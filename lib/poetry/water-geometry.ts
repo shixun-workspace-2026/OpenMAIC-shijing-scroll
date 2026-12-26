@@ -30,7 +30,30 @@ const MAIN_RIVERS = new Set([
   'Xi',
 ]);
 
-const REGIONAL_RIVERS = new Set(['Gan', 'Han', 'Jinsha', 'Liao', 'Min', 'Tongtian', 'Yuan']);
+const REGIONAL_RIVERS = new Set([
+  'Dadu',
+  'Fen',
+  'Fuchun',
+  'Gan',
+  'Grand Canal',
+  'Han',
+  'Hongshui',
+  'Huai',
+  'Jialing',
+  'Jinsha',
+  'Lancang',
+  'Liao',
+  'Min',
+  'Nen',
+  'Tongtian',
+  'Wei',
+  'Wu',
+  'Xiang',
+  'Xun',
+  'Yalong',
+  'Yarlung',
+  'Yuan',
+]);
 
 export function riverDisplayTier(name: string): RiverDisplayTier {
   if (MAIN_RIVERS.has(name)) return 'main';

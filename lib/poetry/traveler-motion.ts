@@ -106,18 +106,13 @@ export function travelerDirection(
 }
 
 /**
- * Keep the walking figure readable in the default map view.
- *
- * The atlas has useful front and three-quarter front paintings, but a route
- * that leaves the camera selects the pure back rows. That made the scholar
- * look like a back-facing marker until the user rotated the whole map. For a
- * walker, bias those three rear directions toward their matching front view.
- * Boats keep the physical direction selected by travelerDirection.
+ * A stopped scholar greets the viewer using a front or three-quarter painting.
+ * Callers keep travelerDirection's physical heading while walking or boating.
  */
 export function travelerFrontBiasedDirection(direction: TravelerDirection): TravelerDirection {
   if (direction === 'n') return 's';
-  if (direction === 'ne') return 'se';
-  if (direction === 'nw') return 'sw';
+  if (direction === 'ne' || direction === 'e') return 'se';
+  if (direction === 'nw' || direction === 'w') return 'sw';
   return direction;
 }
 

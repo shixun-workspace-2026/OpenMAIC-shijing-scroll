@@ -24,7 +24,11 @@ FOCUS = {(4, 3), (4, 4), (5, 3), (5, 4), (3, 3), (3, 4)}
 GEO = ROOT / 'public/poetry/geo'
 RIVER_WIDTH = {'main': 0.135, 'regional': 0.088, 'local': 0.056}
 MAIN_RIVERS = {'Chang Jiang', 'Yangtze', 'Huang', 'Heilong Jiang', 'Songhua', 'Tarim', 'Xi'}
-REGIONAL_RIVERS = {'Gan', 'Han', 'Jinsha', 'Liao', 'Min', 'Tongtian', 'Yuan'}
+REGIONAL_RIVERS = {
+    'Dadu', 'Fen', 'Fuchun', 'Gan', 'Grand Canal', 'Han', 'Hongshui', 'Huai',
+    'Jialing', 'Jinsha', 'Lancang', 'Liao', 'Min', 'Nen', 'Tongtian', 'Wei',
+    'Wu', 'Xiang', 'Xun', 'Yalong', 'Yarlung', 'Yuan',
+}
 WORLD_SCALE = 0.085
 PILOT_BOUNDS = (109.35, 30.15, 111.35, 31.35)  # A Yangtze / Three Gorges test corridor.
 PILOT_BED_DEPTH_M = 42.0

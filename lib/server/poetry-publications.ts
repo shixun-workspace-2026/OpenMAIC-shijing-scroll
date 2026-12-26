@@ -20,6 +20,7 @@ import { accountRoute, accountTransaction, AccountRequestError } from './shijing
 import { copyPublicationAssets, projectPublicScenes } from './poetry-publication-snapshot';
 import { publicationMediaResponse } from './publication-media';
 import { publicationFilmSnapshot } from './poetry-publication-film';
+import { extractCoverFromPublicPayload } from './stage-cover';
 import type { AppDocumentOutline } from '@/lib/document-store/persistence-types';
 
 type Row = Record<string, unknown>;
@@ -34,6 +35,7 @@ const pageSchema = z.object({
   page: z.coerce.number().int().min(1).max(100000).default(1),
   pageSize: z.coerce.number().int().min(1).max(60).default(12),
   q: z.string().trim().max(100).default(''),
+  author: z.string().trim().max(80).default(''),
 });
 const live = `p.status='published' AND u.status='active' AND m.deleted_at IS NULL AND m.owner_id=p.owner_id`;
 const joins =
@@ -48,12 +50,19 @@ const iso = (value: unknown) => new Date(value as string | Date).toISOString();
 const payload = (row: Row) =>
   typeof row.payload === 'string' ? JSON.parse(row.payload) : row.payload;
 function summary(row: Row): PublicationSummary {
+  const explicitCover = row.cover_ref ? String(row.cover_ref) : null;
+  const fallbackCover = explicitCover
+    ? null
+    : extractCoverFromPublicPayload(
+        row.payload,
+        Array.isArray(row.asset_ids) ? (row.asset_ids as string[]) : undefined,
+      );
   return {
     id: String(row.id),
     title: String(row.title),
     description: String(row.description),
     authorName: String(row.author_name),
-    coverRef: row.cover_ref ? String(row.cover_ref) : null,
+    coverRef: explicitCover ?? fallbackCover,
     revision: Number(row.revision),
     sceneCount: Number(row.scene_count),
     publishedAt: iso(row.published_at),
@@ -183,7 +192,11 @@ async function publish(tx: Queryable, stageId: string, user: ShijingUser, input:
         })),
       }
     : null;
-  const coverSource = data.coverRef ?? null;
+  const defaultCoverSource =
+    film?.shots.find((shot) => shot.posterRef && images.includes(shot.posterRef))?.posterRef ??
+    images[0] ??
+    null;
+  const coverSource = data.coverRef ?? defaultCoverSource;
   const coverRef = coverSource ? (copied.replacements.get(coverSource) ?? coverSource) : null;
   await changeAssetRoots(tx, {
     add: [
@@ -286,6 +299,7 @@ function page(request: Request) {
     page: params.get('page') ?? undefined,
     pageSize: params.get('pageSize') ?? undefined,
     q: params.get('q') ?? '',
+    author: params.get('author') ?? '',
   });
 }
 export async function handlePlazaRequest(request: Request) {
@@ -298,18 +312,27 @@ export async function handlePlazaRequest(request: Request) {
     await persistence.withTransaction((tx) => cleanupDeletedPublicationsIn(tx));
     return persistence.withTransaction(async (tx) => {
       if (!id) {
-        const { page: current, pageSize, q } = page(request);
-        const where = `${live} AND ($1='' OR strpos(lower(p.title),lower($1))>0 OR strpos(lower(p.description),lower($1))>0 OR strpos(lower(p.author_name),lower($1))>0)`;
-        const total = await tx.query(`SELECT count(*)::int AS count ${joins} WHERE ${where}`, [q]);
-        const result = await tx.query(
-          `SELECT p.* ${joins} WHERE ${where} ORDER BY p.published_at DESC,p.id LIMIT $2 OFFSET $3`,
-          [q, pageSize, (current - 1) * pageSize],
-        );
+        const { page: current, pageSize, q, author } = page(request);
+        const where = `${live} AND ($1='' OR strpos(lower(p.title),lower($1))>0 OR strpos(lower(p.description),lower($1))>0 OR strpos(lower(p.author_name),lower($1))>0) AND ($2='' OR p.author_name=$2)`;
+        const [total, result, authorRows] = await Promise.all([
+          tx.query(`SELECT count(*)::int AS count ${joins} WHERE ${where}`, [q, author]),
+          tx.query(
+            `SELECT p.* ${joins} WHERE ${where} ORDER BY p.published_at DESC,p.id LIMIT $3 OFFSET $4`,
+            [q, author, pageSize, (current - 1) * pageSize],
+          ),
+          tx.query(
+            `SELECT p.author_name AS name, count(*)::int AS count, max(p.published_at) AS latest ${joins} WHERE ${live} GROUP BY p.author_name ORDER BY count DESC, latest DESC, p.author_name ASC LIMIT 30`,
+          ),
+        ]);
         return {
           items: result.rows.map(summary),
           total: Number(total.rows[0]?.count ?? 0),
           page: current,
           pageSize,
+          authors: authorRows.rows.map((row) => ({
+            name: String(row.name),
+            count: Number(row.count),
+          })),
         };
       }
       const result = await tx.query(

@@ -69,6 +69,13 @@ interface StudyData {
   stages: StageListItem[];
   runs: RunSnapshot[];
   stageRuns?: Record<string, StageMediaSummary>;
+  stageCovers?: Record<string, string>;
+}
+
+function stageCoverUrl(ref: string): string {
+  return /^https?:\/\//i.test(ref) || /^\/poetry\//.test(ref) || /^data:image\//i.test(ref)
+    ? ref
+    : `/api/persistence/assets/${encodeURIComponent(ref)}/content`;
 }
 
 type EditDialog =
@@ -202,6 +209,7 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
   const [noteRevealedKey, setNoteRevealedKey] = useState('');
   const [revision, setRevision] = useState(0);
   const [queryState, setQueryState] = useState({ ownerKey, value: '' });
+  const [failedCovers, setFailedCovers] = useState<Record<string, true>>({});
   const [dialogState, setDialogState] = useState<{ ownerKey: string; value: EditDialog } | null>(
     null,
   );
@@ -1197,6 +1205,8 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
                       mediaInfo && (mediaInfo.failedCount > 0 || mediaInfo.pendingCount > 0)
                         ? mediaInfo
                         : null;
+                    const coverRef = data.stageCovers?.[stage.id];
+                    const hasCoverImage = Boolean(coverRef && !failedCovers[stage.id]);
                     return (
                       <article className={styles.work} key={stage.id}>
                         <Link
@@ -1205,7 +1215,21 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
                           tabIndex={-1}
                           aria-hidden="true"
                           data-tone={index % 3}
+                          data-has-image={hasCoverImage ? 'true' : undefined}
                         >
+                          {hasCoverImage && coverRef && (
+                            <img
+                              className={styles.coverImage}
+                              src={stageCoverUrl(coverRef)}
+                              alt=""
+                              loading="lazy"
+                              onError={() =>
+                                setFailedCovers((prev) =>
+                                  prev[stage.id] ? prev : { ...prev, [stage.id]: true },
+                                )
+                              }
+                            />
+                          )}
                           <span className={styles.coverCaption}>
                             {incompleteMedia ? '诗境 · 待补素材' : '诗境 · 私藏'}
                           </span>

@@ -11,6 +11,7 @@ import {
   validateNotebookDocument,
 } from '@/lib/poetry/notebook-document';
 import type { NotebookDocument, NotebookSource } from '@/lib/poetry/notebook-types';
+import { checkNotebookImages } from './notebook-images';
 
 interface Row extends Record<string, unknown> {
   id: string;
@@ -303,6 +304,7 @@ export function handleNotebooks(request: Request) {
           fail(409, '该札记已经存在，请重新打开。');
         }
         await checkSources(tx, owner, document);
+        await checkNotebookImages(tx, owner, b.id, document);
         const r = await tx.query<Row>(
           'INSERT INTO poetry_notebooks(owner_id,id,title,document,search_text,request_hash) VALUES($1,$2,$3,$4,$5,$6) RETURNING *',
           [
@@ -323,6 +325,7 @@ export function handleNotebooks(request: Request) {
       if (existing.revision !== b.expectedRevision)
         fail(409, '札记已在别处更新。你的修改仍保留在本地，请重新打开核对。');
       await checkSources(tx, owner, document, existing.document);
+      await checkNotebookImages(tx, owner, b.id, document);
       const r = await tx.query<Row>(
         'UPDATE poetry_notebooks SET title=$3,document=$4,search_text=$5,revision=revision+1,updated_at=now() WHERE owner_id=$1 AND id=$2 RETURNING *',
         [

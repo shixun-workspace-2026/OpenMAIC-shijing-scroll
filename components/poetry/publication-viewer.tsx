@@ -13,7 +13,8 @@ import {
   publicationRequest,
   publicMediaUrl,
 } from '@/lib/poetry/publication-client';
-import { PoetryRecitationStage } from './poetry-recitation-stage';
+import { PoetryRecitationStage, type PoetryRecitationContext } from './poetry-recitation-stage';
+import { YunjianStudyAgent } from './yunjian-study-agent';
 import styles from './publication-styles.module.css';
 
 function PublishedScene({ work, scene }: { work: PublicPublication; scene: PublicScene }) {
@@ -141,6 +142,8 @@ export function PublicationViewer({ id, back = '/plaza' }: { id: string; back?: 
   const [revision, setRevision] = useState(0);
   const [index, setIndex] = useState(0);
   const [tab, setTab] = useState<'lesson' | 'film'>('film');
+  const [yunjianOpen, setYunjianOpen] = useState(false);
+  const [recitationContext, setRecitationContext] = useState<PoetryRecitationContext | null>(null);
   const capabilities = useModelCapabilities();
   const ttsCapability = capabilities?.tts;
   const work = result?.id === id ? result.work : null;
@@ -167,6 +170,58 @@ export function PublicationViewer({ id, back = '/plaza' }: { id: string; back?: 
   const filmManifest = useMemo(() => (work ? buildPublishedFilmManifest(work) : null), [work]);
   const videoCount = filmManifest?.shots.length ?? 0;
   const noop = useCallback(() => {}, []);
+  const cleanTitle = useMemo(() => (work ? work.title.replace(/^《|》$/g, '') : ''), [work]);
+  const yunjianContextText = useMemo(() => {
+    if (!work) return '';
+    const parts: string[] = [
+      `作品标题：《${cleanTitle}》`,
+      `发布诗友：${work.authorName}`,
+      work.description ? `作品简介：${work.description}` : '',
+      `当前观看方式：${tab === 'film' ? '完整朗诵' : '课件精讲'}`,
+    ];
+    if (tab === 'film' && recitationContext) {
+      parts.push(
+        `当前朗诵分镜：第 ${recitationContext.shotIndex + 1} / ${recitationContext.shotCount} 镜`,
+      );
+      if (recitationContext.verseText) parts.push(`当前诗句：${recitationContext.verseText}`);
+      if (recitationContext.caption) parts.push(`画面批注：${recitationContext.caption}`);
+      if (recitationContext.narrationText) parts.push(`朗诵旁白：${recitationContext.narrationText}`);
+    } else if (scene) {
+      const scenePos = Math.max(1, work.scenes.indexOf(scene) + 1);
+      parts.push(`当前幕次：第 ${scenePos} / ${work.scenes.length} 幕 · ${scene.title}`);
+      if (scene.texts.length) {
+        parts.push(`当前课件文字：\n${scene.texts.slice(0, 8).join('\n')}`);
+      }
+      if (scene.narration.length) {
+        parts.push(
+          `当前课件讲稿：\n${scene.narration
+            .map((item) => item.text)
+            .filter(Boolean)
+            .slice(0, 8)
+            .join('\n')}`,
+        );
+      }
+    }
+    const outline = work.scenes
+      .map((item, pos) => {
+        const snippet = (item.texts[0] || item.narration[0]?.text || '').slice(0, 80);
+        return `第${pos + 1}幕「${item.title}」${snippet ? `：${snippet}` : ''}`;
+      })
+      .join('\n');
+    if (outline) parts.push(`全篇诗卷目录：\n${outline}`);
+    return parts.filter(Boolean).join('\n\n').slice(0, 4000);
+  }, [work, cleanTitle, tab, recitationContext, scene]);
+  const yunjianQuickPrompts = useMemo(
+    () =>
+      cleanTitle
+        ? [
+            `这首《${cleanTitle}》最核心的意象和情感是什么？`,
+            '结合当前这一幕的内容，帮我拆解一下关键诗句的妙处。',
+            '朗诵这首诗时，停顿、重音和语速该如何把握？',
+          ]
+        : [],
+    [cleanTitle],
+  );
   return (
     <main className={`${styles.page} shijingTokens`} lang="zh-CN">
       {!work ? (
@@ -199,9 +254,7 @@ export function PublicationViewer({ id, back = '/plaza' }: { id: string; back?: 
             <div className={styles.readerByline}>
               <span>{work.authorName}</span>
               <span>发布于 {publicationDate(work.publishedAt)}</span>
-              <span>
-                {work.sceneCount} 幕 · 第 {work.revision} 版
-              </span>
+              <span>{work.sceneCount} 幕</span>
             </div>
             {work.description && <p className={styles.description}>{work.description}</p>}
           </section>
@@ -229,7 +282,7 @@ export function PublicationViewer({ id, back = '/plaza' }: { id: string; back?: 
                 ttsProviderId={ttsCapability?.providerId ?? 'qwen-tts'}
                 pauseRequest={0}
                 onPlayingChange={noop}
-                onContextChange={noop}
+                onContextChange={setRecitationContext}
                 onSwitchToLecture={() => setTab('lesson')}
               />
             ) : (
@@ -287,6 +340,23 @@ export function PublicationViewer({ id, back = '/plaza' }: { id: string; back?: 
         </>
       )}
       <footer className={styles.footer}>一诗一境 · 与你共赏</footer>
+      {work && (
+        <YunjianStudyAgent
+          open={yunjianOpen}
+          onOpen={() => setYunjianOpen(true)}
+          onClose={() => setYunjianOpen(false)}
+          scene="classroom"
+          scopeKey={`plaza:${work.id}:v${work.revision}`}
+          roleSubtitle="共赏伴读"
+          subjectLabel={work.title}
+          contextText={yunjianContextText}
+          greeting={`正在共赏「${work.title}」（${work.authorName} 发布）。关于原诗意象、典故背景、朗诵节奏或当前课件内容，随时向先生请教。`}
+          quickPrompts={yunjianQuickPrompts}
+          defaultAnchor="bottom-right"
+          defaultBottomOffset={20}
+          storageOffsetKey="shijing.yunjian.studyOffset.plaza"
+        />
+      )}
     </main>
   );
 }

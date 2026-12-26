@@ -439,7 +439,7 @@ export function ChinaScrollMap({
         .catch(() => {});
     }
     if (!cachedChinaWater) {
-      void fetch('/poetry/geo/china-water.json?v=4')
+      void fetch('/poetry/geo/china-water.json?v=5')
         .then((res) => (res.ok ? (res.json() as Promise<ChinaWaterJson>) : null))
         .then((data) => {
           if (data) {

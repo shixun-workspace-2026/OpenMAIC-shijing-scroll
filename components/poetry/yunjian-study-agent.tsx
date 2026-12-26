@@ -63,7 +63,7 @@ const REMARK_PLUGINS = [remarkCjkFriendly, ...Object.values(defaultRemarkPlugins
 const TEXT_ONLY_EXCLUSIONS = ['img'];
 const VIDEO_STATES: YunjianVideoState[] = ['idle', 'lecturing', 'annotating'];
 
-export type YunjianStudyScene = 'biography' | 'map';
+export type YunjianStudyScene = 'biography' | 'map' | 'classroom';
 
 interface StudyMessage {
   readonly id: string;

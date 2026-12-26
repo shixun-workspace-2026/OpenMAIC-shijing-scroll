@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { EditorState, TextSelection } from 'prosemirror-state';
 import { history, undo } from 'prosemirror-history';
+import {
+  notebookImageUploadPlugin,
+  notebookImageUploads,
+  finishNotebookImageUpload,
+} from '@/components/poetry/study-notes/notebook-image-upload';
 import { notebookSchema, notebookSources, notebookPlainText } from '@/lib/poetry/notebook-document';
 import {
   insertNotebookExcerpt,
@@ -20,6 +25,39 @@ const s = (id: string, title: string): NotebookSource => ({
   label: '原诗',
 });
 describe('notebook document editing', () => {
+  it('maps an uploading image through continued typing and undoes insertion without losing that writing', () => {
+    const doc = notebookSchema.nodeFromJSON({
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: '前文后文' }] }],
+    });
+    let state = EditorState.create({
+      schema: notebookSchema,
+      doc,
+      selection: TextSelection.create(doc, 3),
+      plugins: [history(), notebookImageUploadPlugin],
+    });
+    state = state.apply(
+      state.tr
+        .setMeta(notebookImageUploads, { add: { id: 'pending', pos: 3 } })
+        .setMeta('addToHistory', false),
+    );
+    state = state.apply(state.tr.insertText('继续书写'));
+    const tr = finishNotebookImageUpload(state, 'pending', {
+      id: '00000000-0000-4000-8000-000000000099',
+      alt: '截图',
+    });
+    expect(tr).not.toBeNull();
+    state = state.apply(tr!);
+    expect(state.doc.child(0).textContent).toBe('前文');
+    expect(state.doc.child(1).type.name).toBe('image');
+    expect(state.doc.child(2).textContent).toBe('继续书写后文');
+    expect(
+      undo(state, (tr) => {
+        state = state.apply(tr);
+      }),
+    ).toBe(true);
+    expect(state.doc.textContent).toBe('前文继续书写后文');
+  });
   it('inserts sources at the cursor, retains surrounding writing and supports undo', () => {
     const doc = notebookSchema.nodeFromJSON({
       type: 'doc',

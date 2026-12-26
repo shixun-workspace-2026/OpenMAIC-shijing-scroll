@@ -1,6 +1,8 @@
 import type { AgentTool } from '@earendil-works/pi-agent-core';
 import type { AssetStore } from '@openmaic/storage';
 import { nanoid } from 'nanoid';
+import { createHash } from 'node:crypto';
+import { extractVideoFirstFrame } from '@/lib/server/video-first-frame';
 import { Type, type Static } from 'typebox';
 
 import { generateVideo, normalizeVideoOptions, VIDEO_PROVIDERS } from '@/lib/media/video-providers';
@@ -21,12 +23,7 @@ import { enabledProviderIds, isServerProviderDisabled } from '@/lib/server/provi
 import { createLogger } from '@/lib/logger';
 import { recordGenerationUsage } from '@/lib/server/usage-storage';
 import { fetchProviderResultUrl } from '@/lib/server/provider-result-fetch';
-import {
-  DownloadByteBudget,
-  MAX_REMOTE_IMAGE_BATCH_BYTES,
-  MAX_REMOTE_IMAGE_BYTES,
-  readResponseBodyWithLimit,
-} from '@/lib/server/bounded-download';
+import { readResponseBodyWithLimit } from '@/lib/server/bounded-download';
 import { isGeneratedMediaPlaceholder } from '@/lib/media/media-ref';
 import {
   AssetStorageFullError,
@@ -169,43 +166,28 @@ async function awaitWithSignal<T>(promise: Promise<T>, signal: AbortSignal): Pro
 }
 
 /**
- * Download the provider's poster and store it, or give up on it.
+ * Decode the stored video's opening frame and persist it as its poster.
  *
- * A poster is a convenience the provider may or may not offer, so every
- * failure here — a bad URL, a download error, a full store — costs the poster
- * and nothing else. The video is the deliverable, and it is already stored by
- * the time this runs.
+ * Extraction/storage failure keeps the already stored video available. The
+ * library can retry cover extraction later without another generation call.
  */
 async function storeGeneratedPoster(
-  posterUrl: string,
+  videoBytes: Uint8Array,
   ownerId: string,
   stageId: string,
   signal: AbortSignal,
   assetStore?: AssetStore,
 ): Promise<string | undefined> {
   try {
-    const response = await fetchProviderResultUrl(posterUrl, {
-      signal,
-      maxBytes: MAX_REMOTE_IMAGE_BYTES,
-    });
-    if (!response.ok) throw new Error(`Generated poster download failed: HTTP ${response.status}`);
-    const mime = response.headers.get('content-type')?.split(';')[0]?.trim() || 'image/jpeg';
-    if (!mime.startsWith('image/')) {
-      throw new Error(`Generated poster download returned unexpected content type: ${mime}`);
-    }
-    // A poster is a still frame, so the image caps apply to it rather than the
-    // video's.
-    const bytes = await readResponseBodyWithLimit(response, {
-      maxBytes: MAX_REMOTE_IMAGE_BYTES,
-      aggregateBudget: new DownloadByteBudget(MAX_REMOTE_IMAGE_BATCH_BYTES),
-    });
+    const bytes = await extractVideoFirstFrame(videoBytes);
     throwIfAborted(signal);
     return await storeGeneratedAssetOrThrow({
       ownerId,
       stageId,
       bytes,
-      mimeType: mime,
+      mimeType: 'image/jpeg',
       kind: 'poster',
+      firstFrameOf: `sha256-${createHash('sha256').update(videoBytes).digest('hex')}`,
       assetStore,
     });
   } catch (error) {
@@ -271,9 +253,7 @@ export async function defaultPersistGeneratedVideo(
   });
   throwIfAborted(signal);
 
-  const poster = result.poster
-    ? await storeGeneratedPoster(result.poster, ownerId, stageId, signal, assetStore)
-    : undefined;
+  const poster = await storeGeneratedPoster(bytes, ownerId, stageId, signal, assetStore);
   throwIfAborted(signal);
   return { src, mime, ...(poster ? { poster } : {}) };
 }

@@ -21,6 +21,8 @@
  * new one; stored bytes are checkpointed in the transaction that allocates
  * them, so a takeover places them instead of paying for them again.
  */
+import { createHash } from 'node:crypto';
+import { extractVideoFirstFrame } from '@/lib/server/video-first-frame';
 import { ModelAuthorizationError } from '@/lib/server/model-config/model-authorization';
 import { isAbortError } from '@openmaic/generation';
 import { toAssetId } from '@openmaic/storage';
@@ -442,7 +444,15 @@ async function generateItem(
         { log, signal: ctx.signal },
       );
       media = video.video;
-      poster = video.poster;
+    }
+
+    if (mediaType === 'video') {
+      try {
+        poster = { bytes: await extractVideoFirstFrame(media.bytes), mimeType: 'image/jpeg' };
+      } catch (error) {
+        if (endsLane(error, ctx.signal)) throw error;
+        log.warn(`run ${ctx.runId}: first-frame extraction failed for ${elementId}:`, error);
+      }
     }
 
     // A poster is decorative: a failure to store it costs the poster only.
@@ -454,6 +464,7 @@ async function generateItem(
           bytes: poster.bytes,
           mimeType: poster.mimeType,
           kind: 'poster',
+          firstFrameOf: `sha256-${createHash('sha256').update(media.bytes).digest('hex')}`,
           fence,
         });
         if (stored.status === 'stored') posterAssetId = stored.assetId;

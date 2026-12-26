@@ -13,6 +13,7 @@ import {
 import type { MediaReadyLifecycleData } from '@/lib/agent-runtime/lifecycle';
 
 const mocks = vi.hoisted(() => ({
+  extractVideoFirstFrame: vi.fn().mockRejectedValue(new Error('no decoded frame')),
   recordGenerationUsage: vi.fn().mockResolvedValue(undefined),
   mkdir: vi.fn().mockResolvedValue(undefined),
   writeFile: vi.fn().mockResolvedValue(undefined),
@@ -32,6 +33,9 @@ vi.mock('@/lib/server/provider-result-fetch', () => ({
     globalThis.fetch(url, init),
 }));
 vi.mock('@/lib/logger', () => ({ createLogger: () => mocks.log }));
+vi.mock('@/lib/server/video-first-frame', () => ({
+  extractVideoFirstFrame: mocks.extractVideoFirstFrame,
+}));
 
 import {
   buildGenerateVideoTool,
@@ -625,7 +629,8 @@ describe('generate_video tool', () => {
     expect(mocks.writeFile).not.toHaveBeenCalled();
   });
 
-  it('stores the provider poster as its own asset alongside the video', async () => {
+  it('stores the decoded opening frame even when the provider supplies an unrelated poster', async () => {
+    mocks.extractVideoFirstFrame.mockResolvedValueOnce(Buffer.from('actual-first-frame'));
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation(async (url: string) =>
@@ -658,8 +663,16 @@ describe('generate_video tool', () => {
     ).resolves.toEqual({ src: 'ast_fake_1', mime: 'video/mp4', poster: 'ast_fake_2' });
     expect(pool.puts.map((put) => put.meta)).toEqual([
       { contentType: 'video/mp4', stageId: 'stage-owner', kind: 'video' },
-      { contentType: 'image/jpeg', stageId: 'stage-owner', kind: 'poster' },
+      {
+        contentType: 'image/jpeg',
+        stageId: 'stage-owner',
+        kind: 'poster',
+        firstFrameOf: expect.stringMatching(/^sha256-[a-f0-9]{64}$/),
+      },
     ]);
+    expect(pool.puts[1].bytes).toEqual(Buffer.from('actual-first-frame'));
+    expect(mocks.extractVideoFirstFrame).toHaveBeenCalledWith(Buffer.from('real-video-bytes'));
+    expect(fetch).not.toHaveBeenCalledWith(expect.stringContaining('.jpg'), expect.anything());
   });
 
   it('keeps the video when the poster cannot be stored', async () => {

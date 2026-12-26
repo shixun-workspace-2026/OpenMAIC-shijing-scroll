@@ -3,6 +3,17 @@ import { noteRequest, studyIdentity } from './study-note-client';
 import type { ExcerptKind, NotebookSource } from './notebook-types';
 export const notebookRequest = <T>(path: string, init?: RequestInit) =>
   noteRequest<T>(path, init, '/api/poetry/notebooks');
+export async function uploadNotebookImage(file: File, notebookId: string, signal: AbortSignal) {
+  const body = new FormData();
+  body.append('notebookId', notebookId);
+  body.append('file', file);
+  const result = await notebookRequest<{ image: { id: string; alt: string } }>('/images', {
+    method: 'POST',
+    body,
+    signal,
+  });
+  return result.image;
+}
 export interface ExcerptIntent {
   stageId: string;
   kind: ExcerptKind;

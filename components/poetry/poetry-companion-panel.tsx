@@ -71,6 +71,7 @@ export interface PoetryCompanionPanelProps {
   readonly author?: string;
   readonly fallbackNotes?: readonly string[];
   readonly compact?: boolean;
+  readonly variant?: 'drawer' | 'reading';
   readonly data?: PoetryCompanionData | null;
   readonly loading?: boolean;
 }
@@ -81,6 +82,7 @@ export function PoetryCompanionPanel({
   author,
   fallbackNotes,
   compact = false,
+  variant = 'drawer',
   data: suppliedData,
   loading: suppliedLoading,
 }: PoetryCompanionPanelProps) {
@@ -127,9 +129,12 @@ export function PoetryCompanionPanel({
     return availableTabs[0]!.id;
   }, [availableTabs, selectedTab]);
 
+  const isReading = variant === 'reading';
+  const panelClass = `${styles.panel} ${compact ? styles.compact : ''} ${isReading ? styles.reading : ''}`;
+
   if (loading && availableTabs.length === 0) {
     return (
-      <div className={`${styles.panel} ${compact ? styles.compact : ''}`}>
+      <div className={panelClass} data-companion={variant}>
         <p className={styles.loadingHint}>正在查阅古籍注释与诗人小传…</p>
       </div>
     );
@@ -139,8 +144,12 @@ export function PoetryCompanionPanel({
     return null;
   }
 
-  const visibleNotes = expandNotes ? notes : notes.slice(0, compact ? 5 : 7);
-  const visibleAppreciation = expandAppreciation ? appreciation : appreciation.slice(0, 2);
+  const noteLimit = compact ? 5 : isReading ? 8 : 7;
+  const appreciationLimit = isReading ? 3 : 2;
+  const visibleNotes = expandNotes ? notes : notes.slice(0, noteLimit);
+  const visibleAppreciation = expandAppreciation
+    ? appreciation
+    : appreciation.slice(0, appreciationLimit);
   const excerptText = (body: ReactNode, kind: ExcerptKind, text: string, label: string) =>
     onExcerpt ? (
       <SentenceActions label={`${label}操作`} onExcerpt={() => onExcerpt(kind, text)}>
@@ -159,7 +168,7 @@ export function PoetryCompanionPanel({
     );
 
   return (
-    <section className={`${styles.panel} ${compact ? styles.compact : ''}`} aria-label="古籍伴读">
+    <section className={panelClass} data-companion={variant} aria-label="古籍伴读">
       {tags.length > 0 && (
         <div className={styles.tags} aria-label="诗词意象与主题">
           {tags.slice(0, 5).map((tag) => (
@@ -267,7 +276,7 @@ export function PoetryCompanionPanel({
                 {excerptText(para, 'appreciation', para, '赏析')}
               </p>
             ))}
-            {appreciation.length > 2 && (
+            {appreciation.length > appreciationLimit && (
               <button
                 type="button"
                 className={styles.moreBtn}
@@ -306,11 +315,11 @@ export function PoetryCompanionPanel({
                 '诗人资料',
               )}
             </p>
-            {poetBioHref(poet.name) && (
-              <Link href={poetBioHref(poet.name)!} className={styles.poetLink}>
-                <BookOpen size={13} />
+            {poetBioHref(poet.name, poet.dynasty) && (
+              <Link href={poetBioHref(poet.name, poet.dynasty)!} className={styles.poetLink}>
+                {!isReading && <BookOpen size={13} />}
                 查看完整诗人列传
-                <ExternalLink size={12} />
+                {isReading ? <span aria-hidden="true">→</span> : <ExternalLink size={12} />}
               </Link>
             )}
           </div>

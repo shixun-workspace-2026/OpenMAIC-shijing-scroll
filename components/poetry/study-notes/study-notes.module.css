@@ -84,6 +84,28 @@
 .richDocument:focus {
   box-shadow: inset 0 0 0 1px var(--sn-green);
 }
+.richDocument figure[data-notebook-image] {
+  padding: 8px;
+  margin: 16px 0;
+  background: transparent;
+  border: 1px solid var(--border-color, #ddd8ca);
+  border-radius: 12px;
+}
+.richDocument figure[data-notebook-image] img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+.richDocument :global(.notebook-image-upload) {
+  display: inline-block;
+  padding: 6px 12px;
+  margin: 4px;
+  border: 1px dashed #81958a;
+  border-radius: 8px;
+  color: #315a4a;
+  font-size: 0.85em;
+}
 .richDocument p {
   margin: 0 0 12px;
 }

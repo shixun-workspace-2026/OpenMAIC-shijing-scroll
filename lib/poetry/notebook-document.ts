@@ -9,6 +9,14 @@ const safe = (max: number) =>
     .max(max)
     .refine((v) => !v.includes('\0') && !/[\uD800-\uDFFF]/u.test(v));
 const pathId = safe(256).regex(/^[a-zA-Z0-9_-]+$/);
+export const notebookImageSchema = z
+  .object({
+    id: z.string().uuid(),
+    alt: safe(200).default('札记图片'),
+  })
+  .strict();
+export const notebookImageUrl = (id: string) =>
+  `/api/poetry/notebooks/images/${encodeURIComponent(id)}`;
 export const notebookSourceSchema = z
   .object({
     id: z.string().uuid(),
@@ -88,6 +96,19 @@ export const notebookSchema = new Schema({
         ];
       },
     },
+    image: {
+      group: 'block',
+      atom: true,
+      selectable: true,
+      draggable: true,
+      attrs: { id: {}, alt: { default: '札记图片' } },
+      leafText: (node) => `[图片：${node.attrs.alt}]`,
+      toDOM: (node) => [
+        'figure',
+        { 'data-notebook-image': node.attrs.id },
+        ['img', { src: notebookImageUrl(node.attrs.id), alt: node.attrs.alt, loading: 'lazy' }],
+      ],
+    },
     text: { group: 'inline' },
     hard_break: {
       inline: true,
@@ -128,6 +149,9 @@ export function validateNotebookDocument(value: unknown): NotebookDocument {
       if (ids.has(s.id)) throw new Error('重复的引用标识。');
       ids.add(s.id);
       if (Object.keys(n.attrs ?? {}).some((k) => k !== 'source')) throw new Error('引用格式无效。');
+    } else if (n.type === 'image') {
+      notebookImageSchema.parse(n.attrs);
+      if (n.content?.length || n.text || n.marks?.length) throw new Error('图片格式无效。');
     } else if (n.attrs && Object.keys(n.attrs).some((k) => n.type !== 'heading' || k !== 'level'))
       throw new Error('格式字段无效。');
     n.content?.forEach((c) => visit(c, depth + 1));
@@ -144,6 +168,13 @@ export function notebookSources(doc: NotebookDocument): NotebookSource[] {
     if (n.type.name === 'excerpt') out.push(n.attrs.source as NotebookSource);
   });
   return out;
+}
+export function notebookImageIds(doc: NotebookDocument): string[] {
+  const ids = new Set<string>();
+  notebookSchema.nodeFromJSON(doc).descendants((node) => {
+    if (node.type.name === 'image') ids.add(node.attrs.id);
+  });
+  return [...ids];
 }
 export const notebookPlainText = (doc: NotebookDocument) =>
   notebookSchema
@@ -163,6 +194,8 @@ export function notebookMarkdown(doc: NotebookDocument): string {
       return t;
     }
     if (n.type.name === 'hard_break') return '  \n';
+    if (n.type.name === 'image')
+      return `![${esc(n.attrs.alt)}](${notebookImageUrl(n.attrs.id)})\n\n`;
     if (n.type.name === 'excerpt') {
       const s = n.attrs.source as NotebookSource;
       return `**${EXCERPT_KINDS[s.kind]} · ${esc(s.poemTitle)} · ${esc(s.poemAuthor)}**\n\n${s.text

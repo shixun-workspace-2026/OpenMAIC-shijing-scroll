@@ -337,6 +337,53 @@
   align-items: center;
   min-height: 44px;
 }
+.authorFilterBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: -0.25rem 0 1.25rem;
+  padding-bottom: 0.25rem;
+}
+.authorFilterLabel {
+  font: 500 0.85rem/1.4 var(--shijing-serif);
+  color: #6f6456;
+  letter-spacing: 0.06em;
+  margin-right: 0.25rem;
+}
+.authorPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.32rem 0.78rem;
+  border-radius: 999px;
+  border: 1px solid rgba(116, 94, 68, 0.24);
+  background: rgba(255, 251, 241, 0.88);
+  color: #36473e;
+  font: 500 0.86rem/1.4 var(--shijing-sans);
+  cursor: pointer;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+.authorPill small {
+  font-size: 0.76rem;
+  opacity: 0.72;
+}
+.authorPill:hover {
+  border-color: #203f39;
+  background: #edf1e7;
+  color: #203f39;
+}
+.authorPill[data-active='true'] {
+  background: #203f39;
+  border-color: #203f39;
+  color: #fffaf0;
+}
+.authorPill[data-active='true'] small {
+  opacity: 0.85;
+}
 @media (max-width: 44rem) {
   .surface .banner .invitations {
     width: 100%;

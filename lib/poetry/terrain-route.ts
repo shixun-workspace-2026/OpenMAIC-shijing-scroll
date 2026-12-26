@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { RouteTravelMode } from './map-exploration';
 import type { WaterGeometryData, WaterProjector } from './water-geometry';
+import { avoidLandmarkFootprints, clearRiverBerth, insideLandmark, trimLandmarkMooring, type LandmarkObstacle } from './landmark-access';
+import { SKIFF_MOORING_CLEARANCE } from './skiff-placement';
 
 export interface RouteTerrainSampler {
   at(x: number, z: number): number;
@@ -142,24 +144,31 @@ export function buildRiverSnappedPoints(
     }
   }
 
-  // Locate closest river vertices to A and B
-  let startNode = -1;
-  let endNode = -1;
-  let bestStartD = MAX_RIVER_SNAP_DIST;
-  let bestEndD = MAX_RIVER_SNAP_DIST;
-  for (let i = 0; i < nodes.length; i++) {
-    const ds = nodes[i].distanceTo(startV);
-    if (ds < bestStartD) {
-      bestStartD = ds;
-      startNode = i;
+  // Snap to segment interiors. Nearby berths often share a coarse river vertex but are distinct sites.
+  const snap = (point: THREE.Vector2) => {
+    let best: { a: number; b: number; p: THREE.Vector2; d: number } | null = null;
+    for (const range of lineRanges) for (let i = range.start + 1; i <= range.end; i++) {
+      const a = nodes[i - 1], b = nodes[i], delta = b.clone().sub(a);
+      const t = THREE.MathUtils.clamp(point.clone().sub(a).dot(delta) / Math.max(delta.lengthSq(), 1e-8), 0, 1);
+      const p = a.clone().lerp(b, t), d = p.distanceTo(point);
+      if (d < MAX_RIVER_SNAP_DIST && (!best || d < best.d)) best = { a: i - 1, b: i, p, d };
     }
-    const de = nodes[i].distanceTo(endV);
-    if (de < bestEndD) {
-      bestEndD = de;
-      endNode = i;
+    if (!best) return null;
+    const index = nodes.length;
+    nodes.push(best.p); adj.push([]);
+    for (const next of [best.a, best.b]) {
+      const w = nodes[next].distanceTo(best.p);
+      adj[index].push({ to: next, w }); adj[next].push({ to: index, w });
     }
+    return { ...best, index };
+  };
+  const startSnap = snap(startV), endSnap = snap(endV);
+  if (!startSnap || !endSnap) return null;
+  const startNode = startSnap.index, endNode = endSnap.index;
+  if (startSnap.a === endSnap.a && startSnap.b === endSnap.b) {
+    const w = startSnap.p.distanceTo(endSnap.p);
+    adj[startNode].push({ to: endNode, w }); adj[endNode].push({ to: startNode, w });
   }
-  if (startNode < 0 || endNode < 0 || startNode === endNode) return null;
 
   // Dijkstra shortest river path from startNode -> endNode
   const n = nodes.length;
@@ -207,7 +216,7 @@ export function buildRiverSnappedPoints(
     combined.push(pt);
   }
   combined.push(endV);
-  return combined.length >= 3 ? combined : null;
+  return combined;
 }
 
 /**
@@ -365,7 +374,7 @@ function pointToSegmentDistSq(
 }
 
 function computeWaterMask(
-  curve: THREE.CatmullRomCurve3,
+  curve: THREE.Curve<THREE.Vector3>,
   samples: number,
   mode: RouteTravelMode,
   polylines: readonly THREE.Vector2[][],
@@ -455,9 +464,11 @@ export function buildTerrainAwareRoute(
   terrain: RouteTerrainSampler,
   water: WaterGeometryData | null | undefined,
   project: WaterProjector,
+  obstacles: readonly LandmarkObstacle[] = [],
+  mooringClearance = SKIFF_MOORING_CLEARANCE,
 ): {
   profilePts: THREE.Vector3[];
-  curve: THREE.CatmullRomCurve3;
+  curve: THREE.Curve<THREE.Vector3>;
   elevation: RouteElevationProfile;
   snappedToRiver: boolean;
 } {
@@ -466,12 +477,22 @@ export function buildTerrainAwareRoute(
   let snappedToRiver = false;
 
   if (mode === 'boat') {
-    control2D = buildRiverSnappedPoints(from, to, water, project);
+    const berth = (endpoint: RouteEndpoint2D): RouteEndpoint2D => {
+      const p = new THREE.Vector2(endpoint.wx, endpoint.wz);
+      if (!obstacles.some(site => insideLandmark(p, site, mooringClearance))) return endpoint;
+      const safe = clearRiverBerth(p, riverPolylines, obstacles, 2.6, mooringClearance);
+      return safe ? { wx: safe.x, wz: safe.y } : endpoint;
+    };
+    const departure = berth(from), arrival = berth(to);
+    control2D = buildRiverSnappedPoints(departure, arrival, water, project);
+    if (!control2D && (departure !== from || arrival !== to))
+      control2D = [new THREE.Vector2(departure.wx, departure.wz), new THREE.Vector2(arrival.wx, arrival.wz)];
     snappedToRiver = control2D !== null;
   }
   if (!control2D) {
     control2D = buildValleyTerrainPoints(from, to, terrain);
   }
+  if (mode !== 'boat') control2D = avoidLandmarkFootprints(control2D, obstacles);
 
   // Build 2D spline matching water-geometry.ts centripetal Catmull-Rom, then sample onto DEM
   const flatSpline = new THREE.CatmullRomCurve3(
@@ -481,7 +502,15 @@ export function buildTerrainAwareRoute(
   );
   const pathLength = Math.max(0.01, flatSpline.getLength());
   const steps = Math.min(260, Math.max(36, Math.ceil(pathLength / 0.1)));
-  const sampled2D = flatSpline.getSpacedPoints(steps);
+  let sampled2D = flatSpline.getSpacedPoints(steps);
+  if (mode !== 'boat' && obstacles.length) {
+    // Recheck sampled bends as well as control points: spline corner cutting must not enter a roof.
+    sampled2D = avoidLandmarkFootprints(sampled2D.map(p => new THREE.Vector2(p.x, p.z)), obstacles)
+      .map(p => new THREE.Vector3(p.x, 0, p.y));
+  } else if (mode === 'boat' && obstacles.length) {
+    sampled2D = trimLandmarkMooring(sampled2D, obstacles, mooringClearance);
+  }
+  if (sampled2D.length === 1) sampled2D.push(sampled2D[0].clone());
 
   // River routes hug just above the rendered water ribbon (+0.055 vs water +0.035) to prevent
   // 3D parallax drift and sample the local canyon floor so narrow gorges don't spike up cliffs.
@@ -510,7 +539,15 @@ export function buildTerrainAwareRoute(
   }
 
   const profilePts = sampled2D.map((p, i) => new THREE.Vector3(p.x, rawHeights[i], p.z));
-  const curve = new THREE.CatmullRomCurve3(profilePts);
+  let curve: THREE.Curve<THREE.Vector3> = new THREE.CatmullRomCurve3(profilePts);
+  if (mode !== 'boat' && obstacles.length && curve.getSpacedPoints(800).some(p =>
+    obstacles.some(site => insideLandmark(new THREE.Vector2(p.x, p.z), site, 0.035)),
+  )) {
+    // Exceptional close/overlapping sites use the safe polyline instead of cutting through a model.
+    const safe = new THREE.CurvePath<THREE.Vector3>();
+    for (let i = 1; i < profilePts.length; i++) safe.add(new THREE.LineCurve3(profilePts[i - 1], profilePts[i]));
+    curve = safe;
+  }
   curve.arcLengthDivisions = Math.min(260, steps);
 
   // Precompute smoothed elevation grade (metres per world unit) along 120 samples

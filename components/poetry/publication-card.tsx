@@ -8,13 +8,16 @@ export function PublicationCard({
   work,
   index = 0,
   returnQuery,
+  onSelectAuthor,
 }: {
   work: PublicationSummary;
   index?: number;
-  returnQuery?: { q: string; page: number };
+  returnQuery?: { q: string; author?: string; page: number };
+  onSelectAuthor?: (authorName: string) => void;
 }) {
   const params = new URLSearchParams();
   if (returnQuery?.q) params.set('q', returnQuery.q);
+  if (returnQuery?.author) params.set('author', returnQuery.author);
   if (returnQuery && returnQuery.page > 1) params.set('page', String(returnQuery.page));
   const href =
     '/plaza/' + encodeURIComponent(work.id) + (params.size ? '?' + params.toString() : '');
@@ -40,7 +43,25 @@ export function PublicationCard({
         </h2>
         {work.description?.trim() && work.description.trim() !== '无' && <p>{work.description}</p>}
         <div className={styles.byline}>
-          <span>{work.authorName}</span>
+          {onSelectAuthor ? (
+            <button
+              type="button"
+              onClick={() => onSelectAuthor(work.authorName)}
+              title={`查看 ${work.authorName} 的全部公开作品`}
+              style={{
+                background: 'none',
+                border: 0,
+                padding: 0,
+                font: 'inherit',
+                color: 'inherit',
+                cursor: 'pointer',
+              }}
+            >
+              {work.authorName}
+            </button>
+          ) : (
+            <span>{work.authorName}</span>
+          )}
           <time dateTime={work.publishedAt}>{publicationDate(work.publishedAt)}</time>
         </div>
       </div>

@@ -19,7 +19,6 @@ import { getServerPersistenceProvider } from '@/lib/persistence/server-provider'
 import { getReadyOwnerMaterials } from '@/lib/persistence/owner-materials';
 import {
   DownloadByteBudget,
-  MAX_REMOTE_IMAGE_BATCH_BYTES,
   MAX_REMOTE_IMAGE_BYTES,
   readResponseBodyWithLimit,
 } from '@/lib/server/bounded-download';
@@ -732,19 +731,9 @@ export const defaultRunStepServices: RunStepServices = {
       fallbackType: 'video/mp4',
       ...(ctx.signal ? { signal: ctx.signal } : {}),
     });
-    // A poster that cannot be fetched costs the poster only.
-    const poster = result.poster
-      ? await downloadResult(result.poster, {
-          maxBytes: MAX_REMOTE_IMAGE_BYTES,
-          fallbackType: 'image/jpeg',
-          budget: new DownloadByteBudget(MAX_REMOTE_IMAGE_BATCH_BYTES),
-          ...(ctx.signal ? { signal: ctx.signal } : {}),
-        }).catch((error) => {
-          ctx.log.warn('The video poster could not be downloaded:', error);
-          return undefined;
-        })
-      : undefined;
-    return { video, ...(poster ? { poster } : {}) };
+    // The media lane decodes the delivered video, including local camera shots,
+    // instead of trusting a provider's potentially unrelated poster image.
+    return { video };
   },
 
   parallelSceneConcurrency: getParallelSceneConcurrency,

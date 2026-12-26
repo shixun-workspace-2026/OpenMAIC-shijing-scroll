@@ -95,6 +95,9 @@ function Workspace({
     [confirmDelete, setConfirmDelete] = useState(false),
     [conflict, setConflict] = useState(false),
     [confirmCloudReplace, setConfirmCloudReplace] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const uploadingRef = useRef(false);
+  uploadingRef.current = uploading;
   const key = notebookDraftKey(owner),
     [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const draftRef = useRef(drafts);
@@ -129,7 +132,7 @@ function Workspace({
   };
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
-      if (Object.keys(draftRef.current).length) {
+      if (Object.keys(draftRef.current).length || uploadingRef.current) {
         e.preventDefault();
         e.returnValue = '';
       }
@@ -178,8 +181,9 @@ function Workspace({
     const id = crypto.randomUUID(),
       now = new Date().toISOString();
     const document = emptyNotebook();
-    const source = !pending && classroomSource ? { ...classroomSource, id: crypto.randomUUID() } : null;
-    if (source) document.content.unshift({ type: "excerpt", attrs: { source } });
+    const source =
+      !pending && classroomSource ? { ...classroomSource, id: crypto.randomUUID() } : null;
+    if (source) document.content.unshift({ type: 'excerpt', attrs: { source } });
     const next: Draft = {
       id,
       title: '未题名札记',
@@ -202,7 +206,7 @@ function Workspace({
     setNotice('给札记起个名字，再写下第一段感悟。');
   };
   const save = async () => {
-    if (!book || busyRef.current) return;
+    if (!book || busyRef.current || uploading) return;
     busyRef.current = true;
     setBusy(true);
     setError('');
@@ -305,10 +309,12 @@ function Workspace({
               onChange={(e) => update({ title: e.target.value })}
             />
           </label>
-          <p className={styles.hint}>可收入多首诗的引文，并在引文之间直接书写。</p>
+          <p className={styles.hint}>可收入多首诗的引文，并在引文之间书写、粘贴截图或插入图片。</p>
           <NotebookEditor
             key={`${book.id}:${epoch}`}
             document={book.document}
+            notebookId={book.id}
+            onUploadingChange={setUploading}
             availableSourceIds={book.availableSourceIds}
             pending={pending ?? null}
             onInserted={onInserted ?? (() => {})}
@@ -319,7 +325,7 @@ function Workspace({
             <button
               type="button"
               className={styles.primary}
-              disabled={busy || !book.title.trim() || !book.dirty}
+              disabled={busy || uploading || !book.title.trim() || !book.dirty}
               onClick={() => void save()}
             >
               {busy ? '处理中…' : '保存札记'}
@@ -334,21 +340,13 @@ function Workspace({
           {conflict && (
             <div className={styles.pending}>
               {!confirmCloudReplace ? (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setConfirmCloudReplace(true)}
-                >
+                <button type="button" disabled={busy} onClick={() => setConfirmCloudReplace(true)}>
                   载入云端版本
                 </button>
               ) : (
                 <>
                   <p>载入云端版本将覆盖当前未保存草稿，是否继续？</p>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void open(book.id, true)}
-                  >
+                  <button type="button" disabled={busy} onClick={() => void open(book.id, true)}>
                     确认替换当前草稿
                   </button>
                   <button

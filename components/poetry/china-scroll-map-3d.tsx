@@ -21,7 +21,7 @@ import {
   type MapMountainItem,
 } from '@/components/poetry/china-scroll-map';
 import type { MapThemePalette, ProvinceTintSpec } from '@/lib/poetry/map-palette';
-import { overviewMapView } from '@/lib/poetry/map-camera';
+import { applyCameraViewportOffset, overviewMapView, routeFacingMapView } from '@/lib/poetry/map-camera';
 import {
   countryMapCoordinates,
   createMaritimeMapLayer,
@@ -30,7 +30,9 @@ import {
 } from '@/lib/poetry/map-coverage';
 import { boxesOverlap, placeAnchoredMapLabel, type ScreenBox } from '@/lib/poetry/map-label-layout';
 import { createProvinceHover, placeProvinceHint } from '@/lib/poetry/map-province-hover';
-import { mapLandmarkFocusView, mapLandmarkForPlace, visibleLandmarkForPlace } from '@/lib/poetry/map-landmarks';
+import { mapLandmarkFocusView, mapLandmarkForPlace, visibleLandmarkModelForPlace } from '@/lib/poetry/map-landmarks';
+import { MapLandmarkInstances, resolveMapLandmarkTargets } from '@/lib/poetry/map-landmark-instances';
+import { landmarkStandingPoint, occludedByLandmark } from '@/lib/poetry/landmark-access';
 import { poemRouteKey, type PoemMapFocus } from '@/lib/poetry/poem-geography';
 import {
   activeJourneyRoute,
@@ -59,9 +61,14 @@ import {
 } from '@/lib/poetry/terrain-route';
 import { createWaterGeometryLayer } from '@/lib/poetry/water-geometry';
 import {
+  createSongSkiffModel,
+  type SkiffMotionMode,
+  type SongSkiffController,
+} from '@/lib/poetry/skiff-model';
+import { SKIFF_BERTH_MAX_SCALE, SKIFF_MOORING_CLEARANCE } from '@/lib/poetry/skiff-placement';
+import {
   advanceTravelerStride, travelerFootHeight, travelerFrame,
   travelerDirection, travelerFrontBiasedDirection, travelerAtlasFrame, TRAVELER_ATLAS, type TravelerDirection,
-  advanceBoatStroke, boatAtlasFrame, boatSpriteAnchor, boatSpriteRotation, BOAT_HULL_ANCHORS, BOAT_ATLAS,
 } from '@/lib/poetry/traveler-motion';
 import {
   buildTravelerSteering, sampleTravelerSteering, travelerBendSpeed,
@@ -78,12 +85,9 @@ interface MapData {
 
 const TRAVELER_SPRITES = {
   directional: TRAVELER_ATLAS.src,
-  boatDirectional: BOAT_ATLAS.src,
   walk: '/poetry/characters/traveler/scholar-walk-strip.webp',
   climb: '/poetry/characters/traveler/scholar-climb-strip.webp',
   idle: '/poetry/characters/traveler/scholar-idle.webp',
-  boat: '/poetry/characters/traveler/scholar-boat-strip.webp',
-  boatIdle: '/poetry/characters/traveler/scholar-boat-idle.webp',
 } as const;
 
 interface ActiveRouteTraveler {
@@ -96,6 +100,7 @@ interface ActiveRouteTraveler {
   lastElapsed: number | null;
   baseDuration: number;
   mode: RouteTravelMode;
+  skiffMaxScale?: number;
   gait: 'walk' | 'climb' | 'descend';
   stridePhase: number;
   strokePhase: number;
@@ -170,6 +175,7 @@ export interface ChinaScrollMap3DProps {
   readonly traceTarget?: {
     readonly id: string;
     readonly name: string;
+    readonly category?: GeoPlaceResult['category'];
     readonly lng: number;
     readonly lat: number;
   } | null;
@@ -234,12 +240,18 @@ function createCartographicGlyph(category: GeoLandmarkEntry['category']): THREE.
   const parchmentMat = new THREE.MeshBasicMaterial({
     color: 0xfbf7ec,
     side: THREE.DoubleSide,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
   });
   const inkMat = new THREE.MeshBasicMaterial({
     color,
     side: THREE.DoubleSide,
     transparent: true,
     opacity: 0.9,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
   });
 
   if (category === 'city') {
@@ -461,9 +473,7 @@ function TerrainMap({
   const travelerViewportRef = useRef<HTMLDivElement | null>(null);
   const travelerImgRef = useRef<HTMLImageElement | null>(null);
   const travelerShadowRef = useRef<HTMLDivElement | null>(null);
-  const boatPreviousRef = useRef<HTMLDivElement | null>(null);
   const travelerAtlasAvailableRef = useRef(true);
-  const boatAtlasAvailableRef = useRef(true);
   const hoveredStarTipRef = useRef<HTMLDivElement | null>(null);
   const provinceTipRef = useRef<HTMLDivElement | null>(null);
   const provinceTipNameRef = useRef<HTMLElement | null>(null);
@@ -496,7 +506,7 @@ function TerrainMap({
   useEffect(() => {
     let active = true;
     if (!cachedWater3D) {
-      void fetch('/poetry/geo/china-water.json?v=4')
+      void fetch('/poetry/geo/china-water.json?v=5')
         .then((res) => (res.ok ? (res.json() as Promise<ChinaWaterJson>) : null))
         .then((data) => {
           if (data) {
@@ -657,6 +667,43 @@ function TerrainMap({
 
   const primaryActiveRoute = activeRouteMatches[activeRouteMatches.length - 1];
 
+  // All sites of the current verse/leg share the same display rule. Overviews stay uncluttered.
+  const modelPlaceIds = new Set<string>();
+  if (poemFocus?.mode === 'verse') poemFocus.highlightedPlaceIds.forEach(id => modelPlaceIds.add(id));
+  activeRouteMatches.forEach(route => {
+    for (const index of [route.fromIndex, route.toIndex]) {
+      const place = mappedPlaces.find(p => p.index === index)?.place;
+      if (place) modelPlaceIds.add(place.id);
+    }
+  });
+  if (selectedPlaceId) modelPlaceIds.add(selectedPlaceId);
+  const routeModelCandidates =
+    traceRegion || journey?.overview || poemFocus?.mode === 'country'
+      ? []
+      : mappedPlaces.filter((p) => modelPlaceIds.has(p.place.id)).map((p) => p.place);
+  const modelCandidates: NonNullable<Parameters<typeof mapLandmarkForPlace>[0]>[] = traceTarget
+    ? [traceTarget]
+    : routeModelCandidates;
+  // Parent search input recreates arrays/objects on each keystroke; primitive identity keeps assets mounted.
+  const modelCandidatesKey = JSON.stringify(modelCandidates.map(p => ({
+    id: p.id, name: p.name, ancientName: p.ancientName, category: p.category, lng: p.lng, lat: p.lat,
+  })));
+  const modelTargets = useMemo(() => resolveMapLandmarkTargets(JSON.parse(modelCandidatesKey)), [modelCandidatesKey]);
+  // Route berth obstacles depend only on the active route/stops, never on transient traceTarget
+  // peeks (点地溯源), so inspecting another place never shifts a moored skiff at the current stop.
+  const routeModelCandidatesKey = JSON.stringify(routeModelCandidates.map(p => ({
+    id: p.id, ancientName: p.ancientName, category: p.category, lng: p.lng, lat: p.lat,
+  })));
+  const routeModelTargets = useMemo(
+    () => resolveMapLandmarkTargets(JSON.parse(routeModelCandidatesKey)),
+    [routeModelCandidatesKey],
+  );
+  const landmarkObstacles = useMemo(() => routeModelTargets.flatMap(({ landmark, lng, lat }) => {
+    if (!landmark.access) return [];
+    const [x, z] = lngLatToWorldXZ(lng, lat);
+    return [{ ...landmark.access, x, z, id: landmark.id }];
+  }), [routeModelTargets]);
+
   const activeRouteLabelText = useMemo(() => {
     if (!primaryActiveRoute) return '';
     return `${primaryActiveRoute.kind === 'imagined' ? '设想路线 · ' : ''}${primaryActiveRoute.label}`;
@@ -670,6 +717,8 @@ function TerrainMap({
     isOverview: boolean;
     initialView: { target: THREE.Vector3; camPos: THREE.Vector3 };
     poemFitPoints: THREE.Vector3[] | null;
+    poemFitTiltDeg: number;
+    poemFitBearingRad: number;
     surface: ReturnType<typeof createTerrainLayer>;
     natureGroup: THREE.Group;
     waterLayer: ReturnType<typeof createWaterGeometryLayer> | null;
@@ -678,11 +727,13 @@ function TerrainMap({
     starPickables: THREE.Mesh[];
     hoveredStarPos: THREE.Vector3 | null;
     overlayGroup: THREE.Group;
+    skiff: SongSkiffController;
     activeTraveler: ActiveRouteTraveler | null;
     activeRouteMidPos: THREE.Vector3 | null;
     pulseRing: THREE.Mesh | null;
-    landmarkModel: THREE.Group | null;
+    landmarks: MapLandmarkInstances;
     flyTarget: { target: THREE.Vector3; camPos: THREE.Vector3 } | null;
+    rightOccludedCurrent: number;
     countryPoints: THREE.Vector3[];
     mappedRef: typeof mappedPlaces;
     provCentersRef: typeof provinceCenters;
@@ -698,6 +749,13 @@ function TerrainMap({
     });
   }, []);
 
+  // Persist the latest traveler pose across temporary route-less detours (e.g. province overview
+  // or full-journey overview) so returning to an already-arrived stop stays calmly moored.
+  const lastTravelerSnapshotRef = useRef<Pick<
+    ActiveRouteTraveler,
+    'routeKey' | 'holdAtStart' | 'progress' | 'readyDelay' | 'gait' | 'stridePhase' | 'strokePhase' | 'facing' | 'heading' | 'turnSpeed'
+  > | null>(null);
+
   const replayTraveler = useCallback(() => {
     const tr = sceneBundleRef.current?.activeTraveler;
     if (!tr) return;
@@ -710,6 +768,7 @@ function TerrainMap({
     tr.strokePhase = 0;
     tr.heading = null;
     tr.turnSpeed = 1;
+    lastTravelerSnapshotRef.current = null;
   }, []);
 
   // Update live refs whenever data changes
@@ -750,12 +809,15 @@ function TerrainMap({
       const height = lat < DETAILED_MAP_MIN_LAT ? context.at(x, z) : terrain.at(x, z);
       countryPoints.push(new THREE.Vector3(x, height, z));
     }
+    const initOccluded = computeRightOccluded(width, rightInsetRef.current);
     const initial = overviewMapView(width / height, countryPoints, {
-      rightOccludedRatio: computeRightOccluded(width, rightInsetRef.current),
+      rightOccludedRatio: initOccluded,
       fillX: 0.92,
       fillY: 0.88,
+      useViewOffset: true,
     });
     camera.position.copy(initial.camPos);
+    applyCameraViewportOffset(camera, width, height, initOccluded);
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -771,7 +833,7 @@ function TerrainMap({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.mouseButtons.LEFT = rotateModeRef.current ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
     controls.mouseButtons.RIGHT = null;
-    controls.screenSpacePanning = true;
+    controls.screenSpacePanning = false;
     controls.enableDamping = true;
     controls.dampingFactor = 0.075;
     controls.maxPolarAngle = Math.PI * 0.391;
@@ -847,6 +909,19 @@ function TerrainMap({
     const overlayGroup = new THREE.Group();
     scene.add(overlayGroup);
 
+    // Dedicated overlay 3D scene for the Song-ink skiff (shares identical lighting & camera,
+    // rendered after clearDepth so route Line2 strokes and narrow canyon walls never clip the boat
+    // while preserving 100% accurate internal 3D occlusion across 360-degree camera orbiting).
+    const skiffScene = new THREE.Scene();
+    skiffScene.add(new THREE.HemisphereLight(0xfffdf5, 0xbfd2c6, 1.35));
+    const skiffDirLight = new THREE.DirectionalLight(0xfff6e6, 1.15);
+    skiffDirLight.position.set(36, 68, 44);
+    skiffScene.add(skiffDirLight);
+    const skiff = createSongSkiffModel();
+    skiff.setVisible(false);
+    skiffScene.add(skiff.group);
+    renderer.autoClear = false;
+
     const bundle = {
       scene,
       camera,
@@ -854,6 +929,8 @@ function TerrainMap({
       isOverview: true,
       initialView: { target: controls.target.clone(), camPos: camera.position.clone() },
       poemFitPoints: null as THREE.Vector3[] | null,
+      poemFitTiltDeg: 25,
+      poemFitBearingRad: 0,
       surface,
       natureGroup,
       waterLayer: null as ReturnType<typeof createWaterGeometryLayer> | null,
@@ -862,11 +939,16 @@ function TerrainMap({
       starPickables: [] as THREE.Mesh[],
       hoveredStarPos: null as THREE.Vector3 | null,
       overlayGroup,
+      skiff,
       activeTraveler: null as ActiveRouteTraveler | null,
       activeRouteMidPos: null as THREE.Vector3 | null,
       pulseRing: null as THREE.Mesh | null,
-      landmarkModel: null as THREE.Group | null,
+      landmarks: new MapLandmarkInstances(scene, (model, target) => {
+        const [x, z] = lngLatToWorldXZ(target.lng, target.lat);
+        target.landmark.seat(model, x, z, terrain.at);
+      }, clearObjects),
       flyTarget: null as { target: THREE.Vector3; camPos: THREE.Vector3 } | null,
+      rightOccludedCurrent: initOccluded,
       countryPoints,
       mappedRef: mappedPlaces,
       provCentersRef: provinceCenters,
@@ -889,6 +971,23 @@ function TerrainMap({
     const pointer = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
     let hoveredStarVisual: THREE.Object3D | null = null;
+    let hoveredLandmarkModel: THREE.Group | null = null;
+    const setLandmarkHoverGlow = (model: THREE.Group | null, active: boolean) => {
+      if (!model) return;
+      model.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const mat of mats) {
+          if (mat instanceof THREE.MeshStandardMaterial) {
+            const base =
+              typeof mat.userData.baseEmissiveIntensity === 'number'
+                ? mat.userData.baseEmissiveIntensity
+                : 0.14;
+            mat.emissiveIntensity = active ? base + 0.12 : base;
+          }
+        }
+      });
+    };
     let provincePointer = { x: 0, y: 0 };
     let visibleProvince: string | null = null;
     const hoverReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -903,6 +1002,10 @@ function TerrainMap({
     });
     function clearHover() {
       provinceHover.clear();
+      if (hoveredLandmarkModel) {
+        setLandmarkHoverGlow(hoveredLandmarkModel, false);
+        hoveredLandmarkModel = null;
+      }
       if (hoveredStarVisual) {
         hoveredStarVisual.scale.set(1, 1, 1);
         hoveredStarVisual = null;
@@ -912,13 +1015,23 @@ function TerrainMap({
       renderer.domElement.style.cursor = 'grab';
     }
 
-    const updatePointer = (ev: PointerEvent) => {
+    const updatePointer = (ev: Pick<MouseEvent, 'clientX' | 'clientY'>) => {
       const rect = renderer.domElement.getBoundingClientRect();
       provincePointer = { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
       pointer.x = ((ev.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1;
       pointer.y = -((ev.clientY - rect.top) / Math.max(rect.height, 1)) * 2 + 1;
     };
 
+    const pickLandmark = () => {
+      let nearest: THREE.Group | null = null;
+      let distance = Infinity;
+      for (const model of bundle.landmarks.models.values()) {
+        if (!model.visible) continue;
+        const hit = raycaster.intersectObject(model, true)[0];
+        if (hit && hit.distance < distance) { distance = hit.distance; nearest = model; }
+      }
+      return nearest;
+    };
     const handlePointerMove = (ev: PointerEvent) => {
       if (ev.buttons !== 0 || ev.pointerType === 'touch' || bundle.flyTarget) {
         clearHover();
@@ -927,15 +1040,32 @@ function TerrainMap({
       updatePointer(ev);
       raycaster.setFromCamera(pointer, camera);
 
-      if (bundle.landmarkModel?.visible && raycaster.intersectObject(bundle.landmarkModel, true).length) {
+      if (skiff.group.visible && raycaster.intersectObject(skiff.hitMesh, false).length) {
         clearHover();
         renderer.domElement.style.cursor = 'pointer';
         return;
       }
 
+      const hitLandmark = pickLandmark();
+      if (hitLandmark) {
+        if (hoveredLandmarkModel !== hitLandmark) {
+          clearHover();
+          hoveredLandmarkModel = hitLandmark;
+          setLandmarkHoverGlow(hoveredLandmarkModel, true);
+        }
+        renderer.domElement.style.cursor = 'pointer';
+        return;
+      }
+      if (hoveredLandmarkModel) {
+        setLandmarkHoverGlow(hoveredLandmarkModel, false);
+        hoveredLandmarkModel = null;
+      }
+
       // 1. Check 3D ambient poetry star landmarks first
       if (bundle.starsGroup.visible && bundle.starPickables.length > 0) {
-        const visibleStars = bundle.starPickables.filter((m) => m.visible);
+        const visibleStars = bundle.starPickables.filter(
+          (m) => m.visible && m.userData.visualGroup?.visible !== false,
+        );
         const starHits = raycaster.intersectObjects(visibleStars, false);
         if (starHits.length > 0) {
           provinceHover.clear();
@@ -974,7 +1104,7 @@ function TerrainMap({
       // Analytical province lookup; pointer movement does not re-render React or move the camera.
       const nextName = onSelectProvinceRef.current ? surface.pick(raycaster) : null;
       provinceHover.move(nextName);
-      renderer.domElement.style.cursor = nextName ? 'pointer' : 'grab';
+      renderer.domElement.style.cursor = 'grab';
     };
 
     const handlePointerDown = (ev: PointerEvent) => {
@@ -988,14 +1118,22 @@ function TerrainMap({
       updatePointer(ev);
       raycaster.setFromCamera(pointer, camera);
 
-      if (bundle.landmarkModel?.visible && raycaster.intersectObject(bundle.landmarkModel, true).length) {
-        const entry = POETRY_GEO_LANDMARKS.find(place => place.id === bundle.landmarkModel?.userData.landmarkId);
+      if (skiff.group.visible && raycaster.intersectObject(skiff.hitMesh, false).length) {
+        // Keep a moored skiff calm at the destination; explicit replay lives on the route `↻` button.
+        return;
+      }
+
+      const hitLandmark = pickLandmark();
+      if (hitLandmark) {
+        const entry = POETRY_GEO_LANDMARKS.find(place => place.id === hitLandmark.userData.landmarkId);
         if (entry) onSelectStarLandmarkRef.current?.(entry);
         return;
       }
 
       if (bundle.starsGroup.visible && bundle.starPickables.length > 0) {
-        const visibleStars = bundle.starPickables.filter((m) => m.visible);
+        const visibleStars = bundle.starPickables.filter(
+          (m) => m.visible && m.userData.visualGroup?.visible !== false,
+        );
         const starHits = raycaster.intersectObjects(visibleStars, false);
         if (starHits.length > 0) {
           const entry = starHits[0].object.userData.starEntry as GeoLandmarkEntry;
@@ -1032,13 +1170,38 @@ function TerrainMap({
           }
         }
       }
+    };
+
+    // Entering a province requires an intentional double-click so dragging/tapping landmarks never mis-triggers it.
+    const handleDoubleClick = (ev: MouseEvent) => {
+      if (ev.button !== 0 || !onSelectProvinceRef.current) return;
+      updatePointer(ev);
+      raycaster.setFromCamera(pointer, camera);
+
+      if (skiff.group.visible && raycaster.intersectObject(skiff.hitMesh, false).length) return;
+      if (pickLandmark()) return;
+      if (bundle.starsGroup.visible && bundle.starPickables.length > 0) {
+        const visibleStars = bundle.starPickables.filter(
+          (m) => m.visible && m.userData.visualGroup?.visible !== false,
+        );
+        if (raycaster.intersectObjects(visibleStars, false).length > 0) return;
+      }
+      if (
+        bundle.natureGroup.visible &&
+        bundle.mountainPickables.length > 0 &&
+        raycaster.intersectObjects(bundle.mountainPickables, false).length > 0
+      ) {
+        return;
+      }
+
       const provName = surface.pick(raycaster);
-      if (provName) onSelectProvinceRef.current?.(provName);
+      if (provName) onSelectProvinceRef.current(provName);
     };
 
     renderer.domElement.addEventListener('pointermove', handlePointerMove);
     renderer.domElement.addEventListener('pointerdown', handlePointerDown);
     renderer.domElement.addEventListener('pointerup', handlePointerUp);
+    renderer.domElement.addEventListener('dblclick', handleDoubleClick);
     renderer.domElement.addEventListener('pointerleave', clearHover);
     renderer.domElement.addEventListener('pointercancel', clearHover);
     window.addEventListener('blur', clearHover);
@@ -1073,11 +1236,14 @@ function TerrainMap({
       cachedW = w;
       cachedH = h;
       labelSizeCache = new WeakMap<HTMLElement, [number, number, string]>();
-      camera.aspect = w / h;
+      const nextOccluded = computeRightOccluded(w, rightInsetRef.current);
+      bundle.rightOccludedCurrent = nextOccluded;
+      applyCameraViewportOffset(camera, w, h, nextOccluded);
       const viewOpts = {
-        rightOccludedRatio: computeRightOccluded(w, rightInsetRef.current),
+        rightOccludedRatio: nextOccluded,
         fillX: 0.92,
         fillY: 0.88,
+        useViewOffset: true,
       };
       bundle.initialView = overviewMapView(camera.aspect, countryPoints, viewOpts);
       if (bundle.isOverview) {
@@ -1086,9 +1252,12 @@ function TerrainMap({
         controls.target.copy(view.target);
         camera.position.copy(view.camPos);
       } else if (bundle.poemFitPoints) {
-        bundle.flyTarget = overviewMapView(camera.aspect, bundle.poemFitPoints, viewOpts);
+        bundle.flyTarget = overviewMapView(camera.aspect, bundle.poemFitPoints, {
+          ...viewOpts,
+          tiltDeg: bundle.poemFitTiltDeg,
+          bearingRad: bundle.poemFitBearingRad,
+        });
       }
-      camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       bundle.overlayGroup.traverse((object) => {
         if (object instanceof Line2) object.material.resolution.set(w, h);
@@ -1101,8 +1270,6 @@ function TerrainMap({
     const clock = new THREE.Clock();
     const tmpProj = new THREE.Vector3();
     const tmpTravelerPos = new THREE.Vector3();
-    const tmpBoatForward = new THREE.Vector3();
-    let boatView: { routeKey: string; direction: TravelerDirection; previous: TravelerDirection | null; changedAt: number } | null = null;
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1111,6 +1278,18 @@ function TerrainMap({
       rafId = requestAnimationFrame(animate);
       const elapsed = clock.getElapsedTime();
       bundle.waterLayer?.update(elapsed, prefersReducedMotion);
+
+      // Smoothly ease camera viewport offset when right floating drawer opens/closes
+      const desiredOccluded = computeRightOccluded(cachedW, rightInsetRef.current);
+      if (Math.abs(desiredOccluded - bundle.rightOccludedCurrent) > 0.0004) {
+        bundle.rightOccludedCurrent = prefersReducedMotion
+          ? desiredOccluded
+          : bundle.rightOccludedCurrent + (desiredOccluded - bundle.rightOccludedCurrent) * 0.18;
+        if (Math.abs(desiredOccluded - bundle.rightOccludedCurrent) <= 0.0004) {
+          bundle.rightOccludedCurrent = desiredOccluded;
+        }
+        applyCameraViewportOffset(camera, cachedW, cachedH, bundle.rightOccludedCurrent);
+      }
 
       // Smooth FlyTo interpolation
       if (bundle.flyTarget) {
@@ -1131,11 +1310,13 @@ function TerrainMap({
       let travelerProgress = 1;
       let travelerAnimKey = 'idle';
       let travelerOnWater = false;
+      let travelerDt = 0;
       if (bundle.activeTraveler) {
         const tr = bundle.activeTraveler;
         const previousProgress = tr.progress;
         const dt =
           tr.lastElapsed === null ? 0 : Math.min(0.05, Math.max(0, elapsed - tr.lastElapsed));
+        travelerDt = dt;
         tr.lastElapsed = elapsed;
 
         if (prefersReducedMotion) {
@@ -1216,8 +1397,6 @@ function TerrainMap({
 
         if (!prefersReducedMotion && !travelerOnWater) {
           tr.stridePhase = advanceTravelerStride(tr.stridePhase, tr.progress - previousProgress, tr.baseDuration);
-        } else if (!prefersReducedMotion && travelerOnWater) {
-          tr.strokePhase = advanceBoatStroke(tr.strokePhase, tr.progress - previousProgress, tr.baseDuration);
         }
         if (tr.progress >= 1) travelerAnimKey = travelerOnWater ? 'boat-idle' : 'idle';
 
@@ -1240,44 +1419,161 @@ function TerrainMap({
         }
       }
 
-      // Animate expanding ripple ring at selected stop
+      controls.update();
+      // Keep manual horizontal panning seated near the ground surface so the orbit pivot
+      // never floats into the sky or tunnels beneath mountains.
+      if (!bundle.flyTarget && !bundle.isOverview) {
+        const groundY = terrain.at(controls.target.x, controls.target.z);
+        const minY = groundY - 0.04;
+        const maxY = groundY + 0.85;
+        if (controls.target.y < minY || controls.target.y > maxY) {
+          const clampedY = THREE.MathUtils.clamp(controls.target.y, minY, maxY);
+          const dy = (clampedY - controls.target.y) * (prefersReducedMotion ? 1 : 0.2);
+          controls.target.y += dy;
+          camera.position.y += dy;
+          controls.update();
+        }
+      }
+      camera.updateMatrixWorld();
+      const distance = controls.getDistance();
+      const cityModels = bundle.landmarks.models.values();
+      for (const cityModel of cityModels) {
+        cityModel.visible = distance < Number(cityModel.userData.maxDistance);
+        const updateLandmark = cityModel.userData.update as
+          | ((time: number, reducedMotion: boolean) => void)
+          | undefined;
+        if (cityModel.visible && typeof updateLandmark === 'function') {
+          updateLandmark(elapsed, prefersReducedMotion);
+        }
+      }
+      const visibleModels = [...bundle.landmarks.models.values()].filter((m) => m.visible);
+      const visibleModelIds = new Set(visibleModels.map((m) => m.userData.landmarkId));
+      const overlapsVisibleModel = (px: number, pz: number, extraPad: number) =>
+        visibleModels.some((model) => {
+          const fp = model.userData.footprint as { width?: number; depth?: number } | undefined;
+          const halfSpan = Math.max(fp?.width ?? 1.5, fp?.depth ?? 1.5) * model.scale.x * 0.65;
+          const pad = Math.max(0.38, halfSpan + extraPad);
+          return Math.hypot(px - model.position.x, pz - model.position.z) < pad;
+        });
+      const discScale = THREE.MathUtils.clamp(distance / 28, 0.38, 1.25);
+      const visiblePlaceDiscPositions: { x: number; z: number }[] = [];
+      for (const marker of bundle.overlayGroup.children) {
+        if (marker.userData.isPlaceDisc) {
+          const hiddenById =
+            Boolean(marker.userData.landmarkFallbackId) &&
+            visibleModelIds.has(marker.userData.landmarkFallbackId);
+          const pad = marker.userData.isSelectedDisc ? 0.14 : 0.3;
+          const visible = !hiddenById && !overlapsVisibleModel(marker.position.x, marker.position.z, pad);
+          marker.visible = visible;
+          if (marker !== bundle.pulseRing) {
+            marker.scale.set(discScale, discScale, 1);
+          }
+          if (visible && marker.userData.isPrimaryDisc) {
+            visiblePlaceDiscPositions.push({ x: marker.position.x, z: marker.position.z });
+          }
+        } else if (marker.userData.landmarkFallbackId) {
+          marker.visible = !visibleModelIds.has(marker.userData.landmarkFallbackId);
+        }
+      }
+      // Animate expanding ripple ring at selected stop (scaled consistently with discScale)
       if (bundle.pulseRing) {
-        // Model markers switch together below, after the current camera distance is known.
         const cycle = prefersReducedMotion ? 0.35 : (elapsed * 0.62) % 1;
-        const s = 1 + cycle * 1.75;
+        const s = discScale * (1 + cycle * 1.75);
         bundle.pulseRing.scale.set(s, s, 1);
         const mat = bundle.pulseRing.material as THREE.MeshBasicMaterial;
         mat.opacity = (1 - cycle) * 0.42;
-      }
-
-      controls.update();
-      camera.updateMatrixWorld();
-      const distance = controls.getDistance();
-      const cityModel = bundle.landmarkModel;
-      if (cityModel) {
-        cityModel.visible = distance < Number(cityModel.userData.maxDistance);
-      }
-      for (const marker of bundle.overlayGroup.children) {
-        if (marker.userData.landmarkFallbackId) marker.visible = !(cityModel?.visible &&
-          marker.userData.landmarkFallbackId === cityModel.userData.landmarkId);
       }
       surface.update(camera, distance);
       const symbolScale = THREE.MathUtils.clamp(distance / 41, 0.43, 2.15);
       for (const mGroup of mountainMarkers) {
         mGroup.scale.setScalar(symbolScale);
-        if (cityModel?.visible && mGroup.userData.landmarkId === cityModel.userData.landmarkId)
+        if (
+          visibleModelIds.has(mGroup.userData.landmarkId) ||
+          overlapsVisibleModel(mGroup.position.x, mGroup.position.z, 0.12 * symbolScale)
+        )
           mGroup.visible = false;
         else if (!mGroup.visible || mGroup.userData.landmarkId)
           mGroup.visible = true;
       }
       for (const disc of bundle.starPickables) {
         const visual = disc.userData.visualGroup;
-        if (mapLandmarkForPlace(disc.userData.starEntry))
-          visual.visible = disc.visible && !visibleLandmarkForPlace(cityModel, disc.userData.starEntry);
+        const hiddenById =
+          Boolean(mapLandmarkForPlace(disc.userData.starEntry)) &&
+          visibleLandmarkModelForPlace(visibleModels, disc.userData.starEntry);
+        const hiddenByFootprint =
+          !hiddenById && overlapsVisibleModel(disc.position.x, disc.position.z, 0.16 * symbolScale);
+        const hiddenByActiveDisc =
+          !hiddenById &&
+          !hiddenByFootprint &&
+          visiblePlaceDiscPositions.some(
+            (pt) => Math.hypot(disc.position.x - pt.x, disc.position.z - pt.z) < 0.18,
+          );
+        visual.visible = disc.visible && !hiddenById && !hiddenByFootprint && !hiddenByActiveDisc;
         visual.scale.setScalar(symbolScale * (visual === hoveredStarVisual ? 1.45 : 1));
         disc.scale.setScalar(symbolScale);
       }
+
+      // Compute traveler world pose & update 3D Song-ink skiff BEFORE rendering so there is zero 1-frame lag.
+      const tr = bundle.activeTraveler;
+      let travelerYaw = Math.PI / 2;
+      let travelerResolvedAnim = 'idle';
+      if (tr) {
+        const posT = THREE.MathUtils.clamp(travelerProgress, 0, 1);
+        tr.curve.getPointAt(posT, tmpTravelerPos);
+        tmpTravelerPos.y = travelerFootHeight(
+          tmpTravelerPos.y,
+          terrain.at(tmpTravelerPos.x, tmpTravelerPos.z),
+          travelerOnWater,
+        );
+        travelerYaw = tr.heading ?? sampleTravelerSteering(tr.steering, posT).heading;
+        if (travelerOnWater) {
+          // Clear narrow riverbank/foothill DEM ridges across a fixed world-space hull footprint
+          // so terrain triangles never poke through the wooden hull and camera zoom never causes vertical drift.
+          const fx = Math.sin(travelerYaw) * 0.42;
+          const fz = Math.cos(travelerYaw) * 0.42;
+          const rx = fz * 0.48;
+          const rz = -fx * 0.48;
+          const hullTerrainMax = Math.max(
+            terrain.at(tmpTravelerPos.x, tmpTravelerPos.z),
+            terrain.at(tmpTravelerPos.x + fx, tmpTravelerPos.z + fz),
+            terrain.at(tmpTravelerPos.x - fx, tmpTravelerPos.z - fz),
+            terrain.at(tmpTravelerPos.x + rx, tmpTravelerPos.z + rz),
+            terrain.at(tmpTravelerPos.x - rx, tmpTravelerPos.z - rz),
+          );
+          tmpTravelerPos.y = Math.max(tmpTravelerPos.y, hullTerrainMax + 0.055);
+        }
+        travelerResolvedAnim = prefersReducedMotion
+          ? travelerOnWater
+            ? 'boat-idle'
+            : 'idle'
+          : travelerAnimKey;
+        if (travelerOnWater) {
+          bundle.skiff.update({
+            dt: travelerDt,
+            elapsed,
+            mode: (travelerResolvedAnim.startsWith('boat')
+              ? travelerResolvedAnim
+              : 'boat-idle') as SkiffMotionMode,
+            position: tmpTravelerPos,
+            yaw: travelerYaw,
+            cameraPosition: camera.position,
+            cameraDistance: distance,
+            maxScale: tr.skiffMaxScale,
+            reducedMotion: prefersReducedMotion,
+          });
+        } else {
+          bundle.skiff.setVisible(false);
+        }
+      } else {
+        bundle.skiff.setVisible(false);
+      }
+
+      renderer.clear(true, true, true);
       renderer.render(scene, camera);
+      if (bundle.skiff.group.visible) {
+        // Retain terrain/architecture depth so a moored skiff cannot paint over a roof or hillside.
+        renderer.render(skiffScene, camera);
+      }
 
       // Project 3D coordinates to crisp HTML labels with collision avoidance (zero layout thrashing)
       const cw = cachedW;
@@ -1306,9 +1602,13 @@ function TerrainMap({
         if (!btn) continue;
         const isSel = btn.dataset.selected === 'true';
         const isDimmed = btn.dataset.dimmed === 'true';
-        const modelTop = visibleLandmarkForPlace(cityModel, item.place)
-          ? Number(cityModel!.userData.labelHeight) : null;
-        tmpProj.set(item.wx, modelTop ?? item.elev + (isSel ? 0.56 : 0.42), item.wz);
+        const cityModel = visibleLandmarkModelForPlace(bundle.landmarks.models.values(), item.place);
+        const modelTop = cityModel ? Number(cityModel.userData.labelHeight) : null;
+        tmpProj.set(
+          cityModel ? cityModel.position.x : item.wx,
+          modelTop ?? item.elev + (isSel ? 0.56 : 0.42),
+          cityModel ? cityModel.position.z : item.wz,
+        );
         tmpProj.project(camera);
         if (tmpProj.z > 1) {
           btn.style.opacity = '0';
@@ -1351,7 +1651,7 @@ function TerrainMap({
         btn.style.pointerEvents = 'auto';
       }
 
-      // Priority 1.5: Animated Song-watercolor traveler gliding along the active route curve.
+      // Priority 1.5: Project traveler screen footprint (HTML land scholar, or collision box for 3D skiff).
       const trBtn = travelerBtnRef.current;
       const trShell = travelerShellRef.current;
       const trFlip = travelerFlipRef.current;
@@ -1359,101 +1659,96 @@ function TerrainMap({
       const trVp = travelerViewportRef.current;
       const trImg = travelerImgRef.current;
       const trShadow = travelerShadowRef.current;
-      if (trBtn && trShell && trFlip && trTilt && trVp && trImg && trShadow) {
-        const tr = bundle.activeTraveler;
-        if (tr) {
-          const posT = THREE.MathUtils.clamp(travelerProgress, 0, 1);
-          tr.curve.getPointAt(posT, tmpTravelerPos);
-          tmpTravelerPos.y = travelerFootHeight(tmpTravelerPos.y, terrain.at(tmpTravelerPos.x, tmpTravelerPos.z), travelerOnWater);
+      if (tr) {
+        const yaw = travelerYaw;
+        const animKey = travelerResolvedAnim;
+
+        if (travelerOnWater) {
+          if (trBtn) {
+            trBtn.style.opacity = '0';
+            trBtn.style.pointerEvents = 'none';
+          }
           tmpProj.copy(tmpTravelerPos).project(camera);
           if (tmpProj.z <= 1) {
             const sx = (tmpProj.x * 0.5 + 0.5) * cw;
             const sy = (-tmpProj.y * 0.5 + 0.5) * ch;
+            placedBoxes.push({ x1: sx - 28, y1: sy - 42, x2: sx + 28, y2: sy + 10 });
+          }
+        } else {
+          if (trBtn && trShell && trFlip && trTilt && trVp && trImg && trShadow) {
+            tmpProj.copy(tmpTravelerPos).project(camera);
+            if (tmpProj.z <= 1) {
+              const sx = (tmpProj.x * 0.5 + 0.5) * cw;
+              const sy = (-tmpProj.y * 0.5 + 0.5) * ch;
 
-            // Smooth the physical turn only. Camera rotation immediately selects
-            // the corresponding view, without changing progress or gait phase.
-            const yaw = tr.heading ?? sampleTravelerSteering(tr.steering, posT).heading;
-            const cameraFacing = travelerDirection(Math.sin(yaw), Math.cos(yaw),
-              camera.position.x - (travelerOnWater ? tmpTravelerPos.x : controls.target.x),
-              camera.position.z - (travelerOnWater ? tmpTravelerPos.z : controls.target.z), tr.facing);
-            tr.facing = travelerOnWater ? cameraFacing : travelerFrontBiasedDirection(cameraFacing);
+              // Physical heading follows the route; a stopped scholar turns to greet the viewer.
+              tr.facing = travelerDirection(
+                Math.sin(yaw),
+                Math.cos(yaw),
+                camera.position.x - tmpTravelerPos.x,
+                camera.position.z - tmpTravelerPos.z,
+                tr.facing,
+              );
 
-            // Soften into mountain mist when a foreground ridge hides the traveler from camera.
-            const occluded = isOccludedByForegroundTerrain(
-              camera.position,
-              tmpTravelerPos,
-              terrain,
-            );
-            const nextOccluded = occluded ? 'true' : 'false';
-            if (trShell.dataset.occluded !== nextOccluded) trShell.dataset.occluded = nextOccluded;
+              // Soften into mountain mist when a foreground ridge hides the traveler from camera.
+              const occluded = occludedByLandmark(camera.position, tmpTravelerPos, bundle.landmarks.models.values()) || isOccludedByForegroundTerrain(
+                camera.position,
+                tmpTravelerPos,
+                terrain,
+              );
+              const nextOccluded = occluded ? 'true' : 'false';
+              if (trShell.dataset.occluded !== nextOccluded) trShell.dataset.occluded = nextOccluded;
 
-            const animKey = prefersReducedMotion
-              ? travelerOnWater
-                ? 'boat-idle'
-                : 'idle'
-              : travelerAnimKey;
-            const directional = !travelerOnWater && travelerAtlasAvailableRef.current;
-            const boatDirectional = travelerOnWater && boatAtlasAvailableRef.current;
-            trVp.dataset.anim = animKey;
-            trVp.dataset.renderer = directional ? 'directional' : boatDirectional ? 'boat-directional' : 'legacy';
-            trVp.dataset.direction = tr.facing;
-            // Independent directional paintings preserve the paddle side; mirror only legacy fallback.
-            trFlip.dataset.facing = directional || boatDirectional ? 'right'
-              : tr.facing === 'w' || tr.facing === 'nw' || tr.facing === 'sw' ? 'left' : 'right';
-            trTilt.dataset.posture = directional || boatDirectional ? 'level' : animKey === 'descend' ? 'descend' : 'level';
-            const sprite = directional ? TRAVELER_ATLAS.src : boatDirectional ? BOAT_ATLAS.src :
-                animKey === 'climb'
+              const directional = travelerAtlasAvailableRef.current;
+              const displayFacing = animKey === 'idle' ? travelerFrontBiasedDirection(tr.facing) : tr.facing;
+              trVp.dataset.anim = animKey;
+              trVp.dataset.renderer = directional ? 'directional' : 'legacy';
+              trVp.dataset.direction = displayFacing;
+              trFlip.dataset.facing = directional
+                ? 'right'
+                : displayFacing === 'w' || displayFacing === 'nw' || displayFacing === 'sw'
+                  ? 'left'
+                  : 'right';
+              trTilt.dataset.posture = directional
+                ? 'level'
+                : animKey === 'descend'
+                  ? 'descend'
+                  : 'level';
+              const sprite = directional
+                ? TRAVELER_ATLAS.src
+                : animKey === 'climb'
                   ? TRAVELER_SPRITES.climb
                   : animKey === 'walk' || animKey === 'descend'
                     ? TRAVELER_SPRITES.walk
-                    : animKey === 'idle'
-                      ? TRAVELER_SPRITES.idle
-                      : animKey === 'boat' || animKey === 'boat-fast' || animKey === 'boat-slow'
-                        ? TRAVELER_SPRITES.boat
-                        : TRAVELER_SPRITES.boatIdle;
-            if (trImg.getAttribute('src') !== sprite) trImg.src = sprite;
-            const walking = !travelerOnWater && (animKey === 'walk' || animKey === 'climb' || animKey === 'descend');
-            if (directional || boatDirectional) {
-              const atlas = boatDirectional ? BOAT_ATLAS : TRAVELER_ATLAS;
-              const frame = boatDirectional
-                ? boatAtlasFrame(tr.facing, tr.strokePhase, animKey !== 'boat-idle')
-                : travelerAtlasFrame(tr.facing, tr.stridePhase, walking);
-              trVp.style.setProperty('--traveler-step-x', `${frame.x}%`);
-              trVp.style.setProperty('--traveler-step-y', `${frame.y}%`);
-              trVp.dataset.frame = String(frame.column);
-              trVp.style.setProperty('--traveler-sheet-width', `${atlas.columns * 100}%`);
-              trVp.style.setProperty('--traveler-sheet-height', `${atlas.rows * 100}%`);
-            } else {
-              const frame = walking ? travelerFrame(tr.stridePhase, 4) : 0;
-              trVp.style.setProperty('--traveler-step-x', `${-frame * 25}%`);
-              trVp.dataset.frame = String(frame);
-            }
-            const visualMode = travelerOnWater ? 'boat' : 'walker';
-            const isStaticStop = tr.routeKey.startsWith('stop:');
-            const expectedTitle = isStaticStop
-              ? '第一站出发点'
-              : tr.holdAtStart
-              ? visualMode === 'boat'
-                ? '点击解缆启程，或点下一句顺流出发'
-                : '点击启程此段行迹，或点下一句出发'
-              : visualMode === 'boat'
-                ? '点击重走此段水路行迹'
-                : '点击重走此段行迹';
-            if (trBtn.dataset.mode !== visualMode || trBtn.title !== expectedTitle) {
-              trBtn.dataset.mode = visualMode;
-              trBtn.title = expectedTitle;
-            }
+                    : TRAVELER_SPRITES.idle;
+              if (trImg.getAttribute('src') !== sprite) trImg.src = sprite;
+              const walking = animKey === 'walk' || animKey === 'climb' || animKey === 'descend';
+              if (directional) {
+                const frame = travelerAtlasFrame(displayFacing, tr.stridePhase, walking);
+                trVp.style.setProperty('--traveler-step-x', `${frame.x}%`);
+                trVp.style.setProperty('--traveler-step-y', `${frame.y}%`);
+                trVp.dataset.frame = String(frame.column);
+                trVp.style.setProperty('--traveler-sheet-width', `${TRAVELER_ATLAS.columns * 100}%`);
+                trVp.style.setProperty('--traveler-sheet-height', `${TRAVELER_ATLAS.rows * 100}%`);
+              } else {
+                const frame = walking ? travelerFrame(tr.stridePhase, 4) : 0;
+                trVp.style.setProperty('--traveler-step-x', `${-frame * 25}%`);
+                trVp.dataset.frame = String(frame);
+              }
+              if (trBtn.dataset.mode !== 'walker') {
+                trBtn.dataset.mode = 'walker';
+                trBtn.title = '';
+              }
 
-            // Refined close-up scale ("山高人小") so zoomed-in mountain peaks remain majestic.
-            const zoomScale = THREE.MathUtils.clamp(38 / Math.max(distance, 18), 0.72, 1.06);
-            if (!travelerOnWater) {
-              boatView = null;
-              if (boatPreviousRef.current) boatPreviousRef.current.style.display = 'none';
+              // Refined close-up scale ("山高人小") so zoomed-in mountain peaks remain majestic.
+              const zoomScale = THREE.MathUtils.clamp(38 / Math.max(distance, 18), 0.72, 1.06);
               trTilt.style.transform = '';
               trTilt.style.transformOrigin = '';
               trTilt.style.opacity = '';
               const h = Math.round(48 * zoomScale);
-              const w = Math.round(h * (directional ? TRAVELER_ATLAS.width / TRAVELER_ATLAS.height : 280 / 256));
+              const w = Math.round(
+                h * (directional ? TRAVELER_ATLAS.width / TRAVELER_ATLAS.height : 280 / 256),
+              );
               trVp.style.width = `${w}px`;
               trVp.style.height = `${h}px`;
               trShadow.style.width = `${Math.round(25 * zoomScale)}px`;
@@ -1462,75 +1757,18 @@ function TerrainMap({
               trShadow.style.bottom = directional ? `${h * (1 - TRAVELER_ATLAS.foot)}px` : '2px';
               const footAnchor = directional ? TRAVELER_ATLAS.foot * 100 : 95;
               trBtn.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -${footAnchor}%)`;
+              trBtn.style.opacity = '1';
+              trBtn.style.pointerEvents = 'none';
+              // Keep the route caption and geographic labels from crossing the traveler.
+              placedBoxes.push({ x1: sx - 30, y1: sy - 55, x2: sx + 30, y2: sy + 6 });
             } else {
-              const w = Math.round(66 * zoomScale);
-              const h = Math.round(w * (boatDirectional ? BOAT_ATLAS.height / BOAT_ATLAS.width : 220 / 320));
-              trVp.style.width = `${w}px`;
-              trVp.style.height = `${h}px`;
-              trShadow.style.width = `${Math.round(40 * zoomScale)}px`;
-              trShadow.style.height = `${Math.round(5 * zoomScale)}px`;
-              trShadow.style.opacity = '0.45';
-              trShadow.style.bottom = '2px';
-              if (boatDirectional) {
-                const anchor = boatSpriteAnchor(tr.facing, w, h);
-                tmpBoatForward.copy(tmpTravelerPos);
-                tmpBoatForward.x += Math.sin(yaw) * .1;
-                tmpBoatForward.z += Math.cos(yaw) * .1;
-                tmpBoatForward.project(camera);
-                const screenDx = (tmpBoatForward.x - tmpProj.x) * cw;
-                const screenDy = -(tmpBoatForward.y - tmpProj.y) * ch;
-                const rotation = boatSpriteRotation(tr.facing, screenDx, screenDy);
-                const pivot = BOAT_HULL_ANCHORS[tr.facing];
-                trBtn.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -${BOAT_ATLAS.waterline * 100}%)`;
-                trTilt.style.transformOrigin = `${pivot.x / BOAT_ATLAS.width * w}px ${pivot.y / BOAT_ATLAS.height * h}px`;
-                trTilt.style.transform = `translate(${anchor.x}px, ${anchor.y}px) rotate(${rotation}rad)`;
-                trShadow.style.bottom = `${h * (1 - BOAT_ATLAS.waterline) - 2}px`;
-                if (!boatView || boatView.routeKey !== tr.routeKey) {
-                  boatView = { routeKey: tr.routeKey, direction: tr.facing, previous: null, changedAt: elapsed };
-                } else if (boatView.direction !== tr.facing) {
-                  boatView.previous = boatView.direction;
-                  boatView.direction = tr.facing;
-                  boatView.changedAt = elapsed;
-                }
-                const blend = prefersReducedMotion ? 1 : Math.min(1, (elapsed - boatView.changedAt) / .12);
-                const old = boatPreviousRef.current;
-                if (old && boatView.previous && blend < 1) {
-                  const oldViewport = old.firstElementChild as HTMLDivElement;
-                  const oldFrame = boatAtlasFrame(boatView.previous, tr.strokePhase, animKey !== 'boat-idle');
-                  const oldAnchor = boatSpriteAnchor(boatView.previous, w, h);
-                  const oldPivot = BOAT_HULL_ANCHORS[boatView.previous];
-                  const oldRotation = boatSpriteRotation(boatView.previous, screenDx, screenDy);
-                  oldViewport.style.cssText = trVp.style.cssText;
-                  oldViewport.style.setProperty('--traveler-step-x', `${oldFrame.x}%`);
-                  oldViewport.style.setProperty('--traveler-step-y', `${oldFrame.y}%`);
-                  old.style.transformOrigin = `${oldPivot.x / BOAT_ATLAS.width * w}px ${oldPivot.y / BOAT_ATLAS.height * h}px`;
-                  old.style.transform = `translate(${oldAnchor.x}px, ${oldAnchor.y}px) rotate(${oldRotation}rad)`;
-                  old.style.opacity = String(1 - blend);
-                  old.style.display = 'block';
-                  trTilt.style.opacity = String(blend);
-                } else {
-                  if (old) old.style.display = 'none';
-                  boatView.previous = null;
-                  trTilt.style.opacity = '1';
-                }
-              } else {
-                boatView = null;
-                if (boatPreviousRef.current) boatPreviousRef.current.style.display = 'none';
-                trTilt.style.transform = '';
-                trTilt.style.transformOrigin = '';
-                trTilt.style.opacity = '';
-                trBtn.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -74%)`;
-              }
+              trBtn.style.opacity = '0';
+              trBtn.style.pointerEvents = 'none';
             }
-            trBtn.style.opacity = '1';
-            trBtn.style.pointerEvents = isStaticStop ? 'none' : 'auto';
-            // Keep the route caption and geographic labels from crossing the traveler.
-            placedBoxes.push({ x1: sx - 30, y1: sy - 55, x2: sx + 30, y2: sy + 6 });
-          } else {
-            trBtn.style.opacity = '0';
-            trBtn.style.pointerEvents = 'none';
           }
-        } else {
+        }
+      } else {
+        if (trBtn) {
           trBtn.style.opacity = '0';
           trBtn.style.pointerEvents = 'none';
         }
@@ -1568,8 +1806,8 @@ function TerrainMap({
       for (const item of bundle.coreCitiesRef) {
         const btn = coreCityLabelElsRef.current.get(item.entry.id);
         if (!btn) continue;
-        const modelTop = visibleLandmarkForPlace(cityModel, item.entry)
-          ? Number(cityModel!.userData.labelHeight) : null;
+        const cityModel = visibleLandmarkModelForPlace(bundle.landmarks.models.values(), item.entry);
+        const modelTop = cityModel ? Number(cityModel.userData.labelHeight) : null;
         tmpProj.set(item.wx, modelTop ?? item.elev + 0.35, item.wz).project(camera);
         if (tmpProj.z > 1) {
           btn.style.opacity = '0';
@@ -1722,14 +1960,18 @@ function TerrainMap({
       renderer.domElement.removeEventListener('pointermove', handlePointerMove);
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
       renderer.domElement.removeEventListener('pointerup', handlePointerUp);
+      renderer.domElement.removeEventListener('dblclick', handleDoubleClick);
       renderer.domElement.removeEventListener('pointerleave', clearHover);
       renderer.domElement.removeEventListener('pointercancel', clearHover);
       window.removeEventListener('blur', clearHover);
       controls.dispose();
       renderer.domElement.removeEventListener('webglcontextlost', onFailure);
       surface.dispose();
+      skiff.dispose();
+      clearObjects(skiffScene);
       base.dispose();
       contextTexture.dispose();
+      bundle.landmarks.dispose();
       clearObjects(scene);
       renderer.dispose();
       if (renderer.domElement.parentNode === el) {
@@ -1800,13 +2042,13 @@ function TerrainMap({
 
     for (const { entry, wx, wz, elev } of allStarLandmarks) {
       const glyphGroup = createCartographicGlyph(entry.category);
-      const glyphBaseY = elev + 0.115;
+      const glyphBaseY = elev + 0.032;
       glyphGroup.position.set(wx, glyphBaseY, wz);
       glyphGroup.userData = { provinceName: entry.province, baseY: glyphBaseY };
 
       // Invisible generous hit disc for effortless pointer picking (visual small, hit area large)
       const hitDisc = new THREE.Mesh(hitGeo, hitMat);
-      const hitBaseY = elev + 0.13;
+      const hitBaseY = elev + 0.04;
       hitDisc.rotation.x = -Math.PI / 2;
       hitDisc.position.set(wx, hitBaseY, wz);
       hitDisc.userData = {
@@ -1840,43 +2082,32 @@ function TerrainMap({
     if (bundle) bundle.starsGroup.visible = showStars;
   }, [showStars, geo]);
 
-  // Only the focused place gets its model; nationwide and province overviews stay uncluttered.
   useEffect(() => {
     const bundle = sceneBundleRef.current;
-    if (!bundle) return;
-    const selected = mappedPlaces.find(item => item.place.id === selectedPlaceId)?.place;
-    const target = traceTarget ?? (!traceRegion && !journey?.overview && poemFocus?.mode !== 'country' ? selected : null);
-    const landmark = mapLandmarkForPlace(target);
-    if (!landmark || !target) return;
-    let cancelled = false;
-    let mounted: THREE.Group | null = null;
-    void landmark.load().then(model => {
-      if (cancelled || sceneBundleRef.current !== bundle) { clearObjects(model); return; }
-      const [x, z] = lngLatToWorldXZ(target!.lng!, target!.lat!);
-      landmark.seat(model, x, z, terrain.at);
-      model.userData.landmarkId = landmark.id;
-      model.userData.maxDistance = landmark.maxDistance;
-      model.visible = false;
-      bundle.scene.add(model);
-      bundle.landmarkModel = model;
-      mounted = model;
-    }).catch(() => { /* Keep the existing geographic marker if the optional model cannot load. */ });
-    return () => {
-      cancelled = true;
-      if (mounted) {
-        bundle.scene.remove(mounted);
-        if (bundle.landmarkModel === mounted) bundle.landmarkModel = null;
-        clearObjects(mounted);
-      }
-    };
-  }, [selectedPlaceId, mappedPlaces, traceTarget, traceRegion, journey?.overview, poemFocus?.mode, terrain, geo]);
+    bundle?.landmarks.reconcile(modelTargets);
+  }, [modelTargets, terrain, geo, overview, surroundings, context]);
 
   // Build terrain-profile routes with screen-space strokes + landmark pins
   useEffect(() => {
     const bundle = sceneBundleRef.current;
     if (!bundle) return;
 
-    const prevTraveler = bundle.activeTraveler;
+    const livePrevTraveler = bundle.activeTraveler;
+    if (livePrevTraveler) {
+      lastTravelerSnapshotRef.current = {
+        routeKey: livePrevTraveler.routeKey,
+        holdAtStart: livePrevTraveler.holdAtStart,
+        progress: livePrevTraveler.progress,
+        readyDelay: livePrevTraveler.readyDelay,
+        gait: livePrevTraveler.gait,
+        stridePhase: livePrevTraveler.stridePhase,
+        strokePhase: livePrevTraveler.strokePhase,
+        facing: livePrevTraveler.facing,
+        heading: livePrevTraveler.heading,
+        turnSpeed: livePrevTraveler.turnSpeed,
+      };
+    }
+    const prevTraveler = livePrevTraveler ?? lastTravelerSnapshotRef.current;
     clearObjects(bundle.overlayGroup);
     bundle.activeTraveler = null;
     bundle.activeRouteMidPos = null;
@@ -1913,6 +2144,9 @@ function TerrainMap({
       return line;
     };
 
+    // The shared berth calculation uses the oriented hull, with the same zoom limits as rendering.
+    const activeMooringClearance = SKIFF_MOORING_CLEARANCE;
+
     // Routes sample the same DEM triangles as the ground below them.
     routes.forEach((route) => {
       if (poemFocus && poemFocus.mode !== 'verse') return;
@@ -1936,7 +2170,16 @@ function TerrainMap({
       const distance = Math.hypot(to.wx - from.wx, to.wz - from.wz);
       if (distance < 0.001) return;
       const mode = classifyRouteTravelMode(route, from.place, to.place);
-      const builtRoute = buildTerrainAwareRoute(from, to, mode, terrain, water, lngLatToWorldXZ);
+      const builtRoute = buildTerrainAwareRoute(
+        from,
+        to,
+        mode,
+        terrain,
+        water,
+        lngLatToWorldXZ,
+        landmarkObstacles,
+        activeMooringClearance,
+      );
       const { profilePts, curve, elevation } = builtRoute;
       const curveLen = Math.max(distance, curve.getLength());
 
@@ -2010,6 +2253,7 @@ function TerrainMap({
             lastElapsed: null,
             baseDuration,
             mode,
+            skiffMaxScale: landmarkObstacles.length ? SKIFF_BERTH_MAX_SCALE : undefined,
             gait: preservedGait,
             stridePhase: sameRoute ? prevTraveler.stridePhase : 0,
             strokePhase: sameRoute ? prevTraveler.strokePhase : 0,
@@ -2058,7 +2302,9 @@ function TerrainMap({
     ) {
       const firstStop = mappedPlaces[0];
       if (firstStop) {
-        const point = new THREE.Vector3(firstStop.wx, firstStop.elev + 0.24, firstStop.wz);
+        const site = landmarkObstacles.find(s => s.id === mapLandmarkForPlace(firstStop.place)?.id);
+        const standing = site ? landmarkStandingPoint(site, 0.36) : new THREE.Vector2(firstStop.wx, firstStop.wz);
+        const point = new THREE.Vector3(standing.x, terrain.at(standing.x, standing.y) + 0.14, standing.y);
         const metres = terrain.metres(firstStop.wx, firstStop.wz);
         bundle.activeTraveler = {
           routeKey: `stop:${firstStop.place.id}`,
@@ -2115,22 +2361,42 @@ function TerrainMap({
           ? new THREE.Color(0x9c3426)
           : new THREE.Color(MINERAL_COLOR[place.category]);
 
-      // Flush base seal dot & crisp parchment halo on DEM terrain
+      // Flush base seal dot & crisp parchment halo on DEM terrain (depthWrite: false so flat
+      // cartographic floor discs never punch holes into the 3D skiff above them).
       const baseOuter = new THREE.Mesh(
         new THREE.CircleGeometry(isSelected ? 0.25 : 0.18, 24),
-        new THREE.MeshBasicMaterial({ color: 0xfbf7ec, side: THREE.DoubleSide }),
+        new THREE.MeshBasicMaterial({
+          color: 0xfbf7ec,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+        }),
       );
       baseOuter.rotation.x = -Math.PI / 2;
-      baseOuter.position.set(wx, elev + 0.115, wz);
+      baseOuter.position.set(wx, elev + 0.045, wz);
+      baseOuter.renderOrder = 6;
+      baseOuter.userData.isPlaceDisc = true;
+      baseOuter.userData.isPrimaryDisc = true;
+      baseOuter.userData.isSelectedDisc = isSelected;
       baseOuter.userData.landmarkFallbackId = mapLandmarkForPlace(place)?.id;
       bundle.overlayGroup.add(baseOuter);
 
       const baseDot = new THREE.Mesh(
         new THREE.CircleGeometry(isSelected ? 0.16 : 0.11, 24),
-        new THREE.MeshBasicMaterial({ color: accentColor, side: THREE.DoubleSide }),
+        new THREE.MeshBasicMaterial({
+          color: accentColor,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -3,
+        }),
       );
       baseDot.rotation.x = -Math.PI / 2;
-      baseDot.position.set(wx, elev + 0.119, wz);
+      baseDot.position.set(wx, elev + 0.05, wz);
+      baseDot.renderOrder = 7;
+      baseDot.userData.isPlaceDisc = true;
+      baseDot.userData.isSelectedDisc = isSelected;
       baseDot.userData.landmarkFallbackId = mapLandmarkForPlace(place)?.id;
       bundle.overlayGroup.add(baseDot);
 
@@ -2141,10 +2407,14 @@ function TerrainMap({
           side: THREE.DoubleSide,
           transparent: true,
           opacity: 0.42,
+          depthWrite: false,
         });
         const ring = new THREE.Mesh(ringGeo, ringMat);
         ring.rotation.x = -Math.PI / 2;
-        ring.position.set(wx, elev + 0.122, wz);
+        ring.position.set(wx, elev + 0.054, wz);
+        ring.renderOrder = 8;
+        ring.userData.isPlaceDisc = true;
+        ring.userData.isSelectedDisc = true;
         ring.userData.landmarkFallbackId = mapLandmarkForPlace(place)?.id;
         bundle.overlayGroup.add(ring);
         bundle.pulseRing = ring;
@@ -2169,19 +2439,33 @@ function TerrainMap({
           side: THREE.DoubleSide,
           transparent: true,
           opacity: 0.78,
+          depthWrite: false,
         }),
       );
       traceOuter.rotation.x = -Math.PI / 2;
-      traceOuter.position.set(twx, telev + 0.14, twz);
+      traceOuter.position.set(twx, telev + 0.06, twz);
+      traceOuter.renderOrder = 8;
+      traceOuter.userData.isPlaceDisc = true;
+      traceOuter.userData.isSelectedDisc = true;
       traceOuter.userData.landmarkFallbackId = mapLandmarkForPlace(traceTarget)?.id;
       bundle.overlayGroup.add(traceOuter);
 
       const traceCore = new THREE.Mesh(
         new THREE.CircleGeometry(0.18, 24),
-        new THREE.MeshBasicMaterial({ color: 0x9c3426, side: THREE.DoubleSide }),
+        new THREE.MeshBasicMaterial({
+          color: 0x9c3426,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -3,
+        }),
       );
       traceCore.rotation.x = -Math.PI / 2;
-      traceCore.position.set(twx, telev + 0.145, twz);
+      traceCore.position.set(twx, telev + 0.064, twz);
+      traceCore.renderOrder = 9;
+      traceCore.userData.isPlaceDisc = true;
+      traceCore.userData.isPrimaryDisc = true;
+      traceCore.userData.isSelectedDisc = true;
       traceCore.userData.landmarkFallbackId = mapLandmarkForPlace(traceTarget)?.id;
       bundle.overlayGroup.add(traceCore);
       bundle.pulseRing = traceOuter;
@@ -2200,25 +2484,54 @@ function TerrainMap({
     activeRouteMatches,
     primaryActiveRoute,
     visibleJourneyStopIds,
+    landmarkObstacles,
   ]);
 
   const focus = mappedPlaces.find((p) => p.place.id === selectedPlaceId) ?? mappedPlaces[0];
-  const getFramingOpts = () => {
+  const getFramingOpts = (tiltDeg = 25) => {
     const w = Math.max(containerRef.current?.clientWidth ?? 1200, 300);
     return {
       rightOccludedRatio: computeRightOccluded(w, rightInsetRef.current),
       fillX: 0.92,
       fillY: 0.88,
+      useViewOffset: true,
+      tiltDeg,
     };
   };
 
-  const shiftedTarget = (wx: number, elev: number, wz: number, distance: number) => {
+  const fitMapPoints = (
+    bundle: NonNullable<typeof sceneBundleRef.current>, points: THREE.Vector3[],
+    tiltDeg: number, walkingLeg = false,
+  ) => {
+    const tr = bundle.activeTraveler;
+    const opts = getFramingOpts(tiltDeg);
+    const view = walkingLeg && tr?.mode === 'walker' && !tr.routeKey.startsWith('stop:')
+      ? routeFacingMapView(bundle.camera.aspect, points, tr.curve, opts)
+      : { ...overviewMapView(bundle.camera.aspect, points, opts), bearingRad: 0 };
+    bundle.isOverview = false;
+    bundle.poemFitPoints = points;
+    bundle.poemFitTiltDeg = tiltDeg;
+    bundle.poemFitBearingRad = view.bearingRad;
+    bundle.flyTarget = { target: view.target, camPos: view.camPos };
+  };
+
+  const focusCurrentStopOnly = () => {
     const bundle = sceneBundleRef.current;
-    const w = Math.max(containerRef.current?.clientWidth ?? 1200, 300);
-    const occluded = computeRightOccluded(w, rightInsetRef.current);
-    const aspect = bundle?.camera.aspect ?? 1.6;
-    const tanX = Math.tan(THREE.MathUtils.degToRad(20)) * aspect;
-    return new THREE.Vector3(wx + occluded * distance * tanX, elev, wz);
+    if (!bundle || !focus) return;
+    bundle.isOverview = false;
+    bundle.poemFitPoints = null;
+    const anchor = new THREE.Vector3(focus.wx, focus.elev, focus.wz);
+    if (mapLandmarkForPlace(focus.place)) {
+      bundle.flyTarget = mapLandmarkFocusView(focus.place, anchor, anchor, terrain.at);
+      return;
+    }
+    const distance = 12.5;
+    bundle.flyTarget = {
+      target: anchor,
+      camPos: anchor
+        .clone()
+        .add(new THREE.Vector3(-distance * 0.12, distance * 0.56, distance * 0.83)),
+    };
   };
 
   const flyToPlace = () => {
@@ -2233,24 +2546,21 @@ function TerrainMap({
           new THREE.Vector3(wx - pad, elev, wz - pad),
           new THREE.Vector3(wx + pad, elev + 1.8, wz + pad),
         ]);
-        bundle.isOverview = false;
-        bundle.poemFitPoints = points;
-        bundle.flyTarget = overviewMapView(bundle.camera.aspect, points, getFramingOpts());
+        fitMapPoints(bundle, points, 47, true);
         return;
       }
     }
     bundle.isOverview = false;
     bundle.poemFitPoints = null;
+    const anchor = new THREE.Vector3(focus.wx, focus.elev, focus.wz);
     if (mapLandmarkForPlace(focus.place) && !journey) {
-      bundle.flyTarget = mapLandmarkFocusView(focus.place, new THREE.Vector3(focus.wx, focus.elev, focus.wz),
-        shiftedTarget(focus.wx, focus.elev, focus.wz, mapLandmarkForPlace(focus.place)!.focusDistance), terrain.at);
+      bundle.flyTarget = mapLandmarkFocusView(focus.place, anchor, anchor, terrain.at);
       return;
     }
     const distance = mappedPlaces.length > 3 ? 23 : 15;
-    const target = shiftedTarget(focus.wx, focus.elev, focus.wz, distance);
     bundle.flyTarget = {
-      target,
-      camPos: target
+      target: anchor,
+      camPos: anchor
         .clone()
         .add(new THREE.Vector3(-distance * 0.12, distance * 0.56, distance * 0.83)),
     };
@@ -2282,7 +2592,11 @@ function TerrainMap({
         camPos: bundle.initialView.camPos.clone(),
       };
     } else if (bundle.poemFitPoints) {
-      bundle.flyTarget = overviewMapView(bundle.camera.aspect, bundle.poemFitPoints, opts);
+      bundle.flyTarget = overviewMapView(bundle.camera.aspect, bundle.poemFitPoints, {
+        ...opts,
+        tiltDeg: bundle.poemFitTiltDeg,
+        bearingRad: bundle.poemFitBearingRad,
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rightInset]);
@@ -2303,9 +2617,7 @@ function TerrainMap({
         new THREE.Vector3(wx - 2.0, elev, wz - 2.0),
         new THREE.Vector3(wx + 2.0, elev + 1.8, wz + 2.0),
       ]);
-      bundle.isOverview = false;
-      bundle.poemFitPoints = points;
-      bundle.flyTarget = overviewMapView(bundle.camera.aspect, points, getFramingOpts());
+      fitMapPoints(bundle, points, 25);
       return;
     }
     if (lastJourneyOverviewKey.current !== null && journey && !journey.overview) {
@@ -2350,20 +2662,19 @@ function TerrainMap({
     if (traceTarget) {
       const [wx, wz] = lngLatToWorldXZ(traceTarget.lng, traceTarget.lat);
       const elev = terrain.at(wx, wz);
+      const anchor = new THREE.Vector3(wx, elev, wz);
       if (mapLandmarkForPlace(traceTarget)) {
         bundle.isOverview = false;
         bundle.poemFitPoints = null;
-        bundle.flyTarget = mapLandmarkFocusView(traceTarget, new THREE.Vector3(wx, elev, wz),
-          shiftedTarget(wx, elev, wz, mapLandmarkForPlace(traceTarget)!.focusDistance), terrain.at);
+        bundle.flyTarget = mapLandmarkFocusView(traceTarget, anchor, anchor, terrain.at);
         return;
       }
       const distance = 17;
-      const target = shiftedTarget(wx, elev, wz, distance);
       bundle.isOverview = false;
       bundle.poemFitPoints = null;
       bundle.flyTarget = {
-        target,
-        camPos: target
+        target: anchor,
+        camPos: anchor
           .clone()
           .add(new THREE.Vector3(-distance * 0.12, distance * 0.56, distance * 0.83)),
       };
@@ -2381,9 +2692,7 @@ function TerrainMap({
           }),
         );
         if (points.length) {
-          bundle.isOverview = false;
-          bundle.poemFitPoints = points;
-          bundle.flyTarget = overviewMapView(bundle.camera.aspect, points, getFramingOpts());
+          fitMapPoints(bundle, points, 25);
         }
       }
     } else if (journey?.overview && mappedPlaces.length) {
@@ -2391,8 +2700,7 @@ function TerrainMap({
         new THREE.Vector3(wx - 2.0, elev, wz - 2.0),
         new THREE.Vector3(wx + 2.0, elev + 1.8, wz + 2.0),
       ]);
-      bundle.poemFitPoints = points;
-      bundle.flyTarget = overviewMapView(bundle.camera.aspect, points, getFramingOpts());
+      fitMapPoints(bundle, points, 25);
     } else if (poemFocus?.mode === 'country' && !journey) {
       restoreCountryView(bundle);
     } else if ((!poemFocus || journey) && focus) {
@@ -2405,8 +2713,7 @@ function TerrainMap({
           new THREE.Vector3(wx - padding, elev, wz - padding),
           new THREE.Vector3(wx + padding, elev + 1.8, wz + padding),
         ]);
-        bundle.poemFitPoints = points;
-        bundle.flyTarget = overviewMapView(bundle.camera.aspect, points, getFramingOpts());
+        fitMapPoints(bundle, points, 47, poemFocus.mode === 'verse');
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2435,10 +2742,10 @@ function TerrainMap({
     if (!targets.length) return;
     if (targets.length === 1 && poemFocus.mode === 'place' && mapLandmarkForPlace(targets[0].place)) {
       const { wx, wz, elev } = targets[0];
+      const anchor = new THREE.Vector3(wx, elev, wz);
       bundle.isOverview = false;
       bundle.poemFitPoints = null;
-      bundle.flyTarget = mapLandmarkFocusView(targets[0].place, new THREE.Vector3(wx, elev, wz),
-        shiftedTarget(wx, elev, wz, mapLandmarkForPlace(targets[0].place)!.focusDistance), terrain.at);
+      bundle.flyTarget = mapLandmarkFocusView(targets[0].place, anchor, anchor, terrain.at);
       lastPoemFocus.current = poemFocus.key;
       return;
     }
@@ -2447,9 +2754,7 @@ function TerrainMap({
       new THREE.Vector3(wx - padding, elev, wz - padding),
       new THREE.Vector3(wx + padding, elev + 1.8, wz + padding),
     ]);
-    bundle.isOverview = false;
-    bundle.poemFitPoints = points;
-    bundle.flyTarget = overviewMapView(bundle.camera.aspect, points, getFramingOpts());
+    fitMapPoints(bundle, points, 47, poemFocus.mode === 'verse');
     lastPoemFocus.current = poemFocus.key;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [poemFocus, mappedPlaces, geo, traceTarget, traceRegion]);
@@ -2551,8 +2856,21 @@ function TerrainMap({
                 aria-current={isSelected ? 'step' : undefined}
                 onClick={() => {
                   onManualInteraction?.();
-                  if (isSelected && !poemFocus) flyToPlace();
-                  else onSelectPlace(place.id);
+                  if (traceTarget || traceRegion || !isSelected || poemFocus) {
+                    onSelectPlace(place.id);
+                    return;
+                  }
+                  const bundle = sceneBundleRef.current;
+                  const item = mappedPlaces.find((p) => p.place.id === place.id);
+                  if (bundle && item) {
+                    const distFromAnchor = Math.hypot(
+                      bundle.controls.target.x - item.wx,
+                      bundle.controls.target.z - item.wz,
+                    );
+                    if (distFromAnchor > 1.8) {
+                      focusCurrentStopOnly();
+                    }
+                  }
                 }}
                 onMouseEnter={() => setHoveredPlaceId(place.id)}
                 onMouseLeave={() => setHoveredPlaceId((prev) => (prev === place.id ? null : prev))}
@@ -2635,17 +2953,11 @@ function TerrainMap({
           type="button"
           className={styles.routeTraveler}
           style={{ opacity: 0, pointerEvents: 'none' }}
-          onClick={replayTraveler}
-          aria-label="重走当前诗词路线"
-          title="点击重走此段行迹"
+          tabIndex={-1}
+          aria-hidden="true"
         >
           <span ref={travelerShellRef} className={styles.travelerShell} data-occluded="false">
             <span ref={travelerShadowRef} className={styles.travelerShadow} aria-hidden="true" />
-            <div ref={boatPreviousRef} className={styles.boatPrevious} aria-hidden="true" style={{ display: 'none' }}>
-              <div className={styles.travelerViewport} data-renderer="boat-directional-previous">
-                <img src={BOAT_ATLAS.src} alt="" className={styles.travelerSheetImg} draggable={false} />
-              </div>
-            </div>
             <div ref={travelerFlipRef} className={styles.travelerFlip} data-facing="right">
               <div ref={travelerTiltRef} className={styles.travelerTilt} data-posture="level">
                 <div ref={travelerViewportRef} className={styles.travelerViewport} data-anim="idle">
@@ -2657,8 +2969,6 @@ function TerrainMap({
                     onError={(event) => {
                       if (event.currentTarget.getAttribute('src') === TRAVELER_ATLAS.src) {
                         travelerAtlasAvailableRef.current = false;
-                      } else if (event.currentTarget.getAttribute('src') === BOAT_ATLAS.src) {
-                        boatAtlasAvailableRef.current = false;
                       }
                     }}
                     draggable={false}
@@ -2682,6 +2992,7 @@ function TerrainMap({
               color: journey?.stops[selectedPlaceId ?? '']?.color,
             }}
             onClick={replayTraveler}
+            aria-label="重走当前诗词路线"
             title="点击重走此段路线"
           >
             {activeRouteLabelText}
@@ -2694,7 +3005,7 @@ function TerrainMap({
         {/* Floating tooltip for hovered 3D ambient landmark */}
         <div ref={provinceTipRef} className={styles.provinceTooltip} style={{ opacity: 0 }} aria-hidden="true">
           <strong ref={provinceTipNameRef} />
-          <span>点击查看诗词与景点</span>
+          <span>双击查看诗词与景点</span>
         </div>
         <div ref={hoveredStarTipRef} className={styles.starTooltip} style={{ opacity: 0 }}>
           {hoveredStar ? `${hoveredStar.name}（今${hoveredStar.modernName}）` : ''}

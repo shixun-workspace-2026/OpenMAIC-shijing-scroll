@@ -82,6 +82,7 @@ export function splitParagraphs(raw: string): string[] {
 export async function lookupPoetryCompanion(input: {
   title: string;
   author?: string;
+  strictAuthor?: boolean;
 }): Promise<PoetryCompanionData> {
   const cleanedTitle = cleanCompanionTitle(input.title || '');
   const { dynasty: parsedDynasty, author: cleanedAuthor } = cleanCompanionAuthor(
@@ -139,7 +140,10 @@ export async function lookupPoetryCompanion(input: {
       row = annotationResult.rows[0];
 
       // If no exact author-matched annotation was found, retry title-only match
-      if (!row && normalizedTitle && normalizedAuthor) {
+      // unless strictAuthor is requested for a known poet (prevents cross-poet same-title collisions).
+      const hasKnownAuthor =
+        Boolean(normalizedAuthor) && cleanedAuthor !== '佚名' && cleanedAuthor !== '未署名';
+      if (!row && normalizedTitle && normalizedAuthor && !(input.strictAuthor && hasKnownAuthor)) {
         const titleOnly = await pool
           .query<AnnotationRow>(
             `
@@ -198,9 +202,15 @@ export async function lookupPoetryCompanion(input: {
   }
 
   // Fallback to built-in curated catalog notes if DB had no annotation row
-  const curated = catalogPoems.find(
-    (item) => normalizePoetryQuery(item.title) === normalizedTitle,
-  );
+  const hasKnownAuthor =
+    Boolean(normalizedAuthor) && cleanedAuthor !== '佚名' && cleanedAuthor !== '未署名';
+  const curated = catalogPoems.find((item) => {
+    if (normalizePoetryQuery(item.title) !== normalizedTitle) return false;
+    if (input.strictAuthor && hasKnownAuthor) {
+      return normalizePoetryQuery(item.author).includes(normalizedAuthor);
+    }
+    return true;
+  });
 
   const notes = row?.remark
     ? parseRemarkToNotes(row.remark)

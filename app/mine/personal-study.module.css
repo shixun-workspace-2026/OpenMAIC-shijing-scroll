@@ -32,10 +32,11 @@
 .masthead {
   position: relative;
   isolation: isolate;
-  overflow: hidden;
   padding: clamp(1.75rem, 3.6vw, 3rem) var(--shijing-content-gutter, clamp(1rem, 5vw, 4rem))
     clamp(1.35rem, 2.5vw, 2rem);
 }
+
+.masthead:has(.accountMenu[open]) { z-index: 2 }
 
 .masthead::after {
   content: '';
@@ -437,6 +438,26 @@
   color: var(--study-seal);
   background: #fffdf7;
 }
+
+.accountMenu { position: relative; z-index: 3 }
+.accountMenu > summary { list-style: none }
+.accountMenu > summary::-webkit-details-marker { display: none }
+.accountMenu[open] > summary { border-color: var(--study-hairline-strong); color: var(--study-seal) }
+.accountMenu > summary:focus-visible { outline: 2px solid var(--shijing-moss); outline-offset: 3px }
+.accountOptions {
+  position: absolute;
+  inset: calc(100% + .5rem) 0 auto auto;
+  display: grid;
+  gap: .25rem;
+  width: max-content;
+  min-width: 8.5rem;
+  padding: .4rem;
+  border: 1px solid var(--study-hairline);
+  border-radius: .85rem;
+  background: var(--shijing-panel);
+  box-shadow: 0 10px 34px rgb(55 42 23 / 14%);
+}
+.accountOptions .quietAction { width: 100%; border-color: transparent; background: transparent }
 
 /* Main Content Container */
 .container {

@@ -54,6 +54,7 @@ function ScrollPanel({ src, index }: { src: string; index: number }) {
   const slot = useRef<HTMLDivElement>(null);
   const [requested, request] = useState(false);
   useEffect(() => {
+    if (index === 0) return;
     const node = slot.current;
     if (!node) return;
     const observer = new IntersectionObserver(([entry]) => {
@@ -63,10 +64,10 @@ function ScrollPanel({ src, index }: { src: string; index: number }) {
     }, { threshold: 0.01 });
     observer.observe(node);
     return () => observer.disconnect();
-  }, []);
+  }, [index]);
   return (
     <div ref={slot} className={styles.panel}>
-      {requested && (
+      {(index === 0 || requested) && (
         <Image
           src={src}
           alt=""
@@ -79,6 +80,7 @@ function ScrollPanel({ src, index }: { src: string; index: number }) {
             const original = '/poetry/scroll/ink/panel-' + String(index + 1).padStart(2, '0') + '.webp';
             if (image.getAttribute('src') !== original) image.src = original;
           }}
+          loading={index === 0 ? 'lazy' : 'eager'}
           data-scroll-panel={index + 1}
         />
       )}

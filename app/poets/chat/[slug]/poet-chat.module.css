@@ -331,6 +331,8 @@
   color: #8b3027;
 }
 
+.error a { color: inherit; text-decoration: underline; text-underline-offset: .2em; }
+
 .error button {
   font-weight: 650;
   text-decoration: underline;

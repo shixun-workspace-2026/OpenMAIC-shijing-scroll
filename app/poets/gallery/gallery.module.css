@@ -54,7 +54,7 @@
   transition: color 180ms ease, filter 220ms ease, transform 220ms cubic-bezier(.22, .68, .28, 1), opacity 260ms ease;
   animation: labelReveal 560ms cubic-bezier(.22, .68, .28, 1) calc(var(--order, 0) * 55ms + 80ms) both;
 }
-.longLabel { font-size: clamp(21px, 2.35vw, 36px); -webkit-text-stroke-width: 2.3px }
+.longLabel { left: max(var(--x), 11%); font-size: clamp(21px, 2.35vw, 36px); -webkit-text-stroke-width: 2.3px }
 .label:is(:hover, :focus-visible) {
   color: #fff6dc;
   transform: translate(-50%, -54%) scale(1.06);
@@ -193,12 +193,14 @@
 .fields input:not([type='hidden']), .fields select {
   min-inline-size: 0;
   min-block-size: 44px;
-  padding-inline: .55rem;
-  background: var(--shijing-panel);
-  border: 1px solid var(--shijing-rule);
-  border-radius: .2rem;
+  padding-inline: .7rem;
+  background: var(--select-field);
+  border: 1px solid var(--select-border);
+  border-radius: .55rem;
+  font: 400 .92rem/1.4 var(--shijing-ui-font);
 }
-.fields input { width: 100% }
+.fields input { width: 100%; border-radius: 999px }
+.fields :is(input, select, button):focus-visible { outline: 2px solid var(--shijing-moss); outline-offset: 2px }
 .fields input::placeholder { color: var(--shijing-muted); opacity: 1 }
 .fields button {
   display: inline-flex;
@@ -210,7 +212,7 @@
   background: var(--shijing-moss);
   color: var(--shijing-panel);
   border: 1px solid transparent;
-  border-radius: .2rem;
+  border-radius: 999px;
   cursor: pointer;
 }
 .fields button:hover { background: var(--shijing-moss-hover) }

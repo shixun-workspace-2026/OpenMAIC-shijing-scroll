@@ -138,5 +138,15 @@ export default function config(phase: string): NextConfig {
         'ask them to make this change.',
     );
   }
+  if (phase === PHASE_PRODUCTION_BUILD && process.env.SHIJING_LOW_MEMORY_BUILD === '1') {
+    return {
+      ...nextConfig,
+      experimental: {
+        ...nextConfig.experimental,
+        cpus: 2,
+        webpackMemoryOptimizations: true,
+      },
+    };
+  }
   return nextConfig;
 }

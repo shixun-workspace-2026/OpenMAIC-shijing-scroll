@@ -18,14 +18,11 @@ import { isPBLRoleSession } from '@/lib/pbl/v3/session-kind';
 import { isRetiredStoredOwner, retiredCredentialCookies } from '@/lib/persistence/owner-merges';
 import { resolveSetCookies } from '@/lib/server/identity/set-cookie';
 
+import { OWNER_EVENT_POLL_INTERVAL_MS, SSE_HEARTBEAT_INTERVAL_MS, OWNER_EVENT_REPLAY_LIMIT } from '@/lib/server/event-stream-timing';
+
 export const runtime = 'nodejs';
 // The 25s heartbeat keeps this sparse stream active through idle periods.
 
-// LISTEN/NOTIFY supplies low latency. This is deliberately retained as a
-// correctness fallback because NOTIFY is lossy across listener disconnects.
-export const OWNER_EVENT_POLL_INTERVAL_MS = 30_000;
-export const SSE_HEARTBEAT_INTERVAL_MS = 25_000;
-export const OWNER_EVENT_REPLAY_LIMIT = 1_000;
 const BACKLOG_PAGE = 500;
 
 function parseLastEventId(value: string | null): bigint {

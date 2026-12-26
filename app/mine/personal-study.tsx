@@ -13,6 +13,7 @@ import {
   BookOpen,
   Camera,
   Check,
+  ChevronDown,
   Copy,
   Eye,
   EyeOff,
@@ -773,32 +774,39 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
                         </span>
                       )}
                     </ShijingLink>
-                    <button
-                      type="button"
-                      className={styles.quietAction}
-                      onClick={() => setProfileEditorOpen(true)}
-                    >
-                      <UserPen size={14} />
-                      个人信息
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.quietAction}
-                      onClick={() => setSecurityOpen(true)}
-                    >
-                      <KeyRound size={14} />
-                      修改密码
-                    </button>
-                    <ShijingAuthMenu compact hideAvatar triggerLabel="切换账号" />
-                    <button
-                      type="button"
-                      className={styles.quietAction}
-                      onClick={() => void signOut()}
-                      disabled={loggingOut}
-                    >
-                      <LogOut size={14} />
-                      {loggingOut ? '退出中…' : '退出'}
-                    </button>
+                    <details className={styles.accountMenu}>
+                      <summary className={styles.quietAction}>
+                        账号管理 <ChevronDown size={14} aria-hidden="true" />
+                      </summary>
+                      <div className={styles.accountOptions}>
+                        <button
+                          type="button"
+                          className={styles.quietAction}
+                          onClick={() => setProfileEditorOpen(true)}
+                        >
+                          <UserPen size={14} />
+                          个人信息
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.quietAction}
+                          onClick={() => setSecurityOpen(true)}
+                        >
+                          <KeyRound size={14} />
+                          修改密码
+                        </button>
+                        <ShijingAuthMenu compact hideAvatar triggerLabel="切换账号" />
+                        <button
+                          type="button"
+                          className={styles.quietAction}
+                          onClick={() => void signOut()}
+                          disabled={loggingOut}
+                        >
+                          <LogOut size={14} />
+                          {loggingOut ? '退出中…' : '退出'}
+                        </button>
+                      </div>
+                    </details>
                   </>
                 ) : (
                   <ShijingAuthMenu compact hideAvatar triggerLabel="登录 / 注册" />

@@ -38,12 +38,8 @@ vi.mock('@/lib/server/agent-runtime/event-notify-bus', () => ({
   }),
 }));
 
-import {
-  GET,
-  OWNER_EVENT_POLL_INTERVAL_MS,
-  OWNER_EVENT_REPLAY_LIMIT,
-  SSE_HEARTBEAT_INTERVAL_MS,
-} from '@/app/api/agent/owner-events/route';
+import { GET } from '@/app/api/agent/owner-events/route';
+import { OWNER_EVENT_POLL_INTERVAL_MS, SSE_HEARTBEAT_INTERVAL_MS, OWNER_EVENT_REPLAY_LIMIT } from '@/lib/server/event-stream-timing';
 
 function call(lastEventId?: { header?: string; query?: string }) {
   const query = lastEventId?.query ? `?lastEventId=${lastEventId.query}` : '';

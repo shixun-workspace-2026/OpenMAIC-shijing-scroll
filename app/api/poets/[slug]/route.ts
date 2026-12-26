@@ -41,6 +41,10 @@ function fail(headers: Headers, status: number, error: string) {
   return Response.json({ error }, { status, headers });
 }
 
+function modelUnavailable(headers: Headers) {
+  return fail(headers, 503, '当前无法使用诗人对谈模型。你可以保留问题，先读诗人的作品。');
+}
+
 function resolvedModelLabel(resolved: { providerId?: string; modelId?: string }): string {
   if (resolved.providerId && resolved.modelId) return `${resolved.providerId}:${resolved.modelId}`;
   return resolved.modelId || resolved.providerId || '';
@@ -110,10 +114,10 @@ export async function POST(request: NextRequest, { params }: Params) {
     try {
       resolved = await resolveModel({ stage: 'chat-adapter' });
     } catch {
-      return fail(headers, 503, '诗友对谈服务暂时忙碌，请稍后再试。');
+      return modelUnavailable(headers);
     }
     if (isProviderKeyRequired(resolved.providerId) && !resolved.apiKey) {
-      return fail(headers, 503, '诗友对谈服务暂未就绪，请稍后再试。');
+      return modelUnavailable(headers);
     }
 
     const traceId = createAiTraceId();

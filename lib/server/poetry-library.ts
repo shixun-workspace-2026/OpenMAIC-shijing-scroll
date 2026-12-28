@@ -19,44 +19,100 @@ import { normalizePoetryQuery } from '@/lib/poetry/normalize-query';
 export { normalizePoetryQuery } from '@/lib/poetry/normalize-query';
 
 
+const FACET_CACHE_TTL_MS = 30 * 60_000;
+const STATS_CACHE_TTL_MS = 30 * 60_000;
+const SEARCH_CACHE_TTL_MS = 15 * 60_000;
+const SEARCH_CACHE_MAX_ENTRIES = 128;
+
 let facetCache: { expires: number; dynasties: string[]; genres: string[] } | undefined;
+let facetInflight: Promise<{ expires: number; dynasties: string[]; genres: string[] }> | undefined;
 export async function readPoetryFacets() {
   if (facetCache && facetCache.expires > Date.now()) return facetCache;
-  const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
-  const { rows } = await pool.query<{ dynasty: string | null; genre: string | null }>(
-    'SELECT dynasty, genre FROM poetry_library GROUP BY GROUPING SETS ((dynasty), (genre))',
-  );
-  facetCache = {
-    expires: Date.now() + 60_000,
-    dynasties: rows
-      .flatMap((row) => (row.dynasty ? [row.dynasty] : []))
-      .sort((a, b) => a.localeCompare(b, 'zh-CN')),
-    genres: rows
-      .flatMap((row) => (row.genre ? [row.genre] : []))
-      .sort((a, b) => a.localeCompare(b, 'zh-CN')),
-  };
-  return facetCache;
+  if (facetInflight) return facetInflight;
+  facetInflight = (async () => {
+    const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
+    const { rows } = await pool.query<{ dynasty: string | null; genre: string | null }>(
+      'SELECT dynasty, genre FROM poetry_library GROUP BY GROUPING SETS ((dynasty), (genre))',
+    );
+    facetCache = {
+      expires: Date.now() + FACET_CACHE_TTL_MS,
+      dynasties: rows
+        .flatMap((row) => (row.dynasty ? [row.dynasty] : []))
+        .sort((a, b) => a.localeCompare(b, 'zh-CN')),
+      genres: rows
+        .flatMap((row) => (row.genre ? [row.genre] : []))
+        .sort((a, b) => a.localeCompare(b, 'zh-CN')),
+    };
+    return facetCache;
+  })().finally(() => {
+    facetInflight = undefined;
+  });
+  return facetInflight;
 }
 
 let statistics:
   | { expires: number; collections: Array<{ name: string; count: number }> }
   | undefined;
+let statsInflight: Promise<Array<{ name: string; count: number }>> | undefined;
+
+const searchCache = new Map<string, { expires: number; value: PoetrySearchResult }>();
+const searchInflight = new Map<string, Promise<PoetrySearchResult>>();
 
 export function invalidatePoetryLibraryCaches(): void {
   facetCache = undefined;
   statistics = undefined;
+  searchCache.clear();
 }
 
 export async function readPoetryCollectionStats(): Promise<Array<{ name: string; count: number }>> {
   if (statistics && statistics.expires >= Date.now()) {
     return statistics.collections;
   }
-  const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
-  const grouped = await pool.query<{ name: string; count: number }>(
-    'SELECT collection AS name,count(*)::integer AS count FROM poetry_library GROUP BY collection ORDER BY count DESC',
-  );
-  statistics = { expires: Date.now() + 60_000, collections: grouped.rows };
-  return statistics.collections;
+  if (statsInflight) return statsInflight;
+  statsInflight = (async () => {
+    const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
+    const grouped = await pool.query<{ name: string; count: number }>(
+      'SELECT collection AS name,count(*)::integer AS count FROM poetry_library GROUP BY collection ORDER BY count DESC',
+    );
+    statistics = { expires: Date.now() + STATS_CACHE_TTL_MS, collections: grouped.rows };
+    return statistics.collections;
+  })().finally(() => {
+    statsInflight = undefined;
+  });
+  return statsInflight;
+}
+
+function readSearchCache(key: string): PoetrySearchResult | null {
+  const hit = searchCache.get(key);
+  if (!hit) return null;
+  if (hit.expires < Date.now()) {
+    searchCache.delete(key);
+    return null;
+  }
+  // Refresh LRU order
+  searchCache.delete(key);
+  searchCache.set(key, hit);
+  return hit.value;
+}
+
+function writeSearchCache(key: string, value: PoetrySearchResult): void {
+  if (value.total <= 0) return;
+  if (searchCache.size >= SEARCH_CACHE_MAX_ENTRIES) {
+    const oldest = searchCache.keys().next().value;
+    if (oldest !== undefined) searchCache.delete(oldest);
+  }
+  searchCache.set(key, { expires: Date.now() + SEARCH_CACHE_TTL_MS, value });
+}
+
+/**
+ * Background startup warmup so the very first `/poems` visit hits warm in-memory
+ * caches instead of forcing three full-table scans over 800k+ rows on cold boot.
+ */
+export async function warmPoetryLibraryCache(): Promise<void> {
+  if (!process.env.DATABASE_URL?.trim()) return;
+  await readPoetryCollectionStats().catch(() => {});
+  await readPoetryFacets().catch(() => {});
+  await searchPoetryLibrary('', '', 1).catch(() => {});
 }
 
 export async function searchPoetryLibrary(
@@ -72,32 +128,52 @@ export async function searchPoetryLibrary(
     allowDenoise?: boolean;
   } = {},
 ): Promise<PoetrySearchResult> {
-  const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
-  const { terms, normalized } = parseLookup(query);
-  if (query.trim() && !normalized) terms.push('␀');
-  if ((!filters.field || filters.field === 'all') && terms.length === 1 && normalized.length >= 4) {
-    const names = [2, 3, 4]
-      .filter((n) => normalized.length - n >= 2)
-      .flatMap((n) => [normalized.slice(0, n), normalized.slice(-n)]);
-    const possible = await pool.query<{ name: string }>(
-      `SELECT normalized_name AS name FROM poetry_authors WHERE normalized_name=ANY($1::text[]) AND poem_count>0 ORDER BY poem_count DESC LIMIT 1`,
-      [names],
-    );
-    const name = possible.rows[0]?.name;
-    if (name) {
-      const remainder = normalized.startsWith(name)
-        ? normalized.slice(name.length)
-        : normalized.slice(0, -name.length);
-      const lookup = await pool.query(
-        'SELECT id FROM poetry_library WHERE normalized_author=$1 AND normalized_title=$2 LIMIT 1',
-        [name, remainder],
-      );
-      if (lookup.rows.length) terms.splice(0, 1, name, remainder);
-    }
+  const cacheable = !filters.catalog && filters.allowDenoise !== false;
+  const cacheKey = cacheable
+    ? JSON.stringify([
+        query.trim(),
+        collection,
+        page,
+        filters.dynasty ?? '',
+        filters.genre ?? '',
+        filters.field ?? 'all',
+        filters.author ?? '',
+      ])
+    : '';
+  if (cacheable) {
+    const cached = readSearchCache(cacheKey);
+    if (cached) return cached;
+    const inflight = searchInflight.get(cacheKey);
+    if (inflight) return inflight;
   }
-  const pageSize = 12;
-  const result = await pool.query(
-    `
+
+  const runSearch = async (): Promise<PoetrySearchResult> => {
+    const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
+    const { terms, normalized } = parseLookup(query);
+    if (query.trim() && !normalized) terms.push('␀');
+    if ((!filters.field || filters.field === 'all') && terms.length === 1 && normalized.length >= 4) {
+      const names = [2, 3, 4]
+        .filter((n) => normalized.length - n >= 2)
+        .flatMap((n) => [normalized.slice(0, n), normalized.slice(-n)]);
+      const possible = await pool.query<{ name: string }>(
+        `SELECT normalized_name AS name FROM poetry_authors WHERE normalized_name=ANY($1::text[]) AND poem_count>0 ORDER BY poem_count DESC LIMIT 1`,
+        [names],
+      );
+      const name = possible.rows[0]?.name;
+      if (name) {
+        const remainder = normalized.startsWith(name)
+          ? normalized.slice(name.length)
+          : normalized.slice(0, -name.length);
+        const lookup = await pool.query(
+          'SELECT id FROM poetry_library WHERE normalized_author=$1 AND normalized_title=$2 LIMIT 1',
+          [name, remainder],
+        );
+        if (lookup.rows.length) terms.splice(0, 1, name, remainder);
+      }
+    }
+    const pageSize = 12;
+    const result = await pool.query(
+      `
     SELECT id,title,author,dynasty,genre,collection,
       CASE WHEN $10 THEN source_path END AS "sourcePath",
       CASE WHEN $8 IN ('all','verse') AND $3 <> '' THEN (
@@ -139,62 +215,75 @@ export async function searchPoetryLibrary(
       CASE WHEN char_length(normalized_title) >= 2 THEN 0 ELSE 1 END,
       length(title),title,author,id
     LIMIT $4 OFFSET $5`,
-    [
-      terms,
-      collection,
-      normalized,
-      pageSize,
-      (page - 1) * pageSize,
-      filters.dynasty ?? '',
-      filters.genre ?? '',
-      filters.field ?? 'all',
-      normalizePoetryQuery(simplifyLookup(filters.author ?? '')),
-      !!filters.catalog,
-    ],
-  );
-  const collections = await readPoetryCollectionStats();
-  const total = result.rows[0]?.total ?? 0;
+      [
+        terms,
+        collection,
+        normalized,
+        pageSize,
+        (page - 1) * pageSize,
+        filters.dynasty ?? '',
+        filters.genre ?? '',
+        filters.field ?? 'all',
+        normalizePoetryQuery(simplifyLookup(filters.author ?? '')),
+        !!filters.catalog,
+      ],
+    );
+    const collections = await readPoetryCollectionStats();
+    const total = result.rows[0]?.total ?? 0;
 
-  // Layer 2: Fast local oral-phrase denoising when literal lookup returns 0 hits
-  // (e.g. "我想看一个水调歌头的可视版" -> "水调歌头"). Thematic/question queries
-  // skip denoising so they flow cleanly into Layer 3 AI semantic search.
-  if (
-    total === 0 &&
-    query.trim() &&
-    filters.allowDenoise !== false &&
-    (!filters.field || filters.field === 'all')
-  ) {
-    const extraction = extractOralPoetryQuery(query);
-    if (extraction.changed && !extraction.isThematic) {
-      const denoisedResult = await searchPoetryLibrary(extraction.cleaned, collection, page, {
-        ...filters,
-        allowDenoise: false,
-      });
-      if (denoisedResult.total > 0) {
-        return {
-          ...denoisedResult,
-          semantic: {
-            mode: 'denoised',
-            intent: 'specific',
-            summary: `已从提问中提取「${extraction.cleaned}」为你检索`,
-            extractedQuery: extraction.cleaned,
-            suggestedFollowups: ['同主题经典名篇', '画面感更强的', '换成宋词'],
-          },
-        };
+    // Layer 2: Fast local oral-phrase denoising when literal lookup returns 0 hits
+    // (e.g. "我想看一个水调歌头的可视版" -> "水调歌头"). Thematic/question queries
+    // skip denoising so they flow cleanly into Layer 3 AI semantic search.
+    if (
+      total === 0 &&
+      query.trim() &&
+      filters.allowDenoise !== false &&
+      (!filters.field || filters.field === 'all')
+    ) {
+      const extraction = extractOralPoetryQuery(query);
+      if (extraction.changed && !extraction.isThematic) {
+        const denoisedResult = await searchPoetryLibrary(extraction.cleaned, collection, page, {
+          ...filters,
+          allowDenoise: false,
+        });
+        if (denoisedResult.total > 0) {
+          return {
+            ...denoisedResult,
+            semantic: {
+              mode: 'denoised',
+              intent: 'specific',
+              summary: `已从提问中提取「${extraction.cleaned}」为你检索`,
+              extractedQuery: extraction.cleaned,
+              suggestedFollowups: ['同主题经典名篇', '画面感更强的', '换成宋词'],
+            },
+          };
+        }
       }
     }
-  }
 
-  return {
-    poems: result.rows.map(({ total: _total, sourcePath, matchedLine, ...row }) =>
-      filters.catalog ? { ...row, sourcePath, matchedLine } : { ...row, matchedLine },
-    ),
-    total,
-    libraryTotal: collections.reduce((sum, book) => sum + book.count, 0),
-    collections,
-    page,
-    pageSize,
+    return {
+      poems: result.rows.map(({ total: _total, sourcePath, matchedLine, ...row }) =>
+        filters.catalog ? { ...row, sourcePath, matchedLine } : { ...row, matchedLine },
+      ),
+      total,
+      libraryTotal: collections.reduce((sum, book) => sum + book.count, 0),
+      collections,
+      page,
+      pageSize,
+    };
   };
+
+  if (!cacheable) return runSearch();
+  const promise = runSearch()
+    .then((res) => {
+      writeSearchCache(cacheKey, res);
+      return res;
+    })
+    .finally(() => {
+      searchInflight.delete(cacheKey);
+    });
+  searchInflight.set(cacheKey, promise);
+  return promise;
 }
 
 export async function readLibraryPoem(id: string): Promise<LibraryPoem | null> {

@@ -92,10 +92,13 @@ export async function register(): Promise<void> {
   const { validateServerConfig } = await import('@/lib/server/config-validation');
   validateServerConfig();
 
-  // Warm the read-only classical poet directory & featured biographies in the
-  // background so the very first /poets navigation hits warm in-memory caches.
+  // Warm the read-only classical poet directory, featured biographies, and default
+  // /poems browse page in the background so first navigations hit warm RAM caches.
   void import('@/lib/server/poetry-authors')
     .then(({ warmPoetryAuthorsCache }) => warmPoetryAuthorsCache())
+    .catch(() => {});
+  void import('@/lib/server/poetry-library')
+    .then(({ warmPoetryLibraryCache }) => warmPoetryLibraryCache())
     .catch(() => {});
 
   let runner: import('@/lib/server/agent-runtime/runner').AgentRunnerHandle | undefined;

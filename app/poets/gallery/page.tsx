@@ -15,34 +15,33 @@ export const metadata: Metadata = { title: '朝代诗人卷 · 诗境' };
 const entrance = '/poets';
 const corpus = '/poems';
 
+/**
+ * Narrow cross-boundary dynasty fallbacks for curated gallery portraits only
+ * (without polluting the chapter archive filter):
+ * - 魏晋卷收曹操等「汉末 · 曹魏」诗人（馆藏归入「汉末」）；
+ * - 五代十国卷中韦庄、罗隐、贯休、齐己、韩熙载、钱镠、欧阳炯在《全唐诗》底本中归入「唐」。
+ */
+const detailFallbackDynasties: Record<string, readonly string[]> = {
+  weijin: ['汉末'],
+  wudai: ['唐'],
+};
+
 function Portrait({ poet }: { poet: GalleryPoet }) {
   const image = poet.portrait;
   return (
     <figure className={styles.portrait}>
       {image ? (
-        <>
-          <div className={styles.imageFrame}>
-            <Image
-              unoptimized
-              src={image.src}
-              alt={image.title}
-              width={image.width}
-              height={image.height}
-              sizes="(max-width: 600px) 220px, 630px"
-              style={image.crop}
-            />
-          </div>
-          <figcaption>
-            <a
-              href={image.source}
-              target="_blank"
-              rel="noreferrer"
-              aria-label={`查看${poet.name}画像出处`}
-            >
-              画像出处
-            </a>
-          </figcaption>
-        </>
+        <div className={styles.imageFrame}>
+          <Image
+            unoptimized
+            src={image.src}
+            alt={image.title}
+            width={image.width}
+            height={image.height}
+            sizes="(max-width: 600px) 220px, 630px"
+            style={image.crop}
+          />
+        </div>
       ) : (
         <>
           <div className={`${styles.imageFrame} ${styles.unavailable}`}>
@@ -216,8 +215,12 @@ export default async function PoetGalleryPage({
                   const cardOrder = index;
                   const orientation = index++ % 2 ? 'right' : 'left';
                   const matches = authors.filter(({ name }) => name === poet.name);
-                  // Never fall back to a homonymous author from another dynasty (e.g. Eastern Han Zhang Heng -> Song Zhang Heng).
-                  const author = matches.find(({ dynasty }) => eraDynasties.includes(dynasty));
+                  // Never fall back to an arbitrary homonymous dynasty (e.g. Eastern Han Zhang Heng -> Song Zhang Heng),
+                  // but allow curated boundary dynasties such as 汉末 in 魏晋卷 and 唐 in 五代十国卷.
+                  const fallbackDynasties = detailFallbackDynasties[chapter.id] ?? [];
+                  const author =
+                    matches.find(({ dynasty }) => eraDynasties.includes(dynasty)) ??
+                    matches.find(({ dynasty }) => fallbackDynasties.includes(dynasty));
                   const detailLink = author && chapterAuthorHref(author.name, author.dynasty, back);
                   const Heading = group ? 'h3' : 'h2';
                   return (
@@ -244,8 +247,8 @@ export default async function PoetGalleryPage({
                           </blockquote>
                         )}
                         <p className={styles.works}>代表作　{poet.works}</p>
-                        <div className={styles.personLinks}>
-                          {detailLink && (
+                        {detailLink && (
+                          <div className={styles.personLinks}>
                             <ShijingLink
                               href={detailLink}
                               className={styles.bioLink}
@@ -253,19 +256,8 @@ export default async function PoetGalleryPage({
                             >
                               读小传与诗作 <ArrowRight size={16} />
                             </ShijingLink>
-                          )}
-                          {poet.source && (
-                            <a
-                              href={poet.source.href}
-                              className={styles.bioLink}
-                              target="_blank"
-                              rel="noreferrer"
-                              title={poet.source.name}
-                            >
-                              资料出处<span className="sr-only"> · {poet.source.name}</span>
-                            </a>
-                          )}
-                        </div>
+                          </div>
+                        )}
                       </div>
                     </article>
                   );

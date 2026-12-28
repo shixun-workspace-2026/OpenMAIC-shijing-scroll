@@ -1,0 +1,27 @@
+.handle {
+  position: absolute;
+  z-index: 8;
+  pointer-events: auto;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  background: transparent !important;
+  touch-action: none;
+  user-select: none;
+}
+.handle[data-edge='n'], .handle[data-edge='s'] { left: 16px; right: 16px; height: 8px; cursor: ns-resize; }
+.handle[data-edge='n'] { top: 0; }
+.handle[data-edge='s'] { bottom: 0; }
+.handle[data-edge='e'], .handle[data-edge='w'] { top: 16px; bottom: 16px; width: 8px; cursor: ew-resize; }
+.handle[data-edge='e'] { right: 0; }
+.handle[data-edge='w'] { left: 0; }
+.handle:is([data-edge='nw'], [data-edge='ne'], [data-edge='sw'], [data-edge='se']) { width: 16px; height: 16px; }
+.handle[data-edge='nw'] { top: 0; left: 0; cursor: nwse-resize; }
+.handle[data-edge='ne'] { top: 0; right: 0; cursor: nesw-resize; }
+.handle[data-edge='sw'] { bottom: 0; left: 0; cursor: nesw-resize; }
+.handle[data-edge='se'] { bottom: 0; right: 0; cursor: nwse-resize; }
+.handle[data-edge='se']::after { content: ''; position: absolute; right: 4px; bottom: 4px; width: 8px; height: 8px; border-right: 2px solid #69746e; border-bottom: 2px solid #69746e; opacity: .65; }
+.handle:focus-visible { outline: 2px solid #974e40; outline-offset: -3px; }

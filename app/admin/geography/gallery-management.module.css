@@ -39,6 +39,245 @@
   align-items: center;
   gap: 6px;
 }
+
+.addPlaceButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #2b5142 !important;
+  border-color: #2b5142 !important;
+  color: #fffcf5 !important;
+}
+
+.customPlaceBar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 14px;
+  margin: 12px 0 16px;
+  border: 1px solid #d5cebe;
+  border-radius: 8px;
+  background: #faf6eb;
+  font-size: 13px;
+}
+
+.customPlaceMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: #46534c;
+}
+
+.customTag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(168, 59, 45, 0.12);
+  color: #9a3b2e;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.customPlaceActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.customPlaceActions a,
+.customPlaceActions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border: 1px solid #cfcabb;
+  border-radius: 6px;
+  background: #fffcf5;
+  color: #2b5142;
+  font-size: 13px;
+}
+
+.dangerInlineBtn {
+  border-color: rgba(168, 59, 45, 0.35) !important;
+  color: #a83b2d !important;
+}
+
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(28, 25, 21, 0.48);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.modalCard {
+  width: min(760px, 100%);
+  max-height: min(90dvh, 880px);
+  overflow: auto;
+  border: 1px solid #d5cebe;
+  border-radius: 10px;
+  background: #fbf8f0;
+  color: #2a2824;
+  padding: 22px 24px;
+  box-shadow: 0 22px 64px rgba(24, 21, 16, 0.25);
+}
+
+.modalHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #ded8cb;
+}
+
+.modalHeader h2 {
+  margin: 0;
+  font: 600 20px/1.3 var(--font-display);
+}
+
+.modalCloseBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  border: 1px solid #cfcabb;
+  border-radius: 6px;
+  background: #fffcf5;
+  color: #2b5142;
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.fieldFull {
+  grid-column: 1 / -1;
+}
+
+.field label {
+  font-size: 13px;
+  color: #636b65;
+}
+
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+  padding: 8px 11px;
+  border: 1px solid #cfcabb;
+  border-radius: 6px;
+  background: #fffcf5;
+  color: #2a2824;
+  font: inherit;
+}
+
+.field textarea {
+  min-height: 68px;
+  resize: vertical;
+}
+
+.locateRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 14px 0 10px;
+}
+
+.locateBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid #2b5142;
+  border-radius: 6px;
+  background: rgba(43, 81, 66, 0.1);
+  color: #2b5142;
+  font-weight: 500;
+  font-size: 13px;
+}
+
+.locateHint {
+  font-size: 12px;
+  color: #636b65;
+}
+
+.pickerWrap {
+  border: 1px solid #d5cebe;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #f4efe2;
+}
+
+.pickerHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 12px;
+  border-bottom: 1px solid #dfd7c6;
+  font-size: 12px;
+  color: #5c6962;
+  background: #faf6eb;
+}
+
+.pickerCoords {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #9a3b2e;
+  font-weight: 600;
+}
+
+.pickerSvg {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+.modalFooter {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #ded8cb;
+}
+
+.primarySaveBtn {
+  padding: 8px 16px;
+  border: 1px solid #2b5142;
+  border-radius: 6px;
+  background: #2b5142;
+  color: #fffcf5;
+  font-weight: 500;
+}
+
+.secondaryCancelBtn {
+  padding: 8px 14px;
+  border: 1px solid #cfcabb;
+  border-radius: 6px;
+  background: #fffcf5;
+  color: #2b5142;
+}
 .actions button:first-child {
   background: #2b5142;
   color: #fffcf5;

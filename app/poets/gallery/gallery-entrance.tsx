@@ -6,6 +6,7 @@ import { ArrowRight, ChevronDown, ChevronUp, Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import {
   useEffect,
+  useContext,
   useRef,
   useState,
   useTransition,
@@ -13,6 +14,8 @@ import {
   type MouseEvent,
 } from 'react';
 import styles from './gallery.module.css';
+import { WindowCover } from '@/components/poetry/paper-window';
+import { POETS_ENTRANCE_REPLAY_EVENT } from '@/lib/poetry/gallery-events';
 
 type Entry = {
   id: string;
@@ -603,9 +606,11 @@ function paintEraEffect(
 }
 
 export function GalleryEntrance({ chapters }: { chapters: Entry[] }) {
+  const cover = useContext(WindowCover);
   const router = useRouter();
   const [, startNavigation] = useTransition();
   const mural = useRef<HTMLDivElement>(null);
+  const art = useRef<HTMLImageElement>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
   const frame = useRef(0);
   const resetTimer = useRef<number | null>(null);
@@ -613,8 +618,39 @@ export function GalleryEntrance({ chapters }: { chapters: Entry[] }) {
   const prefetched = useRef<Set<string>>(new Set());
   const [activeEntry, setActiveEntry] = useState<Entry | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [artReady, setArtReady] = useState(false);
+  const [restartingIntro, setRestartingIntro] = useState(false);
   const searchToggle = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const frames: number[] = [];
+    const replay = () => {
+      if (window.location.pathname !== '/poets') return;
+      frames.forEach(cancelAnimationFrame);
+      frames.length = 0;
+      setRestartingIntro(true);
+      // Paint the initial paper state before reinstating the CSS animations.
+      frames.push(requestAnimationFrame(() => {
+        frames.push(requestAnimationFrame(() => setRestartingIntro(false)));
+      }));
+    };
+    window.addEventListener(POETS_ENTRANCE_REPLAY_EVENT, replay);
+    return () => {
+      window.removeEventListener(POETS_ENTRANCE_REPLAY_EVENT, replay);
+      frames.forEach(cancelAnimationFrame);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const image = art.current;
+    // A cached image can finish before hydration attaches its load handler.
+    if (image?.complete && image.naturalWidth > 0) {
+      void image.decode().catch(() => {}).then(() => { if (active) setArtReady(true); });
+    }
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (searchOpen) searchInput.current?.focus({ preventScroll: true });
@@ -748,10 +784,12 @@ export function GalleryEntrance({ chapters }: { chapters: Entry[] }) {
       <div
         ref={mural}
         className={styles.mural}
+        data-art-ready={artReady && cover !== 'covered' && !restartingIntro}
         data-transitioning={activeEntry ? 'true' : undefined}
         data-era={activeEntry?.id}
       >
         <Image
+          ref={art}
           unoptimized
           src="/poetry/poet-gallery/apsara.webp"
           alt="暖宣纸色敦煌飞天，长带环绕云纹"
@@ -759,6 +797,8 @@ export function GalleryEntrance({ chapters }: { chapters: Entry[] }) {
           loading="eager"
           sizes="100vw"
           className={styles.muralArt}
+          onLoad={() => setArtReady(true)}
+          onError={() => setArtReady(true)}
         />
         <div className={styles.searchDock} data-open={searchOpen} onKeyDown={(event) => {
           if (event.key === 'Escape' && searchOpen) {

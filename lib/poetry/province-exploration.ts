@@ -46,10 +46,20 @@ export function canonicalProvinceName(value: string): string | null {
   return PROVINCE_NAMES.find((name) => shortProvinceName(name) === key) ?? null;
 }
 
-export function provinceLandmarks(province: string): GeoLandmarkEntry[] {
+export function provinceLandmarks(
+  province: string,
+  extraLandmarks: readonly GeoLandmarkEntry[] = [],
+): GeoLandmarkEntry[] {
   const name = canonicalProvinceName(province);
   if (!name) return [];
-  return POETRY_GEO_LANDMARKS.filter((place) => canonicalProvinceName(place.province) === name);
+  const all = extraLandmarks.length > 0 ? [...extraLandmarks, ...POETRY_GEO_LANDMARKS] : POETRY_GEO_LANDMARKS;
+  const seen = new Set<string>();
+  return all.filter((place) => {
+    if (canonicalProvinceName(place.province) !== name) return false;
+    if (seen.has(place.id)) return false;
+    seen.add(place.id);
+    return true;
+  });
 }
 
 export interface ProvinceSearchTerm {

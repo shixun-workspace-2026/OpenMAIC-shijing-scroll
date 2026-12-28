@@ -606,24 +606,60 @@ interface ParsedGregorianRange {
   readonly startYear: number;
   readonly endYear: number;
   readonly normalizedGregorian: string;
+  readonly trailingSuffix: string;
+}
+
+const TRAILING_QUALIFIER_RE =
+  /^(?:(?:约|年约|时年|享年)?(?:\d{1,3}(?:\s*[—–\-－~～至到]\s*(?:约)?\d{1,3})?|[一二三四五六七八九十百两]+)(?:余|多)?岁(?:左右|前后)?|早年|少年|青年|壮年|中年|晚年|暮年|临终|卒年)$/u;
+
+/**
+ * Split off an optional trailing age or life-stage qualifier (e.g. `· 约53岁`,
+ * `（53岁）`, `，45—49岁`) so the leading Gregorian year/range can still be
+ * enriched with its Chinese imperial era name.
+ */
+function splitGregorianAndQualifier(rawLabel: string): { core: string; suffix: string } {
+  const trimmed = rawLabel.trim();
+
+  // Case 1: Separated by middle dot / comma / pipe, e.g. `207年 · 约53岁`
+  const sepMatch = trimmed.match(/^(.+?)\s*[·•|，,]\s*([^·•|，,]+)$/);
+  if (sepMatch) {
+    const [, left, right] = sepMatch;
+    const cleanRight = right.trim();
+    if (TRAILING_QUALIFIER_RE.test(cleanRight)) {
+      return { core: left.trim(), suffix: ` · ${cleanRight}` };
+    }
+  }
+
+  // Case 2: Trailing parenthesized age/stage, e.g. `207年（约53岁）`
+  const parenMatch = trimmed.match(/^(.+?)\s*[（(]\s*([^（）()]+?)\s*[）)]$/);
+  if (parenMatch) {
+    const [, left, inner] = parenMatch;
+    const cleanInner = inner.trim();
+    if (TRAILING_QUALIFIER_RE.test(cleanInner)) {
+      return { core: left.trim(), suffix: ` · ${cleanInner}` };
+    }
+  }
+
+  return { core: trimmed, suffix: '' };
 }
 
 /**
- * Parse a purely Gregorian-year label (e.g. `1049－约1070`, `约1078—1079`, `1085年`, `1085年前后`).
+ * Parse a purely Gregorian-year label (e.g. `1049－约1070`, `约1078—1079`, `1085年`,
+ * `1085年前后`, `207年 · 约53岁`, `207年秋`).
  * Returns `null` if the label already carries an era name, descriptive prose, or non-year text.
  */
 function parsePureGregorianLabel(rawLabel: string): ParsedGregorianRange | null {
-  const trimmed = rawLabel.trim();
+  const { core: trimmed, suffix: trailingSuffix } = splitGregorianAndQualifier(rawLabel);
   if (!trimmed) return null;
 
-  // If the string already contains anything outside Gregorian year syntax, leave it untouched.
+  // If the core string already contains anything outside Gregorian year syntax, leave it untouched.
   const stripped = trimmed
     .replace(/公元/g, '')
-    .replace(/(?:前)?\d{1,4}/g, '')
+    .replace(/(?:前)?\d{1,4}(?:年[春夏秋冬])?/g, '')
     .replace(/[约前后左右年初末间至到—–－\-~～·、，,（）()\s]/g, '');
   if (stripped.length > 0) return null;
 
-  const tokenRegex = /(约)?(公元)?(前)?(\d{1,4})(年)?/g;
+  const tokenRegex = /(约)?(公元)?(前)?(\d{1,4})(年[春夏秋冬]?|[春夏秋冬])?/g;
   const matches = [...trimmed.matchAll(tokenRegex)];
   if (matches.length === 0 || matches.length > 2) return null;
 
@@ -637,7 +673,7 @@ function parsePureGregorianLabel(rawLabel: string): ParsedGregorianRange | null 
   if (matches.length === 2 && startYear > endYear) return null;
 
   // Normalize display string for the parenthesized Gregorian part.
-  const hasApproxSuffix = /(前后|左右)$/.test(trimmed);
+  const hasApproxOrSeasonSuffix = /(?:前后|左右|年[春夏秋冬])$/.test(trimmed);
   let normalized = trimmed
     .replace(/^（(.+)）$/, '$1')
     .replace(/^\((.+)\)$/, '$1')
@@ -646,11 +682,11 @@ function parsePureGregorianLabel(rawLabel: string): ParsedGregorianRange | null 
     .replace(/\s*至\s*/g, '—')
     .trim();
 
-  if (!hasApproxSuffix && !normalized.endsWith('年')) {
+  if (!hasApproxOrSeasonSuffix && !normalized.endsWith('年')) {
     normalized = `${normalized}年`;
   }
 
-  return { startYear, endYear, normalizedGregorian: normalized };
+  return { startYear, endYear, normalizedGregorian: normalized, trailingSuffix };
 }
 
 /**
@@ -659,7 +695,7 @@ function parsePureGregorianLabel(rawLabel: string): ParsedGregorianRange | null 
  * Examples:
  * - `1049－约1070` (宋) -> `皇祐元年至熙宁三年（1049—约1070年）`
  * - `约1078－1079` (宋) -> `元丰元年至二年（约1078—1079年）`
- * - `约1079－1084` (宋) -> `元丰二年至七年（约1079—1084年）`
+ * - `207年 · 约53岁` (汉末) -> `建安十二年（207年） · 约53岁`
  * - `1085` (宋) -> `元丰八年（1085年）`
  * - `开元十二至十三年（724—725年）` -> unchanged
  */
@@ -688,5 +724,5 @@ export function enrichYearLabelWithEra(yearLabel: string, dynasty = ''): string 
     eraRange = `${startText}至${endEra.eraName}${toChineseEraYear(endEra.eraYear)}`;
   }
 
-  return `${eraRange}（${parsed.normalizedGregorian}）`;
+  return `${eraRange}（${parsed.normalizedGregorian}）${parsed.trailingSuffix}`;
 }

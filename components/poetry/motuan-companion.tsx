@@ -121,6 +121,8 @@ export interface MotuanCompanionProps {
   readonly suspended?: boolean;
   /** When Master Yunjian is present on screen, Motuan stays discreetly tucked on the viewport edge until clicked. */
   readonly yunjianPresent?: boolean;
+  /** Keep Motuan discreetly tucked as an edge bookmark tab on first visit until clicked. */
+  readonly defaultEdgeDocked?: boolean;
   readonly autoDockWithYunjian?: boolean;
   /** Preferred vertical ratio (0–1) for the discreet edge-docked bookmark tab. */
   readonly defaultDockTopRatio?: number;
@@ -136,12 +138,15 @@ export interface MotuanCompanionProps {
   readonly handoffPrompt?: string;
   /** Optional custom handoff button label inside the Motuan dialog. */
   readonly handoffLabel?: string;
+  /** Identifies the host page so Motuan only references real controls available here. */
+  readonly pageRole?: 'home' | 'picker' | 'generation' | 'classroom' | 'general';
 }
 
 export function MotuanCompanion({
   hostSignal,
   suspended = false,
   yunjianPresent = false,
+  defaultEdgeDocked = false,
   autoDockWithYunjian = true,
   defaultDockTopRatio = 0.44,
   defaultCorner = 'bottom-right',
@@ -151,6 +156,7 @@ export function MotuanCompanion({
   onRequestYunjian,
   handoffPrompt = '想精读本节诗句或看批注？',
   handoffLabel = '请先生讲解',
+  pageRole = 'general',
 }: MotuanCompanionProps) {
   const [viewport, setViewport] = useState<MotuanViewport | null>(null);
   const [placement, setPlacement] = useState<MotuanPlacement | null>(null);
@@ -211,13 +217,15 @@ export function MotuanCompanion({
     (viewport.width < 768 || (viewport.width < 1024 && viewport.height < 500));
   const effectiveYunjianPresent = autoDockWithYunjian && (yunjianPresent || domYunjianPresent);
   const mobileAutoDock = !!viewport && viewport.width < 768 && !compact;
-  const shouldStartEdgeDocked = effectiveYunjianPresent || mobileAutoDock;
+  const shouldStartEdgeDocked = defaultEdgeDocked || effectiveYunjianPresent || mobileAutoDock;
   const preferredEdgeSide: MotuanDockSide =
     defaultCorner === 'bottom-left' ? 'left' : 'right';
   const dockSide: MotuanDockSide | undefined = compact
     ? undefined
     : shouldStartEdgeDocked && !summonedOnEdgePage
-      ? (placement?.dockSide ?? preferredEdgeSide)
+      ? defaultEdgeDocked
+        ? preferredEdgeSide
+        : (placement?.dockSide ?? preferredEdgeSide)
       : placement?.dockSide;
   const scopeKey = hostSignal?.scopeKey;
 
@@ -234,7 +242,7 @@ export function MotuanCompanion({
   useEffect(() => {
     setSummonedOnEdgePage(false);
     setPanelOpen(false);
-  }, [scopeKey, effectiveYunjianPresent]);
+  }, [scopeKey, effectiveYunjianPresent, defaultEdgeDocked]);
 
   useEffect(() => {
     const updateViewport = () =>
@@ -673,6 +681,8 @@ export function MotuanCompanion({
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           messages: nextHistory.map(({ role, content }) => ({ role, content })),
+          pageRole,
+          hasYunjianHandoff: Boolean(onRequestYunjian),
         }),
         signal: controller.signal,
       });

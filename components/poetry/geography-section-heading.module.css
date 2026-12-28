@@ -1,0 +1,19 @@
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 4px;
+  font-family: var(--shijing-sans);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.7;
+  color: #2b2620;
+  white-space: normal;
+}
+.heading[data-fact='true'] {
+  font-size: 12px;
+  color: #2b5b4c;
+}
+.heading svg {
+  flex: 0 0 auto;
+}

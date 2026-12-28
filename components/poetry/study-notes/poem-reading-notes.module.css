@@ -1,0 +1,31 @@
+.verse {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
+  text-align: inherit;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.verse:hover { background: rgb(49 82 70 / 6%); }
+.verse:focus-visible { outline: 1px solid var(--shijing-moss); outline-offset: 4px; }
+.actions {
+  display: flex;
+  justify-content: center;
+  margin-block: 0.75rem;
+}
+.actions button {
+  padding: 0.4rem 0.85rem;
+  border: 1px solid var(--shijing-rule);
+  border-radius: 8px;
+  color: var(--shijing-moss);
+  background: var(--shijing-panel);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.actions button:hover { background: rgb(49 82 70 / 6%); }

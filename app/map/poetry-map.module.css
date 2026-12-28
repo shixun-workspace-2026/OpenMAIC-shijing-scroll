@@ -1748,6 +1748,9 @@
 .poemHeaderActions {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  flex-shrink: 0;
   gap: 6px;
 }
 
@@ -1756,6 +1759,8 @@
   align-items: center;
   gap: 4px;
   padding: 5px 10px;
+  white-space: nowrap;
+  flex-shrink: 0;
   border-radius: 999px;
   border: 1px solid rgba(114, 100, 77, 0.34);
   background: #fffdf8;

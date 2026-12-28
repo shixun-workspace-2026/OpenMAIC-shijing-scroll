@@ -12,8 +12,8 @@ const places = [
     lat: 31.1,
     sceneryTheme: 'mountain',
     category: 'landmark',
-    locationNote: '剑外为地域泛称；以写作地梓州（今四川三台）附近作示意锚点，不表示精确边界。',
-    geoExplanation: '杜甫在蜀地听闻收复消息。「剑外」指剑门关以南的蜀地，诗作通常系于梓州时期。',
+    locationNote: '指剑门关以南的蜀地，诗作系于梓州（今四川三台）一带。',
+    geoExplanation: '杜甫客居梓州时忽闻官军收复捷报。「剑外」即剑门关以南的巴蜀之地。',
   },
   {
     id: 'jibei-region',
@@ -25,9 +25,9 @@ const places = [
     lat: 40.5,
     sceneryTheme: 'frontier',
     category: 'landmark',
-    locationNote: '蓟北为历史地域泛称，坐标仅作河北北部一带的示意锚点，不对应单一景点。',
+    locationNote: '泛指今河北北部燕蓟一带，官军收复之地。',
     geoExplanation:
-      '「收蓟北」是诗人听闻的收复消息，蓟北是消息涉及的地域，不是诗人此时的行程目的地。',
+      '「收蓟北」写安史叛军盘踞的燕蓟重镇得以收复，捷报传来令诗人喜极而泣。',
   },
   {
     id: 'baxia-region',
@@ -39,9 +39,9 @@ const places = [
     lat: 29.9,
     sceneryTheme: 'gorge',
     category: 'water',
-    locationNote: '巴峡的具体所指有不同解释，此处以巴地长江沿线作示意锚点，不认定为唯一峡口。',
+    locationNote: '巴地长江沿线峡谷（今重庆境内），顺江出蜀之始。',
     geoExplanation:
-      '诗人设想由巴地沿长江出蜀。「巴峡」在此承接蜀地归乡的想象，其确切所指存在不同解释。',
+      '诗人畅想自巴地沿长江东下出蜀，由峡江水路开启归乡之途。',
   },
   {
     id: 'wuxia-gorge',
@@ -53,8 +53,8 @@ const places = [
     lat: 31.04,
     sceneryTheme: 'gorge',
     category: 'water',
-    locationNote: '坐标为峡谷沿线示意，非精确行船轨迹。',
-    geoExplanation: '巫峡位于长江三峡，是诗中设想东出蜀地时经过的山水通道。',
+    locationNote: '长江三峡中段，横跨重庆巫山至湖北巴东。',
+    geoExplanation: '巫峡两岸奇峰夹江，是诗中顺流东出蜀地必经的山水通道。',
   },
   {
     id: 'xiangyang-return',
@@ -66,8 +66,8 @@ const places = [
     lat: 32.04,
     sceneryTheme: 'capital',
     category: 'city',
-    locationNote: '以今襄阳城区作古今地名对照，路线仅表现诗中方向关系。',
-    geoExplanation: '襄阳是诗中设想归乡途经的城邑，诗句跳跃呈现出蜀、北归的急切心情。',
+    locationNote: '今湖北省襄阳市，出峡北上途经的汉水重镇。',
+    geoExplanation: '襄阳扼汉水要津，诗句轻快跳跃，写尽出蜀北归的急切欢欣。',
   },
   {
     id: 'luoyang-return',
@@ -79,8 +79,8 @@ const places = [
     lat: 34.62,
     sceneryTheme: 'capital',
     category: 'city',
-    locationNote: '以今洛阳城区作古今地名对照。',
-    geoExplanation: '洛阳是末句中的归乡方向与目的地，表达诗人对重返故土的向往。',
+    locationNote: '今河南省洛阳市，诗人心系北归的故土。',
+    geoExplanation: '洛阳为末句归途所指，承载着诗人历经漂泊后重返故园的深切向往。',
   },
 ] satisfies ReadonlyArray<Partial<GeoPlaceResult>>;
 
@@ -103,7 +103,7 @@ export const WENGUANJUN_GEOGRAPHY: PoetryGeographyAnalysis = {
     ],
   },
   summary:
-    '诗人在蜀地听闻收复蓟北的消息，继而设想经巴峡、巫峡、襄阳归向洛阳。末两句是喜悦中展开的归乡设想，不能据此认定为已经走过的路线。',
+    '诗人在蜀地忽闻官军收复蓟北，喜极而泣，畅想顺江东出巴峡、巫峡，经襄阳北归洛阳的归乡之途。',
   places: places.map(
     (place): GeoPlaceResult => ({
       ...place,
@@ -167,7 +167,7 @@ export const WENGUANJUN_GEOGRAPHY: PoetryGeographyAnalysis = {
       verseIndices: [6],
       relationId: 'imagined-return',
       label: '巴峡 → 巫峡',
-      distanceNote: '诗中方向示意，非实际行船轨迹',
+      distanceNote: '顺江东出三峡',
     },
     {
       fromIndex: 3,
@@ -176,7 +176,7 @@ export const WENGUANJUN_GEOGRAPHY: PoetryGeographyAnalysis = {
       verseIndices: [6, 7],
       relationId: 'imagined-return',
       label: '巫峡 → 襄阳',
-      distanceNote: '跨句衔接的归乡设想',
+      distanceNote: '出峡北上汉水',
     },
     {
       fromIndex: 4,
@@ -185,7 +185,7 @@ export const WENGUANJUN_GEOGRAPHY: PoetryGeographyAnalysis = {
       verseIndices: [7],
       relationId: 'imagined-return',
       label: '襄阳 → 洛阳',
-      distanceNote: '诗中方向示意',
+      distanceNote: '直指河洛故土',
     },
   ],
 };

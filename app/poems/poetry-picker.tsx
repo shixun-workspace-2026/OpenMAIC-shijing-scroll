@@ -27,11 +27,13 @@ import { poetBioHref } from '@/lib/poetry/author-types';
 import { customPoemFromInput, type CustomPoemInput } from '@/lib/poetry/catalog';
 import { readLibraryFilters, type LibraryFilters } from '@/lib/poetry/library-filters';
 import type { LibraryPoem, PoetrySearchResult } from '@/lib/poetry/library-types';
+import { looksLikeThemeOrQuestion } from '@/lib/poetry/query-denoise';
 import styles from './poetry-picker.module.css';
 
 type Props = {
   initial: {
     query: string;
+    followups?: string[];
     collection: string;
     page: number;
     poemId: string;
@@ -65,6 +67,8 @@ export function PoetryPicker({ initial, facets }: Props) {
   const titleInput = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(initial.query);
   const [query, setQuery] = useState(initial.query);
+  const [followups, setFollowups] = useState<string[]>(initial.followups ?? []);
+  const [followupDraft, setFollowupDraft] = useState('');
   const [collection, setCollection] = useState(initial.collection);
   const [filters, setFilters] = useState(initial.filters);
   const [page, setPage] = useState(initial.page);
@@ -100,6 +104,7 @@ export function PoetryPicker({ initial, facets }: Props) {
 
   const params = new URLSearchParams();
   if (query) params.set('q', query);
+  for (const item of followups) params.append('followup', item);
   if (collection) params.set('collection', collection);
   if (page > 1) params.set('page', String(page));
   for (const [key, value] of Object.entries(filters)) {
@@ -244,7 +249,32 @@ export function PoetryPicker({ initial, facets }: Props) {
     resetChoice();
     setManual(false);
     setQuery(value.trim());
+    setFollowups([]);
+    setFollowupDraft('');
     setPage(1);
+  }
+
+  function addFollowup(raw: string) {
+    const cleaned = raw.trim().slice(0, 80);
+    if (!cleaned || !query.trim() || followups.length >= 6 || followups.includes(cleaned)) return;
+    resetChoice();
+    setManual(false);
+    setPage(1);
+    setFollowups((prev) => [...prev, cleaned].slice(0, 6));
+    setFollowupDraft('');
+  }
+
+  function removeFollowup(index: number) {
+    resetChoice();
+    setPage(1);
+    setFollowups((prev) => prev.filter((_, i) => i !== index));
+  }
+
+  function clearFollowups() {
+    resetChoice();
+    setPage(1);
+    setFollowups([]);
+    setFollowupDraft('');
   }
 
   function applyAdvanced(event: FormEvent<HTMLFormElement>) {
@@ -316,7 +346,7 @@ export function PoetryPicker({ initial, facets }: Props) {
           <input
             type="search"
             aria-label="诗名、作者或诗句"
-            placeholder="搜诗名、作者或诗句"
+            placeholder="搜诗名、作者、诗句，或描述想找的主题与意境"
             value={draft}
             maxLength={100}
             disabled={pending}
@@ -499,9 +529,111 @@ export function PoetryPicker({ initial, facets }: Props) {
                   </form>
                 )}
               </div>
+              {(result?.semantic || followups.length > 0) && (
+                <section className={styles.semanticCard} aria-label="诗意寻诗与多轮追问">
+                  <div className={styles.semanticHeader}>
+                    <span className={styles.semanticBadge}>
+                      {result?.semantic?.mode === 'denoised' ? '智能提取' : '诗意理解'}
+                    </span>
+                    <span className={styles.semanticSummary}>
+                      {searching
+                        ? '正在领会补充要求并重排诗笺…'
+                        : (result?.semantic?.summary ?? '正在按多轮条件为你寻诗')}
+                    </span>
+                    {followups.length > 0 && (
+                      <button
+                        type="button"
+                        className={styles.semanticReset}
+                        disabled={pending || searching}
+                        onClick={clearFollowups}
+                      >
+                        重置追问
+                      </button>
+                    )}
+                  </div>
+                  {result?.semantic?.answer && (
+                    <p className={styles.semanticAnswer}>{result.semantic.answer}</p>
+                  )}
+                  {result?.semantic?.poetName && poetBioHref(result.semantic.poetName) && (
+                    <div className={styles.semanticPoetRow}>
+                      <Link href={poetBioHref(result.semantic.poetName)!}>
+                        前往诗人列传 · {result.semantic.poetName} →
+                      </Link>
+                    </div>
+                  )}
+                  {followups.length > 0 && (
+                    <div className={styles.followupTrail} aria-label="已追加的寻诗条件">
+                      {followups.map((item, idx) => (
+                        <span key={`${item}-${idx}`} className={styles.followupPill}>
+                          <span>补充：{item}</span>
+                          <button
+                            type="button"
+                            aria-label={`移除条件 ${item}`}
+                            disabled={pending || searching}
+                            onClick={() => removeFollowup(idx)}
+                          >
+                            <X size={12} aria-hidden="true" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <form
+                    className={styles.followupForm}
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      addFollowup(followupDraft);
+                    }}
+                  >
+                    <input
+                      type="text"
+                      aria-label="继续补充寻诗要求"
+                      placeholder={
+                        followups.length >= 6
+                          ? '已达 6 轮追问上限，可移除旧条件或重新搜索'
+                          : '继续描述要求，如「带雨雪意象」「换成宋词」「更小众些」…'
+                      }
+                      maxLength={80}
+                      value={followupDraft}
+                      disabled={pending || searching || followups.length >= 6}
+                      onChange={(event) => setFollowupDraft(event.target.value)}
+                    />
+                    <button
+                      type="submit"
+                      className={styles.followupSubmit}
+                      disabled={
+                        pending || searching || !followupDraft.trim() || followups.length >= 6
+                      }
+                    >
+                      细化寻诗
+                    </button>
+                  </form>
+                  {result?.semantic?.suggestedFollowups &&
+                    result.semantic.suggestedFollowups.length > 0 &&
+                    followups.length < 6 && (
+                      <div className={styles.followupSuggestions} aria-label="快捷追问建议">
+                        {result.semantic.suggestedFollowups
+                          .filter((chip) => !followups.includes(chip))
+                          .map((chip) => (
+                            <button
+                              key={chip}
+                              type="button"
+                              className={styles.followupChip}
+                              disabled={pending || searching}
+                              onClick={() => addFollowup(chip)}
+                            >
+                              + {chip}
+                            </button>
+                          ))}
+                      </div>
+                    )}
+                </section>
+              )}
               <div className={styles.resultHeading} role="status">
                 {searching
-                  ? '正在检索…'
+                  ? followups.length > 0 || looksLikeThemeOrQuestion(query)
+                    ? '正在领会诗意并从诗库匹配…'
+                    : '正在检索…'
                   : result
                     ? [
                         query && '「' + query + '」',
@@ -568,6 +700,9 @@ export function PoetryPicker({ initial, facets }: Props) {
                               .join(' · ')}
                           </small>
                           <span className={styles.snippet}>{poem.matchedLine || poem.preview}</span>
+                          {poem.semanticReason && (
+                            <span className={styles.semanticReason}>{poem.semanticReason}</span>
+                          )}
                         </span>
                       </button>
                     </li>
@@ -784,7 +919,7 @@ export function PoetryPicker({ initial, facets }: Props) {
           )}
         </section>
       </div>
-      <MotuanCompanion hostSignal={{ scopeKey: 'poetry-picker' }} />
+      <MotuanCompanion pageRole="picker" hostSignal={{ scopeKey: 'poetry-picker' }} />
     </main>
   );
 }

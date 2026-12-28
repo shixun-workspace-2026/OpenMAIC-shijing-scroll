@@ -87,6 +87,41 @@ interface IndexedPlace {
   readonly priorityBoost: number;
 }
 
+function indexSingleLandmark(landmark: GeoLandmarkEntry): IndexedPlace {
+  const isNearby = landmark.id.startsWith('nearby-');
+  const nameNorm = normalizePlaceQuery(landmark.name);
+  const aliases = Array.from(new Set(landmark.ancientNames))
+    .filter((alias) => normalizePlaceQuery(alias) !== nameNorm)
+    .map((raw) => ({ raw, norm: normalizePlaceQuery(raw) }))
+    .filter((entry) => entry.norm.length > 0);
+  const aliasNormSet = new Set(aliases.map((a) => a.norm));
+  const relatedAliases = Array.from(new Set(landmark.relatedNames ?? []))
+    .filter((alias) => {
+      const norm = normalizePlaceQuery(alias);
+      return norm.length > 0 && norm !== nameNorm && !aliasNormSet.has(norm);
+    })
+    .map((raw) => ({ raw, norm: normalizePlaceQuery(raw) }));
+
+  const catLabel = GEO_CATEGORY_META[landmark.category]?.label ?? '名胜';
+  return {
+    item: {
+      kind: 'landmark',
+      key: `landmark:${landmark.id}`,
+      title: landmark.name,
+      subtitle: `今 ${landmark.modernName}`,
+      badge: isNearby ? '古迹' : catLabel.slice(0, 2),
+      landmark,
+    },
+    primaryNorm: nameNorm,
+    aliases,
+    relatedAliases,
+    secondaryHaystack: normalizePlaceQuery(
+      `${landmark.modernName} ${landmark.province} ${landmark.region}`,
+    ),
+    priorityBoost: isNearby ? 8 : 20,
+  };
+}
+
 function buildPlaceSearchIndex(): readonly IndexedPlace[] {
   const entries: IndexedPlace[] = [];
   const primaryLandmarkNames = new Set<string>();
@@ -98,36 +133,7 @@ function buildPlaceSearchIndex(): readonly IndexedPlace[] {
     if (!isNearby) {
       primaryLandmarkNames.add(nameNorm);
     }
-    const aliases = Array.from(new Set(landmark.ancientNames))
-      .filter((alias) => normalizePlaceQuery(alias) !== nameNorm)
-      .map((raw) => ({ raw, norm: normalizePlaceQuery(raw) }))
-      .filter((entry) => entry.norm.length > 0);
-    const aliasNormSet = new Set(aliases.map((a) => a.norm));
-    const relatedAliases = Array.from(new Set(landmark.relatedNames ?? []))
-      .filter((alias) => {
-        const norm = normalizePlaceQuery(alias);
-        return norm.length > 0 && norm !== nameNorm && !aliasNormSet.has(norm);
-      })
-      .map((raw) => ({ raw, norm: normalizePlaceQuery(raw) }));
-
-    const catLabel = GEO_CATEGORY_META[landmark.category]?.label ?? '名胜';
-    entries.push({
-      item: {
-        kind: 'landmark',
-        key: `landmark:${landmark.id}`,
-        title: landmark.name,
-        subtitle: `今 ${landmark.modernName}`,
-        badge: isNearby ? '古迹' : catLabel.slice(0, 2),
-        landmark,
-      },
-      primaryNorm: nameNorm,
-      aliases,
-      relatedAliases,
-      secondaryHaystack: normalizePlaceQuery(
-        `${landmark.modernName} ${landmark.province} ${landmark.region}`,
-      ),
-      priorityBoost: isNearby ? 8 : 20,
-    });
+    entries.push(indexSingleLandmark(landmark));
   }
 
   // 2. Provinces (for ProvinceExplorer drill-down)
@@ -247,13 +253,21 @@ const PLACE_SEARCH_INDEX = buildPlaceSearchIndex();
  * Zero-latency search across curated poetic landmarks, ancient aliases,
  * provinces, and China municipal/historical coordinates.
  */
-export function searchMapPlaces(rawQuery: string, limit = 12): PlaceSearchItem[] {
+export function searchMapPlaces(
+  rawQuery: string,
+  limit = 12,
+  extraLandmarks: readonly GeoLandmarkEntry[] = [],
+): PlaceSearchItem[] {
   const query = normalizePlaceQuery(rawQuery);
   if (!query) return [];
 
+  const extraIndexed = extraLandmarks.map(indexSingleLandmark);
+  const candidates =
+    extraIndexed.length > 0 ? [...extraIndexed, ...PLACE_SEARCH_INDEX] : PLACE_SEARCH_INDEX;
+
   const scored: Array<{ score: number; item: PlaceSearchItem }> = [];
 
-  for (const entry of PLACE_SEARCH_INDEX) {
+  for (const entry of candidates) {
     let baseScore = 0;
     let matchedAlias: string | undefined;
     let matchedRelation: 'alias' | 'nearby' = 'alias';

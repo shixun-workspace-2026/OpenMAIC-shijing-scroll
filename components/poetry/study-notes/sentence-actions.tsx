@@ -7,6 +7,7 @@ export function SentenceActions({
   children,
   label,
   onExcerpt,
+  onActivate,
   jump,
   geography,
   count = 0,
@@ -14,6 +15,7 @@ export function SentenceActions({
   children: ReactElement;
   label: string;
   onExcerpt: () => void;
+  onActivate?: () => void;
   jump?: { label: string; onSelect: () => void };
   geography?: { href: string; onSelect?: () => void };
   count?: number;
@@ -38,11 +40,13 @@ export function SentenceActions({
             return;
           }
           restoreFocus.current = true;
+          onActivate?.();
         }}
         onKeyDown={(event) => {
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
             restoreFocus.current = true;
+            onActivate?.();
             setOpen(true);
           }
         }}
@@ -55,6 +59,9 @@ export function SentenceActions({
         sideOffset={5}
         aria-label={label}
         style={{ width: 'max-content', maxWidth: 'calc(100vw - 24px)', padding: 6 }}
+        onOpenAutoFocus={(event) => {
+          if (onActivate) event.preventDefault();
+        }}
         onCloseAutoFocus={(event) => {
           if (!restoreFocus.current) event.preventDefault();
         }}

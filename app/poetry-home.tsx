@@ -7,6 +7,7 @@
  * 实际的诗境发现、作品推荐和最近课堂逻辑分别由子组件负责。
  */
 import { useCallback, useLayoutEffect } from 'react';
+import { MotuanCompanion } from '@/components/poetry/motuan-companion';
 import { ScrollDiscover } from '@/components/poetry/scroll-discover';
 import { PoetryStudyEntry } from '@/components/poetry/poetry-study-entry';
 import { ScrollHero } from '@/components/poetry/scroll-hero';
@@ -56,6 +57,14 @@ export function PoetryHome() {
       <PoetryStudyEntry onNavigate={navigate} />
       <ScrollHero onNavigate={navigate} />
       <ScrollDiscover onNavigate={navigate} />
+      <MotuanCompanion
+        pageRole="home"
+        defaultEdgeDocked
+        defaultCorner="bottom-right"
+        defaultDockTopRatio={0.44}
+        defaultBottomOffset={92}
+        hostSignal={{ scopeKey: 'poetry-home' }}
+      />
     </main>
   );
 }

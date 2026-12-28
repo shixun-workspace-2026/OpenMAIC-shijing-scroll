@@ -10,6 +10,9 @@ import {
 import type { PoetItinerary, PoetItineraryStop } from '@/lib/poetry/poet-itineraries';
 import { buildPoetryMapHref } from '@/lib/poetry/geo-gazetteer';
 import styles from './period-works.module.css';
+import type { NotebookSource } from '@/lib/poetry/notebook-types';
+import { PoemNotebookButton } from './study-notes/poem-notebook-button';
+import { ReadingExcerpt } from './study-notes/reading-excerpt';
 
 type Selection = { poet: PoetItinerary; stop: PoetItineraryStop };
 
@@ -74,7 +77,8 @@ export function PeriodWorks({
   onRead,
   works,
   reload,
-}: Selection & ReturnType<typeof usePeriodWorks> & { inBiography?: boolean; onRead?: () => void }) {
+  notebookSource,
+}: Selection & ReturnType<typeof usePeriodWorks> & { inBiography?: boolean; onRead?: () => void; notebookSource?: Omit<NotebookSource, 'id'> }) {
   const journey = journeyLink({ poet, stop });
   const titleKey = (title: string) => title.normalize('NFKC').replace(/[\s\p{P}\p{S}]/gu, '');
   const related = (stop.relatedWorks ?? []).filter(
@@ -114,7 +118,8 @@ export function PeriodWorks({
         <>
           <h3>{stop.stageNote}</h3>
           <small>{stop.yearLabel}</small>
-          <p>{stop.event}</p>
+          <p>{notebookSource ? <ReadingExcerpt source={notebookSource} kind="poet" text={stop.event}
+            heading={`${stop.stageNote} · ${stop.yearLabel}`} label="诗人传记 · 生平时期" /> : stop.event}</p>
         </>
       )}
       {works === undefined ? (
@@ -151,6 +156,8 @@ export function PeriodWorks({
                 </a>
               </p>
             </details>
+            {notebookSource && <PoemNotebookButton source={notebookSource}
+              poem={{ id: work.poemId, title: work.title, author: poet.name, paragraphs: work.paragraphs }} />}
             <a
               href={`/poems?poemId=${work.poemId}&q=${encodeURIComponent(poet.name)}`}
               target="_blank"
@@ -211,6 +218,8 @@ export function PeriodWorks({
                 <summary>{'\u67e5\u770b\u539f\u6587'}</summary>
                 <div className={styles.text}>{work.paragraphs.join('\n')}</div>
               </details>
+              {notebookSource && <PoemNotebookButton source={notebookSource}
+                poem={{ id: work.poemId, title: work.title, author: poet.name, paragraphs: work.paragraphs }} />}
               <a
                 href={poemJourneyLink({ poet, stop, poemId: work.poemId, title: work.title })}
                 target="_blank"
@@ -228,7 +237,7 @@ export function PeriodWorks({
   );
 }
 
-export function BiographyPeriods({ poet }: { poet: PoetItinerary }) {
+export function BiographyPeriods({ poet, notebookSource }: { poet: PoetItinerary; notebookSource?: Omit<NotebookSource, 'id'> }) {
   const [selected, setSelected] = useState('');
   const stop = poet.stops.find((s) => s.id === selected);
   const period = usePeriodWorks(poet, stop?.id);
@@ -245,7 +254,7 @@ export function BiographyPeriods({ poet }: { poet: PoetItinerary }) {
           ))}
         </select>
       </label>
-      {stop && <PeriodWorks poet={poet} stop={stop} {...period} inBiography />}
+      {stop && <PeriodWorks poet={poet} stop={stop} {...period} inBiography notebookSource={notebookSource} />}
     </div>
   );
 }

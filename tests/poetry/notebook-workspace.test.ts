@@ -40,6 +40,7 @@ beforeEach(async () => {
     vi.fn(async () => Response.json({ notebooks: [], total: 0, page: 1, pageSize: 12 })),
   );
   sessionStorage.clear();
+  localStorage.clear();
   useShijingAuth.setState({ loaded: true, mode: 'user', ownerId: 'user:test', authVersion: 1 });
   host = document.createElement('div');
   document.body.append(host);
@@ -100,5 +101,40 @@ describe('notebook picker and excerpt queue', () => {
     await click('载入云端版本');
     expect(host.textContent).toContain('确认替换当前草稿');
     expect(host.querySelectorAll('figure[data-notebook-excerpt]')).toHaveLength(1);
+  });
+  it('deletes a notebook directly from the list row after inline confirmation', async () => {
+    const notebooks = [
+      {
+        id: '11111111-1111-4111-8111-111111111111',
+        title: '未题名札记',
+        preview: '123',
+        revision: 2,
+        poemCount: 0,
+        createdAt: '2026-12-28T01:00:00.000Z',
+        updatedAt: '2026-12-28T01:00:00.000Z',
+      },
+    ];
+    let deletedPayload: Record<string, unknown> | null = null;
+    vi.mocked(fetch).mockImplementation(async (_url, init) => {
+      if (init?.method === 'DELETE') {
+        deletedPayload = JSON.parse(String(init.body));
+        notebooks.splice(0, notebooks.length);
+        return Response.json({ deleted: true });
+      }
+      return Response.json({ notebooks: [...notebooks], total: notebooks.length, page: 1, pageSize: 12 });
+    });
+    await act(async () =>
+      window.dispatchEvent(new Event('shijing-study-notes-changed')),
+    );
+    expect(host.textContent).toContain('未题名札记');
+    const deleteBtn = host.querySelector<HTMLButtonElement>('button[aria-label="删除札记《未题名札记》"]');
+    expect(deleteBtn).toBeTruthy();
+    await act(async () => deleteBtn!.click());
+    await click('确认删除');
+    expect(deletedPayload).toEqual({
+      id: '11111111-1111-4111-8111-111111111111',
+      expectedRevision: 2,
+    });
+    expect(host.textContent).not.toContain('未题名札记');
   });
 });

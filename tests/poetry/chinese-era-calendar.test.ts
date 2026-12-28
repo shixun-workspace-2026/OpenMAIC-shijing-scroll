@@ -76,6 +76,21 @@ describe('chinese-era-calendar', () => {
     expect(enrichYearLabelWithEra('前340—前278年', '先秦')).toBe('前340—前278年');
   });
 
+  it('enriches Gregorian labels that carry trailing age or season qualifiers', () => {
+    expect(enrichYearLabelWithEra('207年 · 约53岁', '汉末')).toBe('建安十二年（207年） · 约53岁');
+    expect(enrichYearLabelWithEra('207年（约53岁）', '东汉')).toBe('建安十二年（207年） · 约53岁');
+    expect(enrichYearLabelWithEra('1080—1084年 · 45—49岁', '宋')).toBe(
+      '元丰三年至七年（1080—1084年） · 45—49岁',
+    );
+    expect(enrichYearLabelWithEra('207年秋 · 约53岁', '汉末')).toBe(
+      '建安十二年（207年秋） · 约53岁',
+    );
+    // Already carrying an era name plus age stays untouched
+    expect(enrichYearLabelWithEra('建安十二年（207年） · 约53岁', '汉末')).toBe(
+      '建安十二年（207年） · 约53岁',
+    );
+  });
+
   it('automatically enriches cached itineraries during normalizeStoredItinerary', () => {
     const cachedQinGuan: PoetItinerary = {
       id: 'dyn-秦观',

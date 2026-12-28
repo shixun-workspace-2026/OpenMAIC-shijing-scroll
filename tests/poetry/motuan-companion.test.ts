@@ -22,7 +22,7 @@ vi.mock('@/lib/ai/llm', () => ({
 
 import { callLLM } from '@/lib/ai/llm';
 import { resolveModelFromRequest } from '@/lib/server/resolve-model';
-import { answerMotuanChat } from '@/lib/server/motuan-chat';
+import { answerMotuanChat, buildMotuanSystemPrompt } from '@/lib/server/motuan-chat';
 
 describe('Motuan hatch-pet state machine, bounds, and atlas assets', () => {
   it('clamps drag positions cleanly inside viewport boundaries', () => {
@@ -179,5 +179,29 @@ describe('answerMotuanChat isolation', () => {
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.text).toBe('秋夜思乡可以看看《静夜思》或《月夜忆舍弟》呀。');
+  });
+
+  it('routes Motuan prompt guidance according to pageRole and Yunjian handoff availability', () => {
+    const homePrompt = buildMotuanSystemPrompt({ pageRole: 'home', hasYunjianHandoff: false });
+    expect(homePrompt).toContain('绝对不要提「请先生讲解」');
+    expect(homePrompt).toContain('长卷首页');
+
+    const pickerPrompt = buildMotuanSystemPrompt({ pageRole: 'picker', hasYunjianHandoff: false });
+    expect(pickerPrompt).toContain('绝对不要提「请先生讲解」');
+    expect(pickerPrompt).toContain('诗词课堂');
+
+    const generationPrompt = buildMotuanSystemPrompt({
+      pageRole: 'generation',
+      hasYunjianHandoff: false,
+    });
+    expect(generationPrompt).toContain('绝对不要提「请先生讲解」');
+    expect(generationPrompt).toContain('生成完进入课堂后');
+
+    const classroomPrompt = buildMotuanSystemPrompt({
+      pageRole: 'classroom',
+      hasYunjianHandoff: true,
+    });
+    expect(classroomPrompt).toContain('点击「请先生讲解」交给云间先生');
+    expect(classroomPrompt).not.toContain('绝对不要提「请先生讲解」');
   });
 });

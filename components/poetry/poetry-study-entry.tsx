@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { featuredAuthorFor } from '@/lib/poetry/featured-author-aliases';
 import { poetBioHref } from '@/lib/poetry/author-types';
 import { normalizePoetryQuery } from '@/lib/poetry/normalize-query';
+import { looksLikeThemeOrQuestion } from '@/lib/poetry/query-denoise';
 import type { LibraryPoemSummary, PoetrySearchResult } from '@/lib/poetry/library-types';
 import { recentPoems, useReader, type ShelfPoem } from '@/lib/poetry/reading-shelf';
 import { HomeArtCarousel } from './home-art-carousel';
@@ -15,6 +16,7 @@ import styles from './poetry-study-entry.module.css';
 
 export function PoetryStudyEntry({ onNavigate }: { onNavigate: (href: string) => void }) {
   const [searching, setSearching] = useState(false);
+  const [searchingLabel, setSearchingLabel] = useState('寻找中');
   const pending = useRef(false);
   const reader = useReader();
   const owner = reader?.key;
@@ -49,7 +51,7 @@ export function PoetryStudyEntry({ onNavigate }: { onNavigate: (href: string) =>
     setLoadingSuggestions(matches?.key !== typed);
     const timer = window.setTimeout(async () => {
       try {
-        const res = await fetch('/api/poetry?' + new URLSearchParams({ q: typed }), {
+        const res = await fetch('/api/poetry?' + new URLSearchParams({ q: typed, suggest: '1' }), {
           signal: controller.signal,
         });
         if (!res.ok) return;
@@ -123,11 +125,12 @@ export function PoetryStudyEntry({ onNavigate }: { onNavigate: (href: string) =>
     if (pending.current || composing) return;
     pending.current = true;
     input.blur();
+    setSearchingLabel(looksLikeThemeOrQuestion(query) ? '领会诗意' : '寻找中');
     setSearching(true);
     setFocused(false);
     const controller = new AbortController();
     request.current = controller;
-    const timeout = window.setTimeout(() => controller.abort('timeout'), 10000);
+    const timeout = window.setTimeout(() => controller.abort('timeout'), 18000);
     const params = new URLSearchParams({ q: query });
     let href = `/poems?${params}`;
     try {
@@ -222,13 +225,13 @@ export function PoetryStudyEntry({ onNavigate }: { onNavigate: (href: string) =>
                 }
               }}
               type="search"
-              placeholder="诗名、诗人或一句诗"
+              placeholder="诗名、诗人、诗句，或描述你想找的意境"
               maxLength={100}
               readOnly={searching}
               required
             />
             <button type="submit" disabled={searching} aria-busy={searching}>
-              {searching ? '寻找中' : '寻诗'} <ArrowRight size={18} aria-hidden="true" />
+              {searching ? searchingLabel : '寻诗'} <ArrowRight size={18} aria-hidden="true" />
             </button>
           </div>
           {open && loadingSuggestions && suggestions.length === 0 && (

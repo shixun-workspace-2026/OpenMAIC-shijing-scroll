@@ -7,7 +7,7 @@ import { ShijingLink } from '@/components/poetry/shijing-link';
 import { readPoetryAuthorIdentities } from '@/lib/server/poetry-authors';
 import { chapters, galleryPath, type GalleryPoet } from './gallery-data';
 import { dynastiesByChapter } from './gallery-supplement';
-import { ChapterArchive, chapterAuthorHref } from './chapter-archive';
+import { ChapterArchive, CrossChapterMatches, chapterAuthorHref } from './chapter-archive';
 import styles from './gallery.module.css';
 
 export const metadata: Metadata = { title: '朝代诗人卷 · 诗境' };
@@ -74,7 +74,8 @@ export default async function PoetGalleryPage({
   const archive = filters.collection === 'archive';
   const eraDynasties = dynastiesByChapter[chapter.id];
   const variant =
-    typeof filters.dynasty === 'string' && eraDynasties.includes(filters.dynasty)
+    typeof filters.dynasty === 'string' &&
+    (filters.dynasty === 'all' || eraDynasties.includes(filters.dynasty))
       ? filters.dynasty
       : '';
   const page =
@@ -194,6 +195,14 @@ export default async function PoetGalleryPage({
                 <ShijingLink href={`${galleryPath}?era=${chapter.id}`}>清除筛选</ShijingLink>
               )}
             </div>
+            {query && !people.some((poet) => poet.name.includes(query)) && (
+              <CrossChapterMatches
+                query={query}
+                currentEra={chapter.id}
+                currentDynasties={eraDynasties}
+                backHref={back}
+              />
+            )}
             {!people.length && (
               <p className={styles.empty}>
                 代表诗人中没有匹配项。
@@ -207,8 +216,8 @@ export default async function PoetGalleryPage({
                   const cardOrder = index;
                   const orientation = index++ % 2 ? 'right' : 'left';
                   const matches = authors.filter(({ name }) => name === poet.name);
-                  const author =
-                    matches.find(({ dynasty }) => eraDynasties.includes(dynasty)) ?? matches[0];
+                  // Never fall back to a homonymous author from another dynasty (e.g. Eastern Han Zhang Heng -> Song Zhang Heng).
+                  const author = matches.find(({ dynasty }) => eraDynasties.includes(dynasty));
                   const detailLink = author && chapterAuthorHref(author.name, author.dynasty, back);
                   const Heading = group ? 'h3' : 'h2';
                   return (

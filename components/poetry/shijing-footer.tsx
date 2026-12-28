@@ -44,7 +44,7 @@ export function ShijingFooter() {
           <strong style={{ fontFamily: 'var(--shijing-serif, serif)', color: '#252e29', fontWeight: 600 }}>
             诗境
           </strong>
-          {' · '}古典诗词沉浸学习空间 · AI 导读与对话内容仅供参考
+          {' · '}古典诗词沉浸学习空间
         </p>
         <nav aria-label="合规与帮助" style={{ display: 'flex', alignItems: 'center', gap: '1.1rem', flexWrap: 'wrap' }}>
           <Link href="/privacy" style={{ color: '#5c635b', textDecoration: 'none' }}>

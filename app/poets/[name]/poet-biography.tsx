@@ -30,6 +30,10 @@ import {
   sameBiographyDynasty,
 } from '@/lib/poetry/biography-geography';
 import styles from '../poets.module.css';
+import { ReadingNotesDock } from '@/components/poetry/study-notes/reading-notes-dock';
+import { requestReadingNotebookExcerpt } from '@/lib/poetry/notebook-client';
+import type { NotebookSource } from '@/lib/poetry/notebook-types';
+import { PoemNotebookButton } from '@/components/poetry/study-notes/poem-notebook-button';
 
 const MotuanCompanion = dynamic(
   () => import('@/components/poetry/motuan-companion').then((mod) => mod.MotuanCompanion),
@@ -60,8 +64,10 @@ function BiographySentence({
   works,
   onAskSentence,
   itinerary,
+  notebookSource,
 }: {
   itinerary: PoetItinerary | null;
+  notebookSource: Omit<NotebookSource, 'id'>;
   sentence: ReturnType<typeof biographyGeography>[number];
   author: PoetAuthorDetailResult['author'];
   original: boolean;
@@ -117,49 +123,6 @@ function BiographySentence({
       ? biographyMapHref({ ...context, stopIds })
       : null;
   const selectedText = () => Boolean(window.getSelection()?.toString());
-  if (!choices.length)
-    return (
-      <span id={sentence.id} className={styles.bioSentence}>
-        {sentence.text}
-        {sentence.text.trim().length >= 8 && (
-          <button
-            type="button"
-            className={styles.bioAskCue}
-            onClick={() => onAskSentence({ id: sentence.id, text: sentence.text })}
-            title="请云间先生解读这句传记"
-          >
-            问先生
-          </button>
-        )}
-      </span>
-    );
-  const content = (
-    <>
-      {sentence.text}
-      <span className={styles.bioSentenceCue} aria-hidden="true">
-        {choices.length === 1
-          ? choices[0].kind === 'place' ? '查看地点 ↗'
-            : choices[0].kind === 'event' ? '查看此期行迹 ↗' : '查看诗句地理 ↗'
-          : '选择行迹或地点 ↗'}
-      </span>
-    </>
-  );
-  if (choices.length === 1)
-    return (
-      <a
-        id={sentence.id}
-        className={`${styles.bioSentence} ${styles.bioGeoSentence}`}
-        href={choices[0].href}
-        target="_blank"
-        rel="noopener noreferrer"
-        title={choices[0].label}
-        onClick={(event) => {
-          if (selectedText()) event.preventDefault();
-        }}
-      >
-        {content}
-      </a>
-    );
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -168,7 +131,7 @@ function BiographySentence({
           role="button"
           tabIndex={0}
           className={`${styles.bioSentence} ${styles.bioGeoSentence}`}
-          aria-label={`在舆图中查看本句：${sentence.text}`}
+          aria-label={`传记句子操作：${sentence.text}`}
           onClick={(event) => {
             if (selectedText()) event.preventDefault();
           }}
@@ -179,18 +142,25 @@ function BiographySentence({
             }
           }}
         >
-          {content}
+          {sentence.text}
         </span>
       </PopoverTrigger>
       <PopoverContent
         className={styles.bioGeoChooser}
         align="start"
-        aria-label="选择本句地理内容"
+        aria-label="选择本句操作"
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
-        <strong>选择本句的行迹或地点</strong>
+        <strong>摘录与伴读</strong>
         <p>{sentence.text}</p>
         <div className={styles.bioGeoChoices}>
+          <button type="button" className={styles.bioGeoAskBtn} onClick={() => {
+            setOpen(false);
+            requestReadingNotebookExcerpt({ ...notebookSource, text: sentence.text,
+              label: `诗人传记 · ${author.name} · ${original ? '原书繁体' : '简体校读'}` });
+          }}>
+            <span>摘录到札记</span><small>收入当前札记</small>
+          </button>
           {choices.map((choice) => (
             <a
               key={choice.href}
@@ -341,6 +311,14 @@ export function PoetBiography({ initialData, initialItinerary, back = '/poets' }
   };
 
   const totalPages = Math.max(1, Math.ceil(totalPoems / pageSize));
+  const notebookSource: Omit<NotebookSource, 'id'> = {
+    kind: 'poet', stageId: null, sceneId: null,
+    poemKey: `poet:${author.id}`, poemTitle: `${author.name}传`, poemAuthor: author.name,
+    verseKey: null,
+    text: (showOriginal && hasDistinctOriginal ? author.bioOriginal : author.bio) || author.shortBio || `${author.name} · ${author.dynasty}`,
+    label: `诗人传记 · ${author.name}`,
+    pageHref: bioPagePath + (showOriginal ? (bioPagePath.includes('?') ? '&original=1' : '?original=1') : ''),
+  };
 
   return (
     <main className={`${styles.page} shijingTokens`} lang="zh-CN">
@@ -372,6 +350,10 @@ export function PoetBiography({ initialData, initialItinerary, back = '/poets' }
             </div>
 
             <div className={styles.bioActions}>
+              {author.hasBio && <button type="button" className={styles.actionSecondary}
+                onClick={() => requestReadingNotebookExcerpt(notebookSource)}>
+                整篇收入札记
+              </button>}
               <Link
                 href={`/map?mode=poet&poet=${encodeURIComponent(author.name)}&journey=overview&from=${encodeURIComponent(`/poets/${author.name}?dynasty=${encodeURIComponent(author.dynasty)}`)}`}
                 target="_blank"
@@ -395,11 +377,18 @@ export function PoetBiography({ initialData, initialItinerary, back = '/poets' }
               <ScrollText size={13} />
               馆藏收录 {author.poemCount.toLocaleString('zh-CN')} 首作品
             </span>
-            {author.sources.map((src) => (
-              <span key={src} className={styles.sourceTag}>
-                收录于 · {src}
-              </span>
-            ))}
+            {author.sources
+              .filter(
+                (src) =>
+                  src !== 'Werneror/Poetry' &&
+                  src !== 'chinese-poetry' &&
+                  src !== '诗境列传精编',
+              )
+              .map((src) => (
+                <span key={src} className={styles.sourceTag}>
+                  收录于 · {src}
+                </span>
+              ))}
           </div>
 
           {alternates.length > 0 && (
@@ -428,6 +417,7 @@ export function PoetBiography({ initialData, initialItinerary, back = '/poets' }
                   original={showOriginal}
                   works={initialData.poems}
                   itinerary={itinerary}
+                  notebookSource={notebookSource}
                   onAskSentence={handleAskSentence}
                 />
               ))}{' '}
@@ -440,11 +430,10 @@ export function PoetBiography({ initialData, initialItinerary, back = '/poets' }
           )}
 
           {itinerary && sameBiographyDynasty(itinerary.dynasty, author.dynasty) && (
-            <BiographyPeriods key={itinerary.id} poet={itinerary} />
+            <BiographyPeriods key={itinerary.id} poet={itinerary} notebookSource={notebookSource} />
           )}
-          <div className={styles.bioFooter}>
-            <span>传记底本：chinese-poetry 开源古籍库（MIT）· 简体校读版</span>
-            {hasDistinctOriginal && (
+          {hasDistinctOriginal && (
+            <div className={styles.bioFooter}>
               <button
                 type="button"
                 className={styles.toggleOriginalBtn}
@@ -452,8 +441,8 @@ export function PoetBiography({ initialData, initialItinerary, back = '/poets' }
               >
                 {showOriginal ? '切回简体校读' : '对照原书繁体'}
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </article>
 
         {/* Poet's Works in Library */}
@@ -464,7 +453,7 @@ export function PoetBiography({ initialData, initialItinerary, back = '/poets' }
               <span className={styles.worksSub}>
                 {activePoemQuery
                   ? `检索「${activePoemQuery}」命中 ${totalPoems.toLocaleString('zh-CN')} 首`
-                  : `共 ${totalPoems.toLocaleString('zh-CN')} 首 · 点选即可校对生成声画课堂`}
+                  : `共 ${totalPoems.toLocaleString('zh-CN')} 首 · 可收入全诗或生成声画课堂`}
               </span>
             </h2>
 
@@ -520,10 +509,10 @@ export function PoetBiography({ initialData, initialItinerary, back = '/poets' }
             <>
               <div className={styles.worksGrid}>
                 {poems.map((poem) => (
+                  <article key={poem.id} className={styles.poemCard}>
                   <Link
-                    key={poem.id}
                     href={`/poems?poemId=${encodeURIComponent(poem.id)}&q=${encodeURIComponent(poem.title)}`}
-                    className={styles.poemCard}
+                    className={styles.poemCardLink}
                   >
                     <div>
                       <div className={styles.poemCardTop}>
@@ -543,6 +532,8 @@ export function PoetBiography({ initialData, initialItinerary, back = '/poets' }
                       </span>
                     </div>
                   </Link>
+                    <PoemNotebookButton poem={poem} source={notebookSource} />
+                  </article>
                 ))}
               </div>
 
@@ -574,6 +565,7 @@ export function PoetBiography({ initialData, initialItinerary, back = '/poets' }
         </section>
       </div>
 
+      <ReadingNotesDock source={notebookSource} />
       <MotuanCompanion
         suspended={yunjianOpen}
         autoDockWithYunjian={false}

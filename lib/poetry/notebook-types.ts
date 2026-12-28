@@ -12,6 +12,7 @@ export const EXCERPT_KINDS = {
 } as const;
 export type ExcerptKind = keyof typeof EXCERPT_KINDS;
 export interface NotebookSource {
+  pageHref?: string;
   id: string;
   kind: ExcerptKind;
   stageId: string | null;

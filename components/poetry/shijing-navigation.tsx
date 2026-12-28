@@ -8,6 +8,7 @@ import { ShijingAuthMenu } from '@/components/poetry/auth-menu';
 import { ShijingBgmControl } from '@/components/poetry/shijing-bgm-control';
 import { ShijingGuideTrigger } from '@/components/poetry/shijing-usage-guide';
 import { guideSectionForPath } from '@/lib/poetry/usage-guide';
+import { POETS_ENTRANCE_REPLAY_EVENT } from '@/lib/poetry/gallery-events';
 import styles from './shijing-navigation.module.css';
 
 const entries = [
@@ -61,6 +62,7 @@ export function ShijingNavigation({ onNavigate }: { onNavigate: (href: string) =
     if (directory.current) directory.current.open = false;
     if (path === href) {
       if (home) window.scrollTo({ top: 0, behavior: 'instant' });
+      if (href === '/poets') window.dispatchEvent(new Event(POETS_ENTRANCE_REPLAY_EVENT));
       return;
     }
     if (home) {

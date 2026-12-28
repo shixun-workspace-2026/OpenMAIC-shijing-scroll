@@ -19,6 +19,8 @@ import {
   finishNotebookImageUpload,
 } from './notebook-image-upload';
 import styles from './study-notes.module.css';
+import { notebookExcerptPresentation } from '@/lib/poetry/notebook-excerpt-presentation';
+import { createGeographySectionHeading } from '../geography-section-heading';
 
 /** ProseMirror splits the current paragraph so the source lands at the cursor. */
 export function insertNotebookExcerpt(state: EditorState, source: NotebookSource) {
@@ -213,7 +215,17 @@ export function NotebookEditor({
 
             removeBtn.setAttribute('aria-label', `移除引用：${s.text.slice(0, 20)}`);
             editBtn.setAttribute('aria-label', `编辑引用：${s.text.slice(0, 20)}`);
-            quote.textContent = s.text;
+            const presentation = notebookExcerptPresentation(s);
+            if (presentation) {
+              quote.dataset.geographySection = presentation.heading;
+              const body = window.document.createElement('span');
+              body.dataset.excerptBody = 'true';
+              body.textContent = presentation.body;
+              quote.replaceChildren(createGeographySectionHeading(presentation.heading), body);
+            } else {
+              delete quote.dataset.geographySection;
+              quote.textContent = s.text;
+            }
 
             controls.replaceChildren();
             if (editing) {

@@ -4,7 +4,11 @@ import { z } from 'zod';
 import { apiError } from '@/lib/server/api-response';
 import { consumeApiRateLimit, requireSameOriginWrite } from '@/lib/server/api-rate-limit';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
-import { analyzePoetryGeography, findRelatedPoemsByPlace } from '@/lib/server/poetry-geography';
+import {
+  analyzePoetryGeography,
+  findHomonymousPoemsByTitle,
+  findRelatedPoemsByPlace,
+} from '@/lib/server/poetry-geography';
 
 export const runtime = 'nodejs';
 
@@ -20,9 +24,17 @@ const postSchema = z.object({
 
 export async function GET(request: NextRequest) {
   return withRequestOwner(request, async (_principal, responseHeaders) => {
+    const sameTitle = request.nextUrl.searchParams.get('sameTitle')?.trim() ?? '';
+    if (sameTitle) {
+      const excludeAuthor = request.nextUrl.searchParams.get('excludeAuthor')?.trim() ?? '';
+      const excludePreview = request.nextUrl.searchParams.get('excludePreview')?.trim() ?? '';
+      const poems = await findHomonymousPoemsByTitle(sameTitle, excludeAuthor, excludePreview, 6);
+      responseHeaders.set('cache-control', 'no-store');
+      return NextResponse.json({ title: sameTitle, poems }, { status: 200, headers: responseHeaders });
+    }
     const place = request.nextUrl.searchParams.get('place')?.trim() ?? '';
     if (!place) {
-      return apiError('INVALID_REQUEST', 400, '请提供地名参数 place。');
+      return apiError('INVALID_REQUEST', 400, '请提供地名参数 place 或诗名参数 sameTitle。');
     }
     const poems = await findRelatedPoemsByPlace(place, 6);
     responseHeaders.set('cache-control', 'no-store');

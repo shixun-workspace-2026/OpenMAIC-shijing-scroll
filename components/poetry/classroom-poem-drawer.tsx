@@ -12,6 +12,7 @@ import type { PoetryFilmManifest } from '@/lib/poetry/film';
 import type { LibraryPoem, PoetrySearchResult } from '@/lib/poetry/library-types';
 import { PoetryCompanionPanel } from './poetry-companion-panel';
 import styles from './classroom-poem-drawer.module.css';
+import { useResizablePanel } from './use-resizable-panel';
 import { matchStudyVerse } from '@/lib/poetry/study-note-client';
 import type { ClassroomStudyNotes } from './study-notes/classroom-panel';
 import noteStyles from './study-notes/study-notes.module.css';
@@ -34,6 +35,7 @@ export interface ResolvedClassroomPoem {
 
 export interface ClassroomPoemDrawerProps {
   readonly stageId: string;
+  readonly returnPath?: string;
   readonly studyNotes?: Pick<ClassroomStudyNotes, 'context' | 'summary' | 'annotate'>;
   readonly stageTitle: string;
   readonly scenes: readonly Scene[];
@@ -207,6 +209,7 @@ function extractCurrentSlideText(scene: Scene | null | undefined): string {
 
 export function ClassroomPoemDrawer({
   stageId,
+  returnPath,
   studyNotes,
   stageTitle,
   scenes,
@@ -221,6 +224,7 @@ export function ClassroomPoemDrawer({
   onJumpToScene,
 }: ClassroomPoemDrawerProps) {
   const [open, setOpen] = useState(false);
+  const { anchorRef: resizeAnchorRef, panelRef: resizePanelRef, layout: resizeLayout, handles: resizeHandles, panelStyle: resizePanelStyle } = useResizablePanel('诗卷', open, 228);
   const drawerId = useId();
   const collapsedTriggerRef = useRef<HTMLButtonElement>(null);
   const collapseButtonRef = useRef<HTMLButtonElement>(null);
@@ -425,12 +429,12 @@ export function ClassroomPoemDrawer({
       author: poem.author,
       verse,
       source: 'poem',
-      from: '/classroom/' + encodeURIComponent(stageId),
+      from: returnPath || '/classroom/' + encodeURIComponent(stageId),
     });
   const mapHref = mapHrefForVerse(currentMapVerses.length === 1 ? currentMapVerses[0] : undefined);
 
   return (
-    <aside className={styles.anchor} data-open={open} aria-label="当前所学诗词原文" lang="zh-CN">
+    <aside ref={resizeAnchorRef} style={resizeLayout} className={styles.anchor} data-open={open} aria-label="当前所学诗词原文" lang="zh-CN">
         <button
           type="button"
           className={styles.collapsedTab}
@@ -448,7 +452,8 @@ export function ClassroomPoemDrawer({
           <span className={styles.tabLabel}>诗卷</span>
           <ChevronRight size={14} aria-hidden="true" />
         </button>
-      <div id={drawerId} className={styles.drawer} inert={!open} aria-hidden={!open}>
+      <div ref={resizePanelRef} style={resizePanelStyle} id={drawerId} className={styles.drawer} inert={!open} aria-hidden={!open}>
+        {resizeHandles}
         <div className={styles.header}>
           <div className={styles.titleGroup}>
             <div className={styles.titleRow}>

@@ -105,6 +105,7 @@ export interface YunjianStageContext {
 
 export interface YunjianCompanionProps {
   readonly classroomId: string;
+  readonly returnPath?: string;
   readonly isLecturing: boolean;
   readonly openRequest?: number;
   readonly stageContext?: YunjianStageContext;
@@ -114,6 +115,7 @@ export interface YunjianCompanionProps {
 
 export function YunjianCompanion({
   classroomId,
+  returnPath,
   isLecturing,
   openRequest = 0,
   stageContext,
@@ -125,7 +127,7 @@ export function YunjianCompanion({
   const currentScene = useStageStore((state) =>
     state.scenes.find((item) => item.id === state.currentSceneId),
   );
-  const classroomBackPath = `/classroom/${encodeURIComponent(classroomId)}`;
+  const classroomBackPath = returnPath || `/classroom/${encodeURIComponent(classroomId)}`;
   const lessonMapQuery = cleanPoemQuery(stageContext?.focusLabel) || cleanPoemQuery(stageName);
   const quickPrompts = cleanPoemQuery(stageName) === '枫桥夜泊'
     ? ['结尾为什么要写「夜半钟声到客船」？', ...YUNJIAN_QUICK_PROMPTS.slice(0, 2)]

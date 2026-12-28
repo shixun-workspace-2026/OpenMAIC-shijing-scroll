@@ -7,8 +7,9 @@ import { lookupPoetryCompanion } from '@/lib/server/poetry-annotations';
 import { buildPoetryMapHref } from '@/lib/poetry/geo-gazetteer';
 import { poetBioHref } from '@/lib/poetry/author-types';
 import { ShijingLink } from '@/components/poetry/shijing-link';
+import { MotuanCompanion } from '@/components/poetry/motuan-companion';
 import { SampleClassroomButton } from '@/components/poetry/sample-classroom-button';
-import { PoetryCompanionPanel } from '@/components/poetry/poetry-companion-panel';
+import { PoemReadingNotes, PoemReadingVerses, PoemReadingExcerptButton, PoemReadingCompanion } from '@/components/poetry/study-notes/poem-reading-notes';
 import { ReadingTools } from '../reading-tools';
 import styles from '../reading.module.css';
 
@@ -102,6 +103,7 @@ export default async function PoemReading({
 
   return (
     <main className={styles.page}>
+      <PoemReadingNotes poem={{ id: poem.id, title: poem.title, author: authorName, paragraphs: poem.paragraphs }}>
       <article
         className={hasCompanion ? `${styles.paper} ${styles.paperSpread}` : styles.paper}
         id="reading-leaf"
@@ -138,14 +140,9 @@ export default async function PoemReading({
               </p>
             </header>
             <div id="poem-body" className={styles.lines}>
-              {poem.paragraphs.map((line, index) => (
-                <p key={index}>
-                  {/^(.{5}|.{7})，(.{5}|.{7})[。！？]$/u.test(line)
-                    ? line.split(/(?<=，)/u).map((half, i) => <span key={i}>{half}</span>)
-                    : line}
-                </p>
-              ))}
+              <PoemReadingVerses paragraphs={poem.paragraphs} />
             </div>
+            <PoemReadingExcerptButton />
             {poem.title === '枫桥夜泊' &&
               poem.author === '张继' &&
               poem.paragraphs.some((line) => line.includes('江枫渔父对愁眠')) && (
@@ -181,7 +178,7 @@ export default async function PoemReading({
           </div>
           {hasCompanion && (
             <div className={styles.companionSection}>
-              <PoetryCompanionPanel
+              <PoemReadingCompanion
                 title={shortTitle}
                 author={authorName}
                 data={companion}
@@ -197,10 +194,9 @@ export default async function PoemReading({
               {poem.collection} · 馆藏号 {poem.id.slice(-8)}
             </small>
             <div className={styles.lines}>
-              {plain.map((line, index) => (
-                <p key={index}>{line}</p>
-              ))}
+              <PoemReadingVerses paragraphs={plain} original />
             </div>
+            <PoemReadingExcerptButton paragraphs={plain} />
           </details>
         )}
         {position >= 0 && list.length > 1 && (
@@ -235,6 +231,14 @@ export default async function PoemReading({
           </Link>
         </footer>
       </article>
+      </PoemReadingNotes>
+      <MotuanCompanion
+        pageRole="picker"
+        defaultEdgeDocked
+        defaultCorner="bottom-right"
+        defaultDockTopRatio={0.44}
+        hostSignal={{ scopeKey: `poem-reading-${poem.id}` }}
+      />
     </main>
   );
 }

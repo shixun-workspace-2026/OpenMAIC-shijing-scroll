@@ -149,13 +149,6 @@ const THREAD_BOUND_COLLECTIONS = [
     art: '/poetry/poet-gallery/chapter.webp',
     position: 'center 45%',
   },
-  {
-    title: '导读',
-    caption: '精读雅赏 · 入画寻意',
-    href: '/reading',
-    art: '/poetry/classical-gallery/rain-clearing.webp',
-    position: 'center 58%',
-  },
 ] as const;
 
 const studyViews = [

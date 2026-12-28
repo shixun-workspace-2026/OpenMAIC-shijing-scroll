@@ -12,7 +12,9 @@ import {
 } from '@/lib/poetry/notebook-client';
 import { studyIdentity } from '@/lib/poetry/study-note-client';
 import { EXCERPT_KINDS, type NotebookSource } from '@/lib/poetry/notebook-types';
+import type { StudyPoemContext } from '@/lib/poetry/study-note-types';
 import styles from './study-notes.module.css';
+import { useResizablePanel } from '../use-resizable-panel';
 
 export function ClassroomNotesDock({
   controller,
@@ -28,6 +30,7 @@ export function ClassroomNotesDock({
   const collapseButtonRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false),
     [queue, setQueue] = useState<NotebookSource[]>([]);
+  const { anchorRef: resizeAnchorRef, panelRef: resizePanelRef, layout: resizeLayout, handles: resizeHandles, panelStyle: resizePanelStyle } = useResizablePanel('札记', open, 320);
   useEffect(() => {
     const receive = (event: Event) => {
       const intent = (event as CustomEvent<ExcerptIntent & { identity: string; requestId: string }>)
@@ -62,7 +65,7 @@ export function ClassroomNotesDock({
     [],
   );
   return (
-    <aside className={`${styles.scope} ${styles.notebookAnchor}`} data-open={open} aria-label="课堂札记工具">
+    <aside ref={resizeAnchorRef} style={resizeLayout} className={`${styles.scope} ${styles.notebookAnchor}`} data-open={open} aria-label="课堂札记工具">
       <button
         type="button"
         className={styles.notebookTrigger}
@@ -81,7 +84,8 @@ export function ClassroomNotesDock({
         <span className={styles.notebookTabLabel}>札记</span>
         <ChevronLeft size={14} aria-hidden="true" />
       </button>
-      <section id={panelId} className={styles.notebook} aria-label="课堂札记" data-classroom-notebook inert={!open} aria-hidden={!open}>
+      <section ref={resizePanelRef} style={resizePanelStyle} id={panelId} className={styles.notebook} aria-label="课堂札记" data-classroom-notebook inert={!open} aria-hidden={!open}>
+        {resizeHandles}
         <header className={styles.notebookHeader}>
           <div>
             <h2>读书札记</h2>
@@ -127,8 +131,11 @@ export function ClassroomNotesDock({
     </aside>
   );
 }
-export function ClassroomStudyTools(props: ClassroomPoemDrawerProps) {
-  const controller = useClassroomStudyNotes(props.stageId);
+export function ClassroomStudyTools({
+  localStudyContext,
+  ...props
+}: ClassroomPoemDrawerProps & { readonly localStudyContext?: StudyPoemContext | null }) {
+  const controller = useClassroomStudyNotes(props.stageId, localStudyContext);
   const annotate = (index: number | null) => {
     const ctx = controller.context;
     if (!ctx) return;

@@ -11,6 +11,7 @@ import {
   validateNotebookDocument,
 } from '@/lib/poetry/notebook-document';
 import type { NotebookDocument, NotebookSource } from '@/lib/poetry/notebook-types';
+import { notebookSourceHref } from '@/lib/poetry/notebook-source';
 import { checkNotebookImages } from './notebook-images';
 
 interface Row extends Record<string, unknown> {
@@ -55,7 +56,7 @@ const summary = (r: Row) => ({
   ).size,
 });
 async function sourceAvailable(tx: Queryable, owner: string, s: NotebookSource) {
-  if (!s.stageId) return false;
+  if (!s.stageId) return Boolean(s.pageHref && notebookSourceHref(s));
   const live = await tx.query(
     `SELECT m.stage_id FROM stage_meta m JOIN document_stages d ON d.id=m.stage_id WHERE m.owner_id=$1 AND m.stage_id=$2 AND m.deleted_at IS NULL FOR UPDATE OF m`,
     [owner, s.stageId],
@@ -80,7 +81,7 @@ async function checkSources(
   const prior = new Map((old ? notebookSources(old) : []).map((s) => [s.id, canonical(s)]));
   for (const s of notebookSources(document)) {
     if (prior.get(s.id) === canonical(s)) continue;
-    if (!s.stageId || !(await sourceAvailable(tx, owner, s)))
+    if (!(await sourceAvailable(tx, owner, s)))
       fail(404, '引用的课堂已不可用，请重新选择来源。');
   }
 }
@@ -216,7 +217,7 @@ export function handleNotebooks(request: Request) {
             let md = `# ${escapeTitle(r.title)}\n\n${notebookMarkdown(r.document)}`;
             for (const s of notebookSources(r.document))
               if (await sourceAvailable(tx, owner, s))
-                md += `\n[回到《${escapeTitle(s.poemTitle)}》课堂](${url.origin}/classroom/${encodeURIComponent(s.stageId!)})\n`;
+                md += `\n[返回来源：${escapeTitle(s.poemTitle)}](${url.origin}${notebookSourceHref(s)!.replace(/\(/g, '%28').replace(/\)/g, '%29')})\n`;
             parts.push(md);
           }
           return new Response(parts.join('\n\n---\n\n'), {

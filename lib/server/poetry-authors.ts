@@ -58,7 +58,7 @@ let dynastyStatsCache:
   | undefined;
 
 // Next may bundle instrumentation and page handlers separately in the same process.
-const AUTHORS_CACHE = Symbol.for('openmaic.poetry-authors.cache');
+const AUTHORS_CACHE = Symbol.for('openmaic.poetry-authors.cache.v2');
 type AuthorCache<T> = Map<string, { expires: number; value: T }>;
 const authorRuntime = globalThis as typeof globalThis & {
   [AUTHORS_CACHE]?: {
@@ -71,10 +71,10 @@ const { searches: authorSearchCache, details: authorDetailCache } = (authorRunti
   details: new Map(),
 });
 const AUTHOR_SEARCH_CACHE_MAX = 96;
-const AUTHOR_SEARCH_CACHE_TTL_MS = 60 * 60_000;
+const AUTHOR_SEARCH_CACHE_TTL_MS = 2 * 60_000;
 
 const AUTHOR_DETAIL_CACHE_MAX = 128;
-const AUTHOR_DETAIL_CACHE_TTL_MS = 60 * 60_000;
+const AUTHOR_DETAIL_CACHE_TTL_MS = 2 * 60_000;
 
 export function invalidatePoetryAuthorsCaches(): void {
   dynastyStatsCache = undefined;
@@ -301,7 +301,7 @@ export async function searchPoetryAuthors(
       `,
     );
     dynastyStatsCache = {
-      expires: Date.now() + 60 * 60_000,
+      expires: Date.now() + 2 * 60_000,
       dynasties: grouped.rows,
       total: grouped.rows.reduce((sum, item) => sum + item.count, 0),
     };
@@ -315,14 +315,17 @@ export async function searchPoetryAuthors(
     page: safePage,
     pageSize: safePageSize,
   };
-  if (authorSearchCache.size >= AUTHOR_SEARCH_CACHE_MAX) {
-    const oldestKey = authorSearchCache.keys().next().value;
-    if (oldestKey !== undefined) authorSearchCache.delete(oldestKey);
+  // Never cache empty (0-hit) results so newly imported or added poets become searchable immediately.
+  if (response.total > 0) {
+    if (authorSearchCache.size >= AUTHOR_SEARCH_CACHE_MAX) {
+      const oldestKey = authorSearchCache.keys().next().value;
+      if (oldestKey !== undefined) authorSearchCache.delete(oldestKey);
+    }
+    authorSearchCache.set(cacheKey, {
+      expires: Date.now() + AUTHOR_SEARCH_CACHE_TTL_MS,
+      value: response,
+    });
   }
-  authorSearchCache.set(cacheKey, {
-    expires: Date.now() + AUTHOR_SEARCH_CACHE_TTL_MS,
-    value: response,
-  });
   return response;
 }
 

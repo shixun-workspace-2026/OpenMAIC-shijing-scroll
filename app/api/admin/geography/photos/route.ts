@@ -16,6 +16,8 @@ import {
   saveGallerySelection,
 } from '@/lib/server/poetry-geo-photos';
 import { createUploadedGeoPhoto, downloadGeoPhoto } from '@/lib/server/poetry-geo-photo-review';
+import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
+import { findCustomLandmarkByName } from '@/lib/server/custom-landmarks';
 
 export const runtime = 'nodejs';
 const placeSchema = z.object({
@@ -44,7 +46,18 @@ export async function GET(request: NextRequest) {
       modernName: request.nextUrl.searchParams.get('modernName') ?? '',
     });
     if (!parsed.success) throw new AccountRequestError(400, '地点参数无效。');
-    const profile = resolvePhotoProfile(parsed.data.place, parsed.data.modernName);
+    const baseProfile = resolvePhotoProfile(parsed.data.place, parsed.data.modernName);
+    let customSubject = '';
+    if (process.env.DATABASE_URL?.trim()) {
+      try {
+        const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL);
+        const custom = await findCustomLandmarkByName(pool, parsed.data.place);
+        if (custom?.photoSubject) customSubject = custom.photoSubject;
+      } catch {
+        // Optional lookup; fall back cleanly to default photo profile.
+      }
+    }
+    const profile = customSubject ? { ...baseProfile, subject: customSubject } : baseProfile;
     await ensureGallerySchema();
     let state = await readGalleryState(profile);
     if (request.nextUrl.searchParams.get('search') === '1') {
@@ -119,7 +132,18 @@ export async function PUT(request: NextRequest) {
       }
       const parsed = writeSchema.safeParse(body);
       if (!parsed.success) throw new AccountRequestError(400, '图库参数无效，请重新加载。');
-      const profile = resolvePhotoProfile(parsed.data.place, parsed.data.modernName);
+      const baseProfile = resolvePhotoProfile(parsed.data.place, parsed.data.modernName);
+    let customSubject = '';
+    if (process.env.DATABASE_URL?.trim()) {
+      try {
+        const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL);
+        const custom = await findCustomLandmarkByName(pool, parsed.data.place);
+        if (custom?.photoSubject) customSubject = custom.photoSubject;
+      } catch {
+        // Optional lookup; fall back cleanly to default photo profile.
+      }
+    }
+    const profile = customSubject ? { ...baseProfile, subject: customSubject } : baseProfile;
       await ensureGallerySchema(tx);
       return saveGallerySelection(tx, profile, parsed.data);
     });
@@ -177,7 +201,18 @@ export async function POST(request: NextRequest) {
           throw new AccountRequestError(400, '文件无法解码为有效图片。');
         }
 
-        const profile = resolvePhotoProfile(parsed.data.place, parsed.data.modernName);
+        const baseProfile = resolvePhotoProfile(parsed.data.place, parsed.data.modernName);
+    let customSubject = '';
+    if (process.env.DATABASE_URL?.trim()) {
+      try {
+        const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL);
+        const custom = await findCustomLandmarkByName(pool, parsed.data.place);
+        if (custom?.photoSubject) customSubject = custom.photoSubject;
+      } catch {
+        // Optional lookup; fall back cleanly to default photo profile.
+      }
+    }
+    const profile = customSubject ? { ...baseProfile, subject: customSubject } : baseProfile;
         await ensureGallerySchema(tx);
         await tx.query(
           'INSERT INTO poetry_geo_galleries (place_key) VALUES ($1) ON CONFLICT DO NOTHING',

@@ -4,6 +4,11 @@ import { z } from 'zod';
 import { callLLM } from '@/lib/ai/llm';
 import { isProviderKeyRequired } from '@/lib/ai/providers';
 import { createLogger } from '@/lib/logger';
+import {
+  CANONICAL_POEM_ORDER_SQL,
+  RENOWNED_AUTHOR_ORDER_SQL,
+  isSupersededByCanonicalPreference,
+} from './poetry-ranking';
 import { readPoetryMapCache, writePoetryMapCache } from './poetry-map-cache';
 import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
 import {
@@ -404,6 +409,8 @@ async function lookupPoemInLibrary(
             AND ($2::text = '' OR author = $2)
             AND paragraphs::text !~ '${COLLATION_NOTE_SQL_REGEX}'
           ORDER BY
+            ${CANONICAL_POEM_ORDER_SQL},
+            ${RENOWNED_AUTHOR_ORDER_SQL},
             CASE collection WHEN '唐诗' THEN 0 WHEN '宋词' THEN 1 WHEN '诗经' THEN 2 ELSE 3 END,
             length(title)
           LIMIT 1`,
@@ -432,12 +439,15 @@ async function lookupPoemInLibrary(
           AND ($3::text = '' OR author = $3)
         ORDER BY
           CASE WHEN normalized_title = $2 THEN 0
-               WHEN strpos(normalized_title, $2) > 0 THEN 1
-               ELSE 2 END,
+               WHEN normalized_author = $2 THEN 1
+               WHEN strpos(normalized_title, $2) > 0 AND char_length(normalized_title) <= 16 THEN 2
+               ELSE 3 END,
           CASE WHEN (char_length(normalized_title) >= 2 OR normalized_title = $2)
                     AND normalized_title NOT IN ('句', '断句', '残句', '佚句', '存目', '失题')
                     AND paragraphs::text !~ '${COLLATION_NOTE_SQL_REGEX}'
                THEN 0 ELSE 1 END,
+          ${CANONICAL_POEM_ORDER_SQL},
+          ${RENOWNED_AUTHOR_ORDER_SQL},
           CASE collection WHEN '唐诗' THEN 0 WHEN '宋词' THEN 1 WHEN '诗经' THEN 2 ELSE 3 END,
           length(title)
         LIMIT 1`,
@@ -506,6 +516,71 @@ export async function findRelatedPoemsByPlace(
   } catch (err) {
     log.warn(
       'Reverse place-to-poem lookup failed:',
+      err instanceof Error ? err.message : String(err),
+    );
+    return [];
+  }
+}
+
+export async function findHomonymousPoemsByTitle(
+  title: string,
+  excludeAuthor = '',
+  excludePreview = '',
+  limit = 6,
+): Promise<RelatedPoemSummary[]> {
+  const normTitle = normalizePoetryQuery(title);
+  if (!normTitle) return [];
+  const pool = await getPool();
+  if (!pool) return [];
+  const normExcludeAuthor = normalizePoetryQuery(
+    excludeAuthor.replace(/^[（(][^）)]+[）)]/u, ''),
+  );
+  const normExcludePreview = normalizePoetryQuery(excludePreview).slice(0, 16);
+
+  try {
+    const res = await pool.query<RelatedPoemSummary>(
+      `SELECT id, title, author, dynasty, collection,
+              left(coalesce(paragraphs->>0, '') || coalesce(paragraphs->>1, ''), 120) AS preview
+         FROM poetry_library
+        WHERE normalized_title = $1
+          AND char_length(coalesce(paragraphs->>0, '')) >= 4
+          AND paragraphs::text !~ '${COLLATION_NOTE_SQL_REGEX}'
+        ORDER BY
+          ${CANONICAL_POEM_ORDER_SQL},
+          ${RENOWNED_AUTHOR_ORDER_SQL},
+          CASE WHEN strpos(title, '□') > 0 OR strpos(author, '□') > 0 THEN 1 ELSE 0 END,
+          CASE collection WHEN '唐诗' THEN 0 WHEN '宋词' THEN 1 WHEN '诗经' THEN 2 ELSE 3 END,
+          length(title),
+          id
+        LIMIT $2`,
+      [normTitle, Math.max(1, Math.min(limit, 12)) * 4],
+    );
+
+    const seen = new Set<string>();
+    const results: RelatedPoemSummary[] = [];
+    for (const row of res.rows) {
+      const cleanedPreview = cleanPoemLineText(row.preview);
+      const rowAuthor = normalizePoetryQuery(
+        (row.author ?? '').replace(/^[（(][^）)]+[）)]/u, ''),
+      );
+      const rowPreview = normalizePoetryQuery(cleanedPreview).slice(0, 16);
+      if (
+        normExcludeAuthor &&
+        rowAuthor === normExcludeAuthor &&
+        (!normExcludePreview || !rowPreview || rowPreview === normExcludePreview)
+      ) {
+        continue;
+      }
+      const fp = `${rowAuthor}|${rowPreview}`;
+      if (seen.has(fp)) continue;
+      seen.add(fp);
+      results.push({ ...row, preview: cleanedPreview });
+      if (results.length >= limit) break;
+    }
+    return results;
+  } catch (err) {
+    log.warn(
+      'Homonymous poem lookup failed:',
       err instanceof Error ? err.message : String(err),
     );
     return [];
@@ -599,6 +674,7 @@ const GEO_SYSTEM_PROMPT = [
   '4. verseGeography 按 verseIndex（verses 的0基索引）逐句列出所有 mentions，每项 placeIndex 引用 places，phrase 为该句中对应地名的原文，role 简述地点作用。无地名的句子 mentions=[]，不可硬配背景地点。',
   '5. relations 用 kind 区分 journey实际行程、imagined设想/计划、message消息、gaze遥望、reference并列提及。placeIndices按关系顺序，verseIndices列涉及的诗句，evidence必须引用原文，label用中文说明。跨句连续路线合为一条关系，勿按地名出现顺序乱连。消息、遥望、并列关系不作为旅行路线。如诗中确实包含行旅或设想路线，请在 relations 和 routes 中同时标注起点到终点。',
   '6. geoExplanation 根据可确认的地理与原文解释诗意。scenicQuery 在有可靠依据对应真实景点时填写，地域泛称、位置待考或未确认子景点时留空。',
+  '7. 行文保持温润克制的古典诗词赏析笔调：用事实自然交代实景、古今对应与诗中畅想即可，禁止使用「不能据此认定」「仅作示意锚点」「不对应单一景点」「非精确轨迹」「不表示精确边界」「非实走记录」等生硬的免责声明式套话。',
   '新增字段格式：verseGeography:[{"verseIndex":0,"mentions":[{"placeIndex":0,"phrase":"诗中地名","role":"听闻消息的地域"}]}], relations:[{"kind":"imagined","placeIndices":[0,1],"verseIndices":[0],"label":"设想的归乡路线","evidence":"诗句原文"}]。每个place另可写locationNote。',
   'JSON 结构（还须包含上述 verseGeography 和 relations 字段）：',
   '{"poem":{"title":"","author":"","dynasty":"","verses":[""]},"summary":"","places":[{"ancientName":"","modernName":"","province":"","region":"","category":"city|landmark|mountain|water|frontier","matchedPhrase":"","confidence":"explicit|inferred|mythical","landform":"","climateSeason":"","sceneryTags":[""],"geoExplanation":"","historicalNote":"","scenicQuery":"","sceneryPrompt":""}],"routes":[{"fromIndex":0,"toIndex":1,"label":"","distanceNote":""}]}',
@@ -634,7 +710,7 @@ export async function analyzePoetryGeography(
 
   // 1. Check PG cache first (may also include previously generated AI scenery images for featured poems)
   const cached = await readCachedAnalysis(key);
-  if (cached) {
+  if (cached && !isSupersededByCanonicalPreference(query, input.author, cached.poem)) {
     return preparePoemGeography({ ...cached, cached: true });
   }
 
@@ -891,8 +967,8 @@ export async function analyzePoetryGeography(
           label: `${groundedPlaces[fromIndex].ancientName} → ${groundedPlaces[toIndex].ancientName}`,
           distanceNote:
             relation.kind === 'imagined'
-              ? '诗中设想/计划的路线，非实走记录'
-              : '诗中行程示意，非精确道路轨迹',
+              ? '诗中畅想的归途脉络'
+              : '诗中行旅脉络',
         },
       ];
     });

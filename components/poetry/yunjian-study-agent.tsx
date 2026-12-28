@@ -96,6 +96,7 @@ export interface YunjianStudyAgentProps {
   readonly defaultAnchor?: 'bottom-left' | 'bottom-right';
   readonly defaultBottomOffset?: number;
   readonly storageOffsetKey?: string;
+  readonly isLecturing?: boolean;
   readonly renderReplyActions?: (replyText: string) => ReactNode;
 }
 
@@ -164,6 +165,7 @@ export function YunjianStudyAgent({
   defaultAnchor = 'bottom-right',
   defaultBottomOffset = 20,
   storageOffsetKey,
+  isLecturing = false,
   renderReplyActions,
 }: YunjianStudyAgentProps) {
   const setPanelOpen = (next: boolean) => {
@@ -181,7 +183,6 @@ export function YunjianStudyAgent({
   const [messagesByScope, setMessagesByScope] = useState<Record<string, StudyMessage[]>>({});
   const [question, setQuestion] = useState('');
   const [pending, setPending] = useState<string | null>(null);
-  const [speakingReply, setSpeakingReply] = useState(false);
   const [error, setError] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [panelSize, setPanelSize] = useState({ width: 392, height: 520 });
@@ -245,7 +246,6 @@ export function YunjianStudyAgent({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const speakTimerRef = useRef<number | null>(null);
   const videoRefs = useRef<Partial<Record<YunjianVideoState, HTMLVideoElement | null>>>({});
   const idleIntroPlayedRef = useRef(false);
 
@@ -356,7 +356,6 @@ export function YunjianStudyAgent({
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
-      if (speakTimerRef.current) window.clearTimeout(speakTimerRef.current);
     };
   }, []);
 
@@ -434,12 +433,11 @@ export function YunjianStudyAgent({
 
   // Living-painting animation state:
   // - pending (thinking) -> annotating (执笔批注)
-  // - just replied (10s window) -> lecturing (执扇娓娓讲解)
-  // - Q&A panel open -> annotating (执笔批注)
-  // - resting -> idle (执扇静候)
+  // - active external audio/recitation -> lecturing (执扇娓娓讲解)
+  // - resting or text-only Q&A -> idle (执扇静候)
   const activeState: YunjianVideoState = pending
     ? 'annotating'
-    : speakingReply
+    : isLecturing
       ? 'lecturing'
       : resolveYunjianVideoState({
           panelOpen: open,
@@ -491,15 +489,6 @@ export function YunjianStudyAgent({
     writeDockedPreference(scene, nextDocked);
   };
 
-  const triggerLecturingMotion = () => {
-    setSpeakingReply(true);
-    if (speakTimerRef.current) window.clearTimeout(speakTimerRef.current);
-    speakTimerRef.current = window.setTimeout(() => {
-      setSpeakingReply(false);
-      speakTimerRef.current = null;
-    }, 10500);
-  };
-
   const askQuestion = async (rawText?: string) => {
     const base = (rawText ?? question).trim();
     if (!base || pending) return;
@@ -515,7 +504,6 @@ export function YunjianStudyAgent({
     abortRef.current = controller;
 
     setError('');
-    setSpeakingReply(false);
     setPending(prompt);
     if (!rawText) setQuestion('');
     onClearQuote?.();
@@ -563,7 +551,6 @@ export function YunjianStudyAgent({
         evidence: payload?.evidence,
       };
       updateScopeMessages(activeScope, (prev) => [...prev, userMsg, assistantMsg]);
-      triggerLecturingMotion();
     } catch (err) {
       if ((err as { name?: string })?.name === 'AbortError') return;
       setError(err instanceof Error ? err.message : '云间先生暂时连不上模型，请稍后重试。');
@@ -840,7 +827,6 @@ export function YunjianStudyAgent({
                   onClick={() => {
                     abortRef.current?.abort();
                     setPending(null);
-                    setSpeakingReply(false);
                     setError('');
                     updateScopeMessages(scopeKey, () => []);
                   }}

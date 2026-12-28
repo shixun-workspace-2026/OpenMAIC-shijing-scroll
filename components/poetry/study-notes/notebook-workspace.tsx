@@ -26,9 +26,19 @@ import styles from './study-notes.module.css';
 
 type ClassroomSource = Omit<NotebookSource, 'id'>;
 type Draft = Notebook & { dirty: boolean };
+let draftWriteClock = 0;
 function readDrafts(key: string): Record<string, Draft> {
   try {
-    const raw = JSON.parse(sessionStorage.getItem(key) || '{}');
+    const copies = [() => localStorage.getItem(key), () => sessionStorage.getItem(key)].flatMap(read => {
+      try {
+        const value = JSON.parse(read() ?? '{}');
+        return [{ savedAt: value.version === 3 ? Number(value.savedAt) || 0 : 0,
+          drafts: value.version === 3 ? value.drafts : value }];
+      } catch { return []; }
+    }).sort((a, b) => b.savedAt - a.savedAt);
+    const latest = copies[0];
+    draftWriteClock = Math.max(draftWriteClock, latest?.savedAt ?? 0);
+    const raw = latest?.drafts ?? {};
     const out: Record<string, Draft> = {};
     for (const [id, v] of Object.entries(raw)) {
       const d = v as Draft;
@@ -49,6 +59,14 @@ function readDrafts(key: string): Record<string, Draft> {
   } catch {
     return {};
   }
+}
+function storeDrafts(key: string, drafts: Record<string, Draft>) {
+  draftWriteClock = Math.max(Date.now(), draftWriteClock + 1);
+  const value = JSON.stringify({ version: 3, savedAt: draftWriteClock, drafts });
+  let stored = false;
+  try { localStorage.setItem(key, value); stored = true; } catch { /* session fallback */ }
+  try { sessionStorage.setItem(key, value); stored = true; } catch { /* durable local copy may exist */ }
+  return stored;
 }
 export function NotebookWorkspace({
   pending,
@@ -93,9 +111,18 @@ function Workspace({
     [notice, setNotice] = useState(''),
     [epoch, setEpoch] = useState(0),
     [confirmDelete, setConfirmDelete] = useState(false),
+    [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null),
     [conflict, setConflict] = useState(false),
     [confirmCloudReplace, setConfirmCloudReplace] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveFailures, setSaveFailures] = useState<Record<string, string>>({});
+  const savingRef = useRef(false);
+  const savedLocally = useRef(true);
+  const bookRef = useRef(book);
+  bookRef.current = book;
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const uploadingRef = useRef(false);
   uploadingRef.current = uploading;
   const key = notebookDraftKey(owner),
@@ -123,16 +150,15 @@ function Workspace({
     if (next?.dirty) all[next.id] = next;
     draftRef.current = all;
     setDrafts(all);
-    try {
-      sessionStorage.setItem(key, JSON.stringify(all));
-      window.dispatchEvent(new Event('shijing-notebook-drafts'));
-    } catch {
+    savedLocally.current = storeDrafts(key, all);
+    if (!savedLocally.current) {
       setError('本地草稿空间不足，请及时保存或导出当前笔记。');
     }
+    if (savedLocally.current) window.dispatchEvent(new Event('shijing-notebook-drafts'));
   };
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
-      if (Object.keys(draftRef.current).length || uploadingRef.current) {
+      if ((!savedLocally.current && Object.keys(draftRef.current).length) || uploadingRef.current) {
         e.preventDefault();
         e.returnValue = '';
       }
@@ -141,11 +167,17 @@ function Workspace({
     return () => window.removeEventListener('beforeunload', warn);
   }, []);
   const update = (patch: Partial<Draft>) => {
-    if (!book) return;
-    const next = { ...book, ...patch, dirty: true };
+    const current = bookRef.current;
+    if (!current) return;
+    const next = { ...current, ...patch, dirty: true, updatedAt: new Date().toISOString() };
+    bookRef.current = next;
     setBook(next);
     remember(next);
-    setNotice('未保存 · 草稿留在本页浏览器会话中');
+    setSaveFailures(previous => {
+      if (previous[next.id] !== 'retry') return previous;
+      const remaining = { ...previous }; delete remaining[next.id]; return remaining;
+    });
+    setNotice('已在本机保存，稍后自动同步到书斋');
   };
   const open = async (id: string, cloud = false) => {
     if (busyRef.current) return;
@@ -153,17 +185,21 @@ function Workspace({
     setBusy(true);
     setError('');
     setConfirmDelete(false);
+    setPendingDeleteId(null);
     try {
       const local = draftRef.current[id];
       if (local && !cloud) {
         setBook(local);
+        setConflict(saveFailures[id] === 'conflict');
+        setConfirmCloudReplace(false);
         setEpoch((n) => n + 1);
-        setNotice('已恢复本地草稿，保存后同步到书斋。');
+        setNotice('已恢复本地草稿，将自动同步到书斋。');
         return;
       }
       const result = await notebookRequest<{ notebook: Notebook }>(`?id=${id}`);
       if (studyIdentity() !== identity) return;
       if (cloud) remember(null, id);
+      setSaveFailures(previous => { const next = { ...previous }; delete next[id]; return next; });
       setBook({ ...result.notebook, dirty: false });
       setEpoch((n) => n + 1);
       setConflict(false);
@@ -201,40 +237,124 @@ function Workspace({
     setEpoch((n) => n + 1);
     setError('');
     setConfirmDelete(false);
+    setPendingDeleteId(null);
     setConflict(false);
     setConfirmCloudReplace(false);
     setNotice('给札记起个名字，再写下第一段感悟。');
   };
-  const save = async () => {
-    if (!book || busyRef.current || uploading) return;
+  const save = async (automatic = false, id = bookRef.current?.id) => {
+    const snapshot = id ? draftRef.current[id] : undefined;
+    if (!snapshot?.dirty || !snapshot.title.trim() || savingRef.current || busyRef.current || uploadingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    setError('');
+    if (bookRef.current?.id === id) setNotice(automatic ? '正在自动保存…' : '正在保存…');
+    try {
+      const result = await notebookRequest<{ notebook: Notebook }>('', {
+        method: snapshot.revision ? 'PATCH' : 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          id: snapshot.id,
+          title: snapshot.title,
+          document: snapshot.document,
+          ...(snapshot.revision ? { expectedRevision: snapshot.revision } : {}),
+        }),
+      });
+      if (studyIdentity() !== identity) return;
+      const stored = readDrafts(key)[snapshot.id];
+      const current = draftRef.current[snapshot.id];
+      const latest = !stored || (current && current.updatedAt >= stored.updatedAt) ? current : stored;
+      // Typing remains enabled during saving. Keep newer edits and advance their
+      // revision, so the next PATCH follows this snapshot rather than replacing it.
+      const changed = latest && (latest.title !== snapshot.title || JSON.stringify(latest.document) !== JSON.stringify(snapshot.document));
+      const next: Draft = changed
+        ? { ...latest, revision: result.notebook.revision, availableSourceIds: result.notebook.availableSourceIds }
+        : { ...result.notebook, dirty: false };
+      if (!mounted.current) {
+        const all = readDrafts(key);
+        if (next.dirty) all[snapshot.id] = next;
+        else delete all[snapshot.id];
+        storeDrafts(key, all);
+        window.dispatchEvent(new Event('shijing-notebook-drafts'));
+        notesChanged();
+        return;
+      }
+      if (next.dirty) remember(next);
+      else remember(null, snapshot.id);
+      if (bookRef.current?.id === snapshot.id) {
+        bookRef.current = next;
+        setBook(next);
+        setConflict(false);
+        setConfirmCloudReplace(false);
+        setNotice(changed ? '已在本机保存，正在同步最新内容…' : automatic ? '已自动保存到我的书斋' : '已保存到我的书斋');
+      }
+      setSaveFailures(previous => { const next = { ...previous }; delete next[snapshot.id]; return next; });
+      notesChanged();
+    } catch (e) {
+      if (mounted.current && studyIdentity() === identity) {
+        setSaveFailures(previous => ({ ...previous, [snapshot.id]: e instanceof StudyNoteRequestError && e.status === 409 ? 'conflict' : 'retry' }));
+        setError(e instanceof Error ? e.message : '保存失败，草稿仍保留。');
+        setNotice('同步未成功，最新内容已保留在本机，可点击保存重试');
+        if (e instanceof StudyNoteRequestError && e.status === 409) {
+          if (bookRef.current?.id === snapshot.id) setConflict(true);
+          setConfirmCloudReplace(false);
+          setNotice('云端已有更新版本，可先导出当前草稿或载入云端版本核对。');
+        }
+      }
+    } finally {
+      savingRef.current = false;
+      if (mounted.current) setSaving(false);
+    }
+  };
+  const saveLatest = useRef(save);
+  saveLatest.current = save;
+  useEffect(() => {
+    if (!list.signedIn || busy || saving || uploading) return;
+    const next = Object.values(drafts).find(draft => draft.dirty && draft.title.trim() && !saveFailures[draft.id]);
+    if (!next) return;
+    const timer = setTimeout(() => void saveLatest.current(true, next.id), 800);
+    return () => clearTimeout(timer);
+  }, [drafts, list.signedIn, busy, saving, uploading, saveFailures]);
+  useEffect(() => {
+    const retry = () => setSaveFailures(previous => Object.fromEntries(Object.entries(previous).filter(([, reason]) => reason === 'conflict')));
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, []);
+  const deleteNotebook = async (target: { id: string; revision: number }, fromEditor: boolean) => {
+    if (busyRef.current || savingRef.current) return;
     busyRef.current = true;
     setBusy(true);
     setError('');
     try {
-      const result = await notebookRequest<{ notebook: Notebook }>('', {
-        method: book.revision ? 'PATCH' : 'POST',
+      await notebookRequest('', {
+        method: 'DELETE',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          id: book.id,
-          title: book.title,
-          document: book.document,
-          ...(book.revision ? { expectedRevision: book.revision } : {}),
-        }),
+        body: JSON.stringify({ id: target.id, expectedRevision: target.revision }),
       });
       if (studyIdentity() !== identity) return;
-      setBook({ ...result.notebook, dirty: false });
-      remember(null, book.id);
-      setConflict(false);
-      setConfirmCloudReplace(false);
-      setNotice('已保存到我的书斋');
+      remember(null, target.id);
+      setSaveFailures(previous => {
+        if (!(target.id in previous)) return previous;
+        const next = { ...previous };
+        delete next[target.id];
+        return next;
+      });
+      if (fromEditor) {
+        setBook(null);
+        setConfirmDelete(false);
+      } else {
+        setPendingDeleteId(null);
+        if ((list.data?.notebooks.length ?? 0) <= 1 && page > 1) {
+          setPage((p) => Math.max(1, p - 1));
+        }
+      }
       notesChanged();
     } catch (e) {
       if (studyIdentity() === identity) {
-        setError(e instanceof Error ? e.message : '保存失败，草稿仍保留。');
+        setError(e instanceof Error ? e.message : '删除失败。');
         if (e instanceof StudyNoteRequestError && e.status === 409) {
-          setConflict(true);
-          setConfirmCloudReplace(false);
-          setNotice('云端已有更新版本，可先导出当前草稿或载入云端版本核对。');
+          setPendingDeleteId(null);
+          list.reload();
         }
       }
     } finally {
@@ -325,10 +445,10 @@ function Workspace({
             <button
               type="button"
               className={styles.primary}
-              disabled={busy || uploading || !book.title.trim() || !book.dirty}
+              disabled={busy || saving || uploading || !book.title.trim() || !book.dirty}
               onClick={() => void save()}
             >
-              {busy ? '处理中…' : '保存札记'}
+              {busy ? '处理中…' : saving ? '正在保存…' : '保存札记'}
             </button>
             <button type="button" disabled={busy} onClick={() => void exportBook()}>
               导出文稿
@@ -340,13 +460,13 @@ function Workspace({
           {conflict && (
             <div className={styles.pending}>
               {!confirmCloudReplace ? (
-                <button type="button" disabled={busy} onClick={() => setConfirmCloudReplace(true)}>
+                <button type="button" disabled={busy || saving} onClick={() => setConfirmCloudReplace(true)}>
                   载入云端版本
                 </button>
               ) : (
                 <>
                   <p>载入云端版本将覆盖当前未保存草稿，是否继续？</p>
-                  <button type="button" disabled={busy} onClick={() => void open(book.id, true)}>
+                  <button type="button" disabled={busy || saving} onClick={() => void open(book.id, true)}>
                     确认替换当前草稿
                   </button>
                   <button
@@ -362,7 +482,7 @@ function Workspace({
           )}
           {book.revision > 0 && (
             <div className={styles.actions}>
-              <button type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>
+              <button type="button" disabled={busy || saving} onClick={() => setConfirmDelete(true)}>
                 删除札记
               </button>
             </div>
@@ -372,28 +492,8 @@ function Workspace({
               <p>确认删除《{book.title}》？</p>
               <button
                 type="button"
-                disabled={busy}
-                onClick={async () => {
-                  busyRef.current = true;
-                  setBusy(true);
-                  try {
-                    await notebookRequest('', {
-                      method: 'DELETE',
-                      headers: { 'content-type': 'application/json' },
-                      body: JSON.stringify({ id: book.id, expectedRevision: book.revision }),
-                    });
-                    if (studyIdentity() !== identity) return;
-                    remember(null, book.id);
-                    setBook(null);
-                    setConfirmDelete(false);
-                    notesChanged();
-                  } catch (e) {
-                    setError(e instanceof Error ? e.message : '删除失败。');
-                  } finally {
-                    busyRef.current = false;
-                    setBusy(false);
-                  }
-                }}
+                disabled={busy || saving}
+                onClick={() => void deleteNotebook(book, true)}
               >
                 确认删除
               </button>
@@ -421,12 +521,13 @@ function Workspace({
               onChange={(e) => {
                 setQ(e.target.value);
                 setPage(1);
+                setPendingDeleteId(null);
               }}
             />
           </label>
           {Object.values(drafts).length > 0 && (
             <div className={styles.draftShelf}>
-              <p className={styles.hint}>本地未保存草稿</p>
+              <p className={styles.hint}>本机草稿 · 联网后自动同步</p>
               {Object.values(drafts).map((d) => (
                 <div key={d.id} className={styles.actions}>
                   <button type="button" disabled={busy} onClick={() => void open(d.id)}>
@@ -457,13 +558,54 @@ function Workspace({
           ) : list.data?.notebooks.length ? (
             list.data.notebooks.map((n) => (
               <article className={styles.notebookCard} key={n.id}>
-                <button type="button" disabled={busy} onClick={() => void open(n.id)}>
+                <button
+                  type="button"
+                  className={styles.notebookCardOpen}
+                  disabled={busy}
+                  onClick={() => void open(n.id)}
+                >
                   <strong>{n.title}</strong>
                   <span>{n.preview.slice(0, 110) || '尚未落笔'}</span>
                   <small>
                     关联 {n.poemCount} 首诗 · {new Date(n.updatedAt).toLocaleDateString('zh-CN')}
                   </small>
                 </button>
+                <div className={styles.notebookCardActions}>
+                  {pendingDeleteId === n.id ? (
+                    <>
+                      <button
+                        type="button"
+                        className={styles.notebookCardDeleteConfirm}
+                        disabled={busy || saving}
+                        onClick={() => void deleteNotebook(n, false)}
+                      >
+                        确认删除
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.notebookCardDeleteCancel}
+                        disabled={busy}
+                        onClick={() => setPendingDeleteId(null)}
+                      >
+                        取消
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.notebookCardDelete}
+                      disabled={busy || saving}
+                      aria-label={`删除札记《${n.title}》`}
+                      title="删除札记"
+                      onClick={() => {
+                        setError('');
+                        setPendingDeleteId(n.id);
+                      }}
+                    >
+                      删除
+                    </button>
+                  )}
+                </div>
               </article>
             ))
           ) : (
@@ -473,11 +615,23 @@ function Workspace({
           )}
           {list.data && list.data.total > 12 && (
             <nav className={styles.pagination} aria-label="札记分页">
-              <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+              <button
+                disabled={page <= 1}
+                onClick={() => {
+                  setPage((p) => p - 1);
+                  setPendingDeleteId(null);
+                }}
+              >
                 上一页
               </button>
               {page} / {Math.ceil(list.data.total / 12)}
-              <button disabled={page * 12 >= list.data.total} onClick={() => setPage((p) => p + 1)}>
+              <button
+                disabled={page * 12 >= list.data.total}
+                onClick={() => {
+                  setPage((p) => p + 1);
+                  setPendingDeleteId(null);
+                }}
+              >
                 下一页
               </button>
             </nav>

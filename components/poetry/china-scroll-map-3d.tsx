@@ -189,7 +189,10 @@ export interface ChinaScrollMap3DProps {
     readonly category?: GeoPlaceResult['category'];
     readonly lng: number;
     readonly lat: number;
+    readonly preferredArchetype?: string;
   } | null;
+  /** Additional admin-created landmarks loaded from PostgreSQL. */
+  readonly extraLandmarks?: readonly GeoLandmarkEntry[];
   /** Increment only for an explicit place selection, never for input/UI rerenders. */
   readonly traceFocusRequest?: number;
   readonly fullBleed?: boolean;
@@ -502,6 +505,7 @@ function TerrainMap({
   onSelectMountain,
   topRightControls,
   traceTarget = null,
+  extraLandmarks = [],
   traceFocusRequest = 0,
   traceRegion,
   fullBleed = false,
@@ -589,14 +593,22 @@ function TerrainMap({
 
   const activePlaceIds = useMemo(() => new Set(places.map((p) => p.id)), [places]);
 
+  const allLandmarks = useMemo(() => {
+    if (!extraLandmarks || extraLandmarks.length === 0) return POETRY_GEO_LANDMARKS;
+    const seen = new Set(POETRY_GEO_LANDMARKS.map((entry) => entry.id));
+    return [...POETRY_GEO_LANDMARKS, ...extraLandmarks.filter((entry) => !seen.has(entry.id))];
+  }, [extraLandmarks]);
+  const allLandmarksRef = useRef(allLandmarks);
+  allLandmarksRef.current = allLandmarks;
+
   const allStarLandmarks = useMemo(
     () =>
-      POETRY_GEO_LANDMARKS.map((entry) => {
+      allLandmarks.map((entry) => {
         const [wx, wz] = lngLatToWorldXZ(entry.lng, entry.lat);
         const elev = terrain.at(wx, wz);
         return { entry, wx, wz, elev };
       }),
-    [terrain],
+    [allLandmarks, terrain],
   );
 
   const mappedMountains = useMemo(
@@ -740,6 +752,7 @@ function TerrainMap({
   // Parent search input recreates arrays/objects on each keystroke; primitive identity keeps assets mounted.
   const modelCandidatesKey = JSON.stringify(modelCandidates.map(p => ({
     id: p.id, name: p.name, ancientName: p.ancientName, category: p.category, lng: p.lng, lat: p.lat,
+    preferredArchetype: p.preferredArchetype,
   })));
   const modelTargets = useMemo(() => resolveMapLandmarkTargets(JSON.parse(modelCandidatesKey)), [modelCandidatesKey]);
   // Track which mounted landmark corresponds to the currently locked/selected site so dynamic
@@ -894,9 +907,15 @@ function TerrainMap({
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xd1ded7);
     const camera = new THREE.PerspectiveCamera(40, width / height, 0.12, 2000);
-    // Fit the rendered country silhouette, not the selected poem or terrain tile.
+    // Fit China's primary landmass (including Hainan & Taiwan, lat >= DETAILED_MAP_MIN_LAT)
+    // so the nationwide opening view fills the canvas generously, while full maritime coverage
+    // remains rendered on the 3D surface and accessible when panning or zooming out.
+    const allCountryCoords = countryMapCoordinates(geo);
+    const primaryCountryCoords = allCountryCoords.filter(([, lat]) => lat >= DETAILED_MAP_MIN_LAT);
+    const overviewCoords =
+      primaryCountryCoords.length > 0 ? primaryCountryCoords : allCountryCoords;
     const countryPoints: THREE.Vector3[] = [];
-    for (const [lng, lat] of countryMapCoordinates(geo)) {
+    for (const [lng, lat] of overviewCoords) {
       const [x, z] = lngLatToWorldXZ(lng, lat);
       const height = lat < DETAILED_MAP_MIN_LAT ? context.at(x, z) : terrain.at(x, z);
       countryPoints.push(new THREE.Vector3(x, height, z));
@@ -904,8 +923,8 @@ function TerrainMap({
     const initOccluded = computeRightOccluded(width, rightInsetRef.current);
     const initial = overviewMapView(width / height, countryPoints, {
       rightOccludedRatio: initOccluded,
-      fillX: 0.92,
-      fillY: 0.88,
+      fillX: 0.94,
+      fillY: 0.9,
       useViewOffset: true,
     });
     camera.position.copy(initial.camPos);
@@ -1221,7 +1240,7 @@ function TerrainMap({
 
       const hitLandmark = pickLandmark();
       if (hitLandmark) {
-        const entry = POETRY_GEO_LANDMARKS.find(place => place.id === hitLandmark.userData.landmarkId);
+        const entry = allLandmarksRef.current.find(place => place.id === hitLandmark.userData.landmarkId);
         if (entry) onSelectStarLandmarkRef.current?.(entry);
         return;
       }
@@ -1337,8 +1356,8 @@ function TerrainMap({
       applyCameraViewportOffset(camera, w, h, nextOccluded);
       const viewOpts = {
         rightOccludedRatio: nextOccluded,
-        fillX: 0.92,
-        fillY: 0.88,
+        fillX: 0.94,
+        fillY: 0.9,
         useViewOffset: true,
       };
       bundle.initialView = overviewMapView(camera.aspect, countryPoints, viewOpts);
@@ -2731,7 +2750,11 @@ function TerrainMap({
     if (!bundle || lastRightInset.current === rightInset) return;
     lastRightInset.current = rightInset;
     const opts = getFramingOpts();
-    bundle.initialView = overviewMapView(bundle.camera.aspect, bundle.countryPoints, opts);
+    bundle.initialView = overviewMapView(bundle.camera.aspect, bundle.countryPoints, {
+      ...opts,
+      fillX: 0.94,
+      fillY: 0.9,
+    });
     if (bundle.isOverview) {
       bundle.flyTarget = {
         target: bundle.initialView.target.clone(),

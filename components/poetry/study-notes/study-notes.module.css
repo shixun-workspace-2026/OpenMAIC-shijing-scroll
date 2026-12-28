@@ -23,6 +23,18 @@
   align-items: flex-end;
   gap: 8px;
 }
+.readingAnchor {
+  position: fixed;
+  top: 120px;
+  bottom: 24px;
+  z-index: 100;
+}
+.readingAnchor .notebook {
+  height: 100%;
+}
+@media (max-height: 480px) {
+  .readingAnchor { top: 72px; bottom: 8px; }
+}
 .scope .notebookTrigger {
   position: absolute;
   top: 72px;
@@ -221,6 +233,17 @@
   font-family: var(--shijing-calligraphy);
   cursor: text;
 }
+.richDocument blockquote[data-geography-section] {
+  font-family: var(--shijing-sans);
+  font-size: 13.5px;
+  line-height: 1.72;
+  color: #3f382f;
+}
+.richDocument blockquote:is([data-geography-section='气候物候'], [data-geography-section='地貌水系']) {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #463e34;
+}
 .richDocument figure textarea {
   display: block;
   width: 100%;
@@ -277,18 +300,67 @@
   outline: 2px solid var(--excerpt-accent);
 }
 .notebookCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--sn-paper, #fffdf8);
+  padding: 0 12px 0 4px;
   border-bottom: 1px solid var(--sn-rule);
 }
-.scope .notebookCard > button {
+.scope .notebookCardOpen {
   border: 0;
   border-radius: 0;
+  background: transparent;
   padding: 14px 2px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 5px;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   text-align: left;
+}
+.notebookCardActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.scope .notebookCardDelete {
+  font-size: 12px;
+  min-height: 30px;
+  padding: 4px 10px;
+  color: var(--sn-muted);
+  border-color: var(--sn-rule);
+  background: transparent;
+  white-space: nowrap;
+}
+.scope .notebookCardDelete:hover:not(:disabled) {
+  color: var(--sn-red);
+  border-color: var(--sn-red);
+  background: rgb(139 66 54 / 6%);
+}
+.scope .notebookCardDeleteConfirm {
+  font-size: 12px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-color: var(--sn-red);
+  background: var(--sn-red);
+  color: #fffdf8;
+  white-space: nowrap;
+}
+.scope .notebookCardDeleteConfirm:hover:not(:disabled) {
+  opacity: 0.9;
+}
+.scope .notebookCardDeleteCancel {
+  font-size: 12px;
+  min-height: 30px;
+  padding: 4px 10px;
+  color: var(--sn-muted);
+  border-color: var(--sn-rule);
+  background: transparent;
+  white-space: nowrap;
 }
 .notebookCard strong {
   font:
@@ -322,6 +394,12 @@
   cursor: pointer;
   margin: 4px 0 4px 6px;
 }
+.poemExcerptAction {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
 .notebookTabLabel {
   writing-mode: vertical-rl;
   font-family: var(--shijing-calligraphy);
@@ -352,6 +430,25 @@
   visibility: hidden;
   pointer-events: none;
   transition-delay: 0s, 480ms;
+}
+.readingAnchor[data-side='left'] {
+  left: 0;
+  right: auto;
+  align-items: flex-start;
+}
+.readingAnchor[data-side='left'] .notebookTrigger {
+  left: 0;
+  right: auto;
+  border-radius: 0 12px 12px 0;
+}
+.readingAnchor[data-side='left'] .notebook {
+  border-radius: 0 12px 12px 0;
+}
+.readingAnchor[data-side='left'][data-open='true'] .notebookTrigger {
+  transform: translateX(-100%);
+}
+.readingAnchor[data-side='left'][data-open='false'] .notebook {
+  transform: translateX(calc(-100% - 16px));
 }
 @media (prefers-reduced-motion: reduce) {
   .notebookAnchor .notebook,
@@ -661,6 +758,11 @@
 }
 :global(.dark) .annotate {
   color: #e3a89a;
+}
+:global(.dark) .notebookCardDeleteConfirm {
+  background: #974e40;
+  border-color: #974e40;
+  color: #fffdf8;
 }
 @media (pointer: coarse) {
   .scope button,

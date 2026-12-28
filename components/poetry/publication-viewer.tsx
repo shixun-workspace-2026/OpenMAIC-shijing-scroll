@@ -1,152 +1,49 @@
 'use client';
 
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { BookOpen, LoaderCircle } from 'lucide-react';
 import { ShijingLink as Link } from './shijing-link';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { SlideCanvas } from '@openmaic/renderer';
-import type { PPTVideoElement, Slide } from '@openmaic/dsl';
-import { BookOpen, ChevronLeft, ChevronRight, Film, Headphones, LoaderCircle } from 'lucide-react';
-import { buildPublishedFilmManifest } from '@/lib/poetry/publication-film';
-import { useModelCapabilities } from '@/lib/model-settings/use-model-settings';
-import type { PublicPublication, PublicScene } from '@/lib/poetry/publication-types';
 import {
-  publicationDate,
-  publicationRequest,
-  publicMediaUrl,
-} from '@/lib/poetry/publication-client';
-import { PoetryRecitationStage, type PoetryRecitationContext } from './poetry-recitation-stage';
-import { YunjianStudyAgent } from './yunjian-study-agent';
+  PlaybackChromeRoot,
+  type SharedPublicationPlaybackConfig,
+} from '@/components/edit/PlaybackChromeRoot';
+import { MediaStageProvider } from '@/lib/contexts/media-stage-context';
+import { ThemeProvider } from '@/lib/hooks/use-theme';
+import { restoreAgentSelection } from '@/lib/orchestration/registry/agent-selection';
+import { useAgentRegistry, whenAgentRegistryLoaded } from '@/lib/orchestration/registry/store';
+import {
+  buildPublishedClassroomBundle,
+  plazaStageId,
+  readPlazaViewerChats,
+  writePlazaViewerChats,
+} from '@/lib/poetry/publication-classroom';
+import { publicationRequest } from '@/lib/poetry/publication-client';
+import type { PublicPublication } from '@/lib/poetry/publication-types';
+import { useShijingAuth } from '@/lib/store/shijing-auth';
+import { useStageStore } from '@/lib/store';
+import { useSettingsStore } from '@/lib/store/settings';
 import styles from './publication-styles.module.css';
-
-function PublishedScene({ work, scene }: { work: PublicPublication; scene: PublicScene }) {
-  const audio = useRef<HTMLAudioElement>(null);
-  const [voiceIndex, setVoiceIndex] = useState(0);
-  const voices = scene.narration.filter((item) => item.audioRef);
-  const [mediaError, setMediaError] = useState('');
-  const slide = useMemo(() => {
-    if (!scene.slide) return null;
-    const refs = new Set(scene.media.map((media) => media.ref));
-    const replace = (value: unknown): unknown => {
-      if (typeof value === 'string')
-        return refs.has(value) ? publicMediaUrl(work.id, value, work.revision) : value;
-      if (Array.isArray(value)) return value.map(replace);
-      if (value && typeof value === 'object')
-        return Object.fromEntries(
-          Object.entries(value).map(([key, child]) => [key, replace(child)]),
-        );
-      return value;
-    };
-    return replace(scene.slide) as Slide;
-  }, [scene, work.id, work.revision]);
-  useEffect(() => {
-    if (voiceIndex > 0) void audio.current?.play().catch(() => {});
-  }, [voiceIndex]);
-  const renderStaticVideo = useCallback((element: PPTVideoElement) => {
-    if (element.poster) {
-      return (
-        <img
-          src={element.poster}
-          alt="诗境分镜画面"
-          style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 4 }}
-          draggable={false}
-        />
-      );
-    }
-    return (
-      <video
-        src={element.src || undefined}
-        preload="metadata"
-        muted
-        playsInline
-        disablePictureInPicture
-        style={{
-          width: '100%',
-          height: '100%',
-          objectFit: 'cover',
-          borderRadius: 4,
-          pointerEvents: 'none',
-        }}
-      />
-    );
-  }, []);
-  return (
-    <>
-      {slide ? (
-        <div className={styles.slideFrame} style={{ aspectRatio: `1 / ${slide.viewportRatio}` }}>
-          <SlideCanvas slide={slide} renderVideo={renderStaticVideo} chrome={false} />
-        </div>
-      ) : (
-        <div className={styles.textScene}>
-          {scene.texts.map((text, index) => (
-            <p key={index}>{text}</p>
-          ))}
-          {!scene.texts.length && <p>本幕暂未提供可播放内容。</p>}
-        </div>
-      )}
-      <div className={styles.sceneHeading}>
-        <span>第 {String(work.scenes.indexOf(scene) + 1).padStart(2, '0')} 幕</span>
-        <h2>{scene.title}</h2>
-      </div>
-      {!!scene.narration.length && (
-        <section className={styles.narration} aria-label="课件讲解">
-          <h3>
-            <Headphones size={18} />
-            听诗与讲解
-          </h3>
-          {!!voices.length && (
-            <>
-              <audio
-                ref={audio}
-                controls
-                preload="none"
-                src={publicMediaUrl(work.id, voices[voiceIndex].audioRef!, work.revision)}
-                onEnded={() => {
-                  if (voiceIndex < voices.length - 1) setVoiceIndex(voiceIndex + 1);
-                }}
-                onError={() => setMediaError('这段朗诵暂时无法播放，你仍可阅读下方讲稿。')}
-              />
-              {voices.length > 1 && (
-                <div className={styles.voiceNav}>
-                  <button disabled={voiceIndex === 0} onClick={() => setVoiceIndex(voiceIndex - 1)}>
-                    上一段
-                  </button>
-                  <span>
-                    朗诵 {voiceIndex + 1} / {voices.length}
-                  </span>
-                  <button
-                    disabled={voiceIndex === voices.length - 1}
-                    onClick={() => setVoiceIndex(voiceIndex + 1)}
-                  >
-                    下一段
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-          {mediaError && (
-            <p className={styles.muted} role="status">
-              {mediaError}
-            </p>
-          )}
-          {scene.narration.map((item, index) => (
-            <p key={index}>{item.text}</p>
-          ))}
-        </section>
-      )}
-    </>
-  );
-}
 
 export function PublicationViewer({ id, back = '/plaza' }: { id: string; back?: string }) {
   const [result, setResult] = useState<{ id: string; work: PublicPublication } | null>(null);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
-  const [index, setIndex] = useState(0);
-  const [tab, setTab] = useState<'lesson' | 'film'>('film');
-  const [yunjianOpen, setYunjianOpen] = useState(false);
-  const [recitationContext, setRecitationContext] = useState<PoetryRecitationContext | null>(null);
-  const capabilities = useModelCapabilities();
-  const ttsCapability = capabilities?.tts;
-  const work = result?.id === id ? result.work : null;
+  const [hydratedKey, setHydratedKey] = useState<string | null>(null);
+
+  const authLoaded = useShijingAuth((s) => s.loaded);
+  const authMode = useShijingAuth((s) => s.mode);
+  const authOwnerId = useShijingAuth((s) => s.ownerId);
+  const authVersion = useShijingAuth((s) => s.authVersion);
+  const refreshAuth = useShijingAuth((s) => s.refresh);
+
+  const stageChats = useStageStore((s) => s.chats);
+  const loadedStageId = useStageStore((s) => s.stage?.id ?? null);
+  const loadedLocalOnly = useStageStore((s) => s.localOnly);
+
+  useEffect(() => {
+    if (!authLoaded) void refreshAuth();
+  }, [authLoaded, refreshAuth]);
+
   useEffect(() => {
     const controller = new AbortController();
     publicationRequest<PublicPublication>(`/api/poetry/plaza/${encodeURIComponent(id)}`, {
@@ -155,82 +52,147 @@ export function PublicationViewer({ id, back = '/plaza' }: { id: string; back?: 
       .then((work) => {
         if (!controller.signal.aborted) {
           setResult({ id, work });
-          const hasVideo = work.scenes.some((s) => s.media.some((m) => m.kind === 'video'));
-          setTab(hasVideo ? 'film' : 'lesson');
           setError('');
         }
       })
-      .catch((error) => {
-        if (!controller.signal.aborted)
-          setError(error instanceof Error ? error.message : '作品暂不可用。');
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setError(err instanceof Error ? err.message : '作品暂不可用。');
+        }
       });
     return () => controller.abort();
   }, [id, revision]);
-  const scene = work?.scenes[Math.min(index, (work?.scenes.length ?? 1) - 1)];
-  const filmManifest = useMemo(() => (work ? buildPublishedFilmManifest(work) : null), [work]);
-  const videoCount = filmManifest?.shots.length ?? 0;
-  const noop = useCallback(() => {}, []);
-  const cleanTitle = useMemo(() => (work ? work.title.replace(/^《|》$/g, '') : ''), [work]);
-  const yunjianContextText = useMemo(() => {
-    if (!work) return '';
-    const parts: string[] = [
-      `作品标题：《${cleanTitle}》`,
-      `发布诗友：${work.authorName}`,
-      work.description ? `作品简介：${work.description}` : '',
-      `当前观看方式：${tab === 'film' ? '完整朗诵' : '课件精讲'}`,
-    ];
-    if (tab === 'film' && recitationContext) {
-      parts.push(
-        `当前朗诵分镜：第 ${recitationContext.shotIndex + 1} / ${recitationContext.shotCount} 镜`,
-      );
-      if (recitationContext.verseText) parts.push(`当前诗句：${recitationContext.verseText}`);
-      if (recitationContext.caption) parts.push(`画面批注：${recitationContext.caption}`);
-      if (recitationContext.narrationText) parts.push(`朗诵旁白：${recitationContext.narrationText}`);
-    } else if (scene) {
-      const scenePos = Math.max(1, work.scenes.indexOf(scene) + 1);
-      parts.push(`当前幕次：第 ${scenePos} / ${work.scenes.length} 幕 · ${scene.title}`);
-      if (scene.texts.length) {
-        parts.push(`当前课件文字：\n${scene.texts.slice(0, 8).join('\n')}`);
-      }
-      if (scene.narration.length) {
-        parts.push(
-          `当前课件讲稿：\n${scene.narration
-            .map((item) => item.text)
-            .filter(Boolean)
-            .slice(0, 8)
-            .join('\n')}`,
-        );
-      }
-    }
-    const outline = work.scenes
-      .map((item, pos) => {
-        const snippet = (item.texts[0] || item.narration[0]?.text || '').slice(0, 80);
-        return `第${pos + 1}幕「${item.title}」${snippet ? `：${snippet}` : ''}`;
-      })
-      .join('\n');
-    if (outline) parts.push(`全篇诗卷目录：\n${outline}`);
-    return parts.filter(Boolean).join('\n\n').slice(0, 4000);
-  }, [work, cleanTitle, tab, recitationContext, scene]);
-  const yunjianQuickPrompts = useMemo(
-    () =>
-      cleanTitle
-        ? [
-            `这首《${cleanTitle}》最核心的意象和情感是什么？`,
-            '结合当前这一幕的内容，帮我拆解一下关键诗句的妙处。',
-            '朗诵这首诗时，停顿、重音和语速该如何把握？',
-          ]
-        : [],
-    [cleanTitle],
+
+  const work = result?.id === id ? result.work : null;
+  const bundle = useMemo(() => (work ? buildPublishedClassroomBundle(work) : null), [work]);
+
+  const viewerIdentity = useMemo(
+    () => (authMode === 'user' && authOwnerId ? `user:${authOwnerId}` : 'guest'),
+    [authMode, authOwnerId],
   );
-  return (
-    <main className={`${styles.page} shijingTokens`} lang="zh-CN">
-      {!work ? (
-        error ? (
+  const sessionScopeKey = bundle
+    ? `${bundle.stage.id}:v${work?.revision ?? 0}:${authVersion}:${viewerIdentity}`
+    : null;
+
+  const expectedStageId = plazaStageId(id);
+  const skipNextPersistRef = useRef(true);
+
+  useEffect(() => {
+    if (!bundle || !work || !sessionScopeKey) return;
+    let cancelled = false;
+    skipNextPersistRef.current = true;
+
+    const viewerChats = readPlazaViewerChats(viewerIdentity, work.id);
+    useStageStore.getState().loadLocalStageSnapshot({
+      stage: bundle.stage,
+      scenes: bundle.scenes,
+      chats: viewerChats,
+    });
+
+    void whenAgentRegistryLoaded()
+      .then((ready) => {
+        if (cancelled) return;
+        const settings = useSettingsStore.getState();
+        const getAgent = (agentId: string) => useAgentRegistry.getState().getAgent(agentId);
+        const {
+          selection: next,
+          isUserSet,
+          presetChoice = [],
+        } = restoreAgentSelection({
+          persisted: {
+            mode: settings.agentMode,
+            selectedAgentIds: settings.selectedAgentIds,
+          },
+          persistedIsUserSet: settings.agentSelectionIsUserSet,
+          persistedPresetChoice: settings.presetAgentChoice,
+          generatedAgentIds: [],
+          stageAgentIds: bundle.stage.agentIds,
+          isPresetAgent: (agentId) => {
+            const agent = getAgent(agentId);
+            if (!agent) return !ready;
+            return !agent.isGenerated;
+          },
+        });
+        if (next.mode !== settings.agentMode) settings.setAgentMode(next.mode);
+        if (next.selectedAgentIds !== settings.selectedAgentIds) {
+          settings.setSelectedAgentIds(next.selectedAgentIds);
+        }
+        if (isUserSet !== settings.agentSelectionIsUserSet) {
+          settings.setAgentSelectionIsUserSet(isUserSet);
+        }
+        if (presetChoice.join() !== settings.presetAgentChoice.join()) {
+          settings.setPresetAgentChoice(presetChoice);
+        }
+      })
+      .catch(() => {
+        // Default preset agents remain usable if registry hydration is unavailable.
+      })
+      .finally(() => {
+        if (!cancelled) setHydratedKey(sessionScopeKey);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [bundle, work, sessionScopeKey, viewerIdentity]);
+
+  // Persist ONLY this viewer's own AI dialogue locally under their viewer scope.
+  // Creator chat history is never loaded and never mutated.
+  useEffect(() => {
+    if (!work || hydratedKey !== sessionScopeKey) return;
+    if (!loadedLocalOnly || loadedStageId !== expectedStageId) return;
+    if (skipNextPersistRef.current) {
+      skipNextPersistRef.current = false;
+      return;
+    }
+    writePlazaViewerChats(viewerIdentity, work.id, stageChats);
+  }, [
+    work,
+    hydratedKey,
+    sessionScopeKey,
+    loadedLocalOnly,
+    loadedStageId,
+    expectedStageId,
+    viewerIdentity,
+    stageChats,
+  ]);
+
+  // Clean up ephemeral plaza snapshot on unmount if no other stage has taken over.
+  useEffect(() => {
+    return () => {
+      const current = useStageStore.getState();
+      if (current.localOnly && current.stage?.id === expectedStageId) {
+        current.clearStore();
+      }
+    };
+  }, [expectedStageId]);
+
+  const sharedPublication = useMemo<SharedPublicationPlaybackConfig | null>(() => {
+    if (!work || !bundle) return null;
+    return {
+      publicationId: work.id,
+      authorName: work.authorName,
+      backHref: back,
+      filmManifest: bundle.filmManifest,
+      studyContext: bundle.studyContext,
+    };
+  }, [work, bundle, back]);
+
+  const ready =
+    Boolean(work && bundle && sharedPublication) &&
+    hydratedKey === sessionScopeKey &&
+    loadedLocalOnly &&
+    loadedStageId === expectedStageId;
+
+  if (!work) {
+    return (
+      <main className={`${styles.page} shijingTokens`} lang="zh-CN">
+        {error ? (
           <section className={styles.empty}>
             <BookOpen size={36} />
             <h1>这份诗境暂不可见</h1>
             <p>{error}</p>
-            <button className={styles.secondary} onClick={() => setRevision(revision + 1)}>
+            <button className={styles.secondary} onClick={() => setRevision((n) => n + 1)}>
               重新加载
             </button>
             <Link href={back}>返回作品广场</Link>
@@ -240,123 +202,38 @@ export function PublicationViewer({ id, back = '/plaza' }: { id: string; back?: 
             <LoaderCircle className={styles.spin} />
             正在展开诗卷…
           </section>
-        )
-      ) : (
-        <>
-          <section className={styles.readerIntro}>
-            <p className={styles.eyebrow}>
-              <Link href={back}>← 返回作品广场</Link>　·　
-              <Link href={'/plaza/chat?work=' + encodeURIComponent(work.id)}>
-                与诗友聊这份作品 →
-              </Link>
-            </p>
-            <h1>{work.title}</h1>
-            <div className={styles.readerByline}>
-              <span>{work.authorName}</span>
-              <span>发布于 {publicationDate(work.publishedAt)}</span>
-              <span>{work.sceneCount} 幕</span>
+        )}
+      </main>
+    );
+  }
+
+  return (
+    <ThemeProvider>
+      <MediaStageProvider value={expectedStageId}>
+        <div
+          className="h-screen flex flex-col overflow-hidden"
+          style={{ height: 'calc(100dvh - 48px - 1px)' }}
+          lang="zh-CN"
+        >
+          {ready && sharedPublication ? (
+            <div className="relative flex flex-1 overflow-hidden">
+              <div className="absolute inset-0 flex">
+                <PlaybackChromeRoot
+                  key={sessionScopeKey ?? expectedStageId}
+                  sharedPublication={sharedPublication}
+                />
+              </div>
             </div>
-            {work.description && <p className={styles.description}>{work.description}</p>}
-          </section>
-          <div className={styles.tabs} role="tablist" aria-label="作品观看方式">
-            <button role="tab" aria-selected={tab === 'film'} onClick={() => setTab('film')}>
-              <Film size={17} />
-              完整朗诵 {videoCount > 0 && <small>{videoCount} 镜</small>}
-            </button>
-            <button role="tab" aria-selected={tab === 'lesson'} onClick={() => setTab('lesson')}>
-              <BookOpen size={17} />
-              课件精讲
-            </button>
-          </div>
-          <section
-            className={styles.recitationSection}
-            aria-label="全诗完整朗诵"
-            style={tab === 'film' ? undefined : { display: 'none' }}
-          >
-            {filmManifest ? (
-              <PoetryRecitationStage
-                key={`plaza-recite-${work.id}-${work.revision}`}
-                manifest={filmManifest}
-                active={tab === 'film'}
-                ttsEnabled={capabilities?.known ? !!ttsCapability : true}
-                ttsProviderId={ttsCapability?.providerId ?? 'qwen-tts'}
-                pauseRequest={0}
-                onPlayingChange={noop}
-                onContextChange={setRecitationContext}
-                onSwitchToLecture={() => setTab('lesson')}
-              />
-            ) : (
-              <div className={styles.empty}>
-                <Film size={32} />
-                <p>这份作品暂无动态分镜影像，可前往「课件精讲」欣赏。</p>
-                <button className={styles.secondary} onClick={() => setTab('lesson')}>
-                  阅读课件
-                </button>
+          ) : (
+            <div className="flex-1 flex items-center justify-center bg-[#f7f3e9] text-[#252e29]">
+              <div className="flex flex-col items-center gap-3 text-[#5c635b]">
+                <LoaderCircle className={styles.spin} />
+                <p className="font-serif tracking-wider">正在展开诗卷…</p>
               </div>
-            )}
-          </section>
-          {tab === 'lesson' && (
-            <section className={styles.readerLayout}>
-              <aside className={styles.chapters} aria-label="课件目录">
-                <p>诗卷目录</p>
-                {work.scenes.map((item, position) => (
-                  <button
-                    key={item.id}
-                    aria-current={position === index ? 'step' : undefined}
-                    onClick={() => setIndex(position)}
-                  >
-                    <span>{String(position + 1).padStart(2, '0')}</span>
-                    {item.title}
-                  </button>
-                ))}
-              </aside>
-              <div className={styles.readerContent}>
-                {scene && (
-                  <PublishedScene
-                    key={`${work.id}:${work.revision}:${scene.id}`}
-                    work={work}
-                    scene={scene}
-                  />
-                )}
-                <div className={styles.readerPager}>
-                  <button disabled={index <= 0} onClick={() => setIndex(index - 1)}>
-                    <ChevronLeft size={17} />
-                    上一幕
-                  </button>
-                  <span>
-                    {index + 1} / {work.scenes.length}
-                  </span>
-                  <button
-                    disabled={index >= work.scenes.length - 1}
-                    onClick={() => setIndex(index + 1)}
-                  >
-                    下一幕
-                    <ChevronRight size={17} />
-                  </button>
-                </div>
-              </div>
-            </section>
+            </div>
           )}
-        </>
-      )}
-      <footer className={styles.footer}>一诗一境 · 与你共赏</footer>
-      {work && (
-        <YunjianStudyAgent
-          open={yunjianOpen}
-          onOpen={() => setYunjianOpen(true)}
-          onClose={() => setYunjianOpen(false)}
-          scene="classroom"
-          scopeKey={`plaza:${work.id}:v${work.revision}`}
-          roleSubtitle="共赏伴读"
-          subjectLabel={work.title}
-          contextText={yunjianContextText}
-          greeting={`正在共赏「${work.title}」（${work.authorName} 发布）。关于原诗意象、典故背景、朗诵节奏或当前课件内容，随时向先生请教。`}
-          quickPrompts={yunjianQuickPrompts}
-          defaultAnchor="bottom-right"
-          defaultBottomOffset={20}
-          storageOffsetKey="shijing.yunjian.studyOffset.plaza"
-        />
-      )}
-    </main>
+        </div>
+      </MediaStageProvider>
+    </ThemeProvider>
   );
 }

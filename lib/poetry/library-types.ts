@@ -8,12 +8,27 @@ export interface LibraryPoemSummary {
   preview: string;
   sourcePath?: string;
   matchedLine?: string;
+  semanticReason?: string;
 }
 
 export interface LibraryPoem extends LibraryPoemSummary {
   paragraphs: string[];
   original: { title: string; author: string; paragraphs: string[] };
   sourceUrl: string;
+}
+
+export type PoetrySemanticIntent = 'specific' | 'theme' | 'poet' | 'question';
+
+export interface PoetrySemanticMeta {
+  mode: 'denoised' | 'semantic';
+  intent: PoetrySemanticIntent;
+  summary: string;
+  extractedQuery?: string;
+  answer?: string;
+  dynasty?: string;
+  genre?: string;
+  suggestedFollowups: string[];
+  poetName?: string;
 }
 
 export interface PoetrySearchResult {
@@ -23,4 +38,5 @@ export interface PoetrySearchResult {
   page: number;
   pageSize: number;
   collections: Array<{ name: string; count: number }>;
+  semantic?: PoetrySemanticMeta;
 }

@@ -98,12 +98,12 @@ describe('map entry framing', () => {
     await act(async () => mocks.map?.onSelectProvince?.('江苏省'));
   };
 
-  it.each(['poem', 'poet'])('integrates province selection into the existing %s mode without another tab', async (mode) => {
+  it.each(['poem', 'poet'])('preserves the existing %s mode when opening a province', async (mode) => {
     if (mode === 'poet') mocks.params.set('mode', 'poet');
     await render();
     expect(mocks.map?.preferProvinceSelection).toBe(true);
     const tabs = [...host.querySelectorAll<HTMLButtonElement>('[aria-label="舆图模式切换"] [role="tab"]')];
-    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(['以诗寻地', '诗人行迹']);
+    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(['以诗寻地', '诗人行迹', '寻地览胜']);
     const activeTab = tabs[mode === 'poem' ? 0 : 1];
     await act(async () => mocks.map?.onSelectProvince?.('江苏省'));
     expect(activeTab.getAttribute('aria-selected')).toBe('true');
@@ -279,6 +279,11 @@ describe('map entry framing', () => {
   });
 
   it('restores the previous map state on refresh when sessionStorage has a saved snapshot', async () => {
+    const getEntriesSpy = vi
+      .spyOn(window.performance, 'getEntriesByType')
+      .mockReturnValue([
+        { type: 'reload', name: 'http://localhost:3000/map' } as PerformanceNavigationTiming,
+      ]);
     sessionStorage.setItem(
       'shijing.map.studioState.v2',
       JSON.stringify({
@@ -306,6 +311,41 @@ describe('map entry framing', () => {
     expect(mocks.map?.selectedPlaceId).toBe('gusu-suzhou');
     expect(mocks.map?.traceTarget?.id).toBe('gusu-suzhou');
     expect(mocks.map?.selectedRegionId).toBe('jiangnan');
+    getEntriesSpy.mockRestore();
+  });
+
+  it('opens bare /map in the country panorama on direct navigation even when sessionStorage holds a prior landmark', async () => {
+    const getEntriesSpy = vi
+      .spyOn(window.performance, 'getEntriesByType')
+      .mockReturnValue([
+        { type: 'navigate', name: 'http://localhost:3000/map' } as PerformanceNavigationTiming,
+      ]);
+    sessionStorage.setItem(
+      'shijing.map.studioState.v2',
+      JSON.stringify({
+        version: 2,
+        mapMode: 'poem',
+        rawAnalysis: FEATURED_GEO_POEMS[0],
+        queryInput: '枫桥夜泊',
+        selectedPlaceId: 'hanshan-temple',
+        activeVerseIdx: 2,
+        mapVerseIdx: 2,
+        poemFocus: { kind: 'place', placeId: 'hanshan-temple' },
+        traceCard: {
+          id: 'hanshan-temple',
+          name: '寒山寺',
+          lng: 120.568,
+          lat: 31.3106,
+          sceneryTheme: 'jiangnan',
+          category: 'landmark',
+        },
+      }),
+    );
+    await render();
+    expect(mocks.map?.poemFocus?.mode).toBe('country');
+    expect(mocks.map?.selectedPlaceId).toBeNull();
+    expect(mocks.map?.traceTarget).toBeNull();
+    getEntriesSpy.mockRestore();
   });
 
   it('still honors a classroom verse link', async () => {

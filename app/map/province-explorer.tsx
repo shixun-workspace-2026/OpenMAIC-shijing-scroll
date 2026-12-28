@@ -14,6 +14,7 @@ import styles from './province-explorer.module.css';
 
 interface Props {
   province: string | null;
+  extraLandmarks?: readonly GeoLandmarkEntry[];
   onSelectProvince: (name: string) => void;
   onSelectLandmark: (place: GeoLandmarkEntry) => void;
   onSelectPoem: (poem: ProvincePoem) => void;
@@ -21,6 +22,7 @@ interface Props {
 
 export function ProvinceExplorer({
   province,
+  extraLandmarks = [],
   onSelectProvince,
   onSelectLandmark,
   onSelectPoem,
@@ -71,7 +73,7 @@ export function ProvinceExplorer({
 
   useEffect(() => () => requestRef.current?.abort(), []);
   const result = data?.province === province ? data : null;
-  const places = province ? provinceLandmarks(province) : [];
+  const places = province ? provinceLandmarks(province, extraLandmarks) : [];
 
   const loadMore = async () => {
     if (!province || !result || result.nextOffset === null || moreStatus === 'loading') return;

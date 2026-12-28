@@ -696,24 +696,6 @@
 .bioGeoSentence[data-state='open'] {
   background: rgba(66, 109, 80, 0.18);
 }
-.bioSentenceCue {
-  user-select: none;
-  display: none;
-  margin: 0 6px;
-  font-size: 12px;
-  color: #2b5946;
-  white-space: nowrap;
-}
-.bioGeoSentence:hover .bioSentenceCue,
-.bioGeoSentence:focus-visible .bioSentenceCue,
-.bioGeoSentence[data-state='open'] .bioSentenceCue {
-  display: inline;
-}
-@media (hover: none) {
-  .bioSentenceCue {
-    display: inline;
-  }
-}
 .bioGeoChooser {
   /* The popover is mounted outside the page's theme scope. */
   --pt-green: var(--shijing-moss, #315246);
@@ -841,6 +823,15 @@
   border-color: rgb(49 82 70 / 48%);
   transform: translateY(-1px);
   box-shadow: 0 8px 22px rgb(40 53 47 / 7%);
+}
+.poemCardLink {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  justify-content: space-between;
+  color: inherit;
+  text-decoration: none;
 }
 
 .poemCardTop {

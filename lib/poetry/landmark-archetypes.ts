@@ -182,8 +182,8 @@ export const LANDMARK_PLACEMENTS: readonly LandmarkPlacementConfig[] = [
   },
   {
     id: 'baidi-city',
-    archetype: 'pavilion-tower',
-    scale: 0.31,
+    archetype: 'city-gate',
+    scale: 0.65,
     yaw: 0.22,
     tintHex: 0xf2e6d3,
     focusDistance: 9.2,
@@ -224,8 +224,8 @@ export const LANDMARK_PLACEMENTS: readonly LandmarkPlacementConfig[] = [
   },
   {
     id: 'jingkou-zhenjiang',
-    archetype: 'ferry-pier',
-    scale: 0.31,
+    archetype: 'city-gate',
+    scale: 0.65,
     yaw: 0.14,
     tintHex: 0xf2ece0,
     focusDistance: 8.2,
@@ -437,8 +437,8 @@ export const LANDMARK_PLACEMENTS: readonly LandmarkPlacementConfig[] = [
   },
   {
     id: 'liangzhou-wuwei',
-    archetype: 'frontier-pass',
-    scale: 0.36,
+    archetype: 'city-gate',
+    scale: 0.65,
     yaw: 0.16,
     tintHex: 0xf6ebd4,
     focusDistance: 8.8,
@@ -454,26 +454,6 @@ export const LANDMARK_PLACEMENTS: readonly LandmarkPlacementConfig[] = [
     focusDistance: 8.6,
     bearing: -0.45,
     matchNames: ['居延塞外', '居延', '居延海'],
-  },
-  {
-    id: 'luntai-xinjiang',
-    archetype: 'frontier-pass',
-    scale: 0.35,
-    yaw: 0.28,
-    tintHex: 0xf2e8d6,
-    focusDistance: 8.8,
-    bearing: -0.46,
-    matchNames: ['轮台天山', '轮台'],
-  },
-  {
-    id: 'yinshan-frontier',
-    archetype: 'frontier-pass',
-    scale: 0.35,
-    yaw: -0.22,
-    tintHex: 0xf3e8d4,
-    focusDistance: 8.8,
-    bearing: -0.45,
-    matchNames: ['阴山', '敕勒川'],
   },
   {
     id: 'dasanguan',
@@ -494,6 +474,7 @@ export interface ArchetypePlaceCandidate {
   readonly category?: string;
   readonly lng?: number | null;
   readonly lat?: number | null;
+  readonly preferredArchetype?: LandmarkArchetypeId | 'auto' | 'none' | string;
 }
 
 export interface ResolvedArchetypeLandmark {
@@ -829,6 +810,44 @@ export function resolveArchetypeLandmarkForPlace(
     return null;
   }
 
+  // 0. Explicit archetype choice configured on admin-created custom landmarks
+  if (place.preferredArchetype === 'none') {
+    return null;
+  }
+  if (
+    place.preferredArchetype &&
+    place.preferredArchetype !== 'auto' &&
+    Object.prototype.hasOwnProperty.call(LANDMARK_ARCHETYPES, place.preferredArchetype)
+  ) {
+    const archetype = place.preferredArchetype as LandmarkArchetypeId;
+    const spec = LANDMARK_ARCHETYPES[archetype];
+    const id = place.id || `${archetype}-${rawName || 'custom'}`;
+    const defaultYaw =
+      archetype === 'stone-bridge'
+        ? 0.12
+        : archetype === 'city-gate'
+          ? -0.2
+          : archetype === 'lake-pond'
+            ? -0.12
+            : archetype === 'pavilion-tower' || archetype === 'mountain-peak'
+              ? -0.18
+              : -0.22;
+    return {
+      id,
+      archetype,
+      maxDistance: spec.defaultMaxDistance,
+      focusDistance: spec.defaultFocusDistance,
+      bearing: spec.defaultBearing,
+      elevationDeg: spec.defaultElevationDeg,
+      load: () => loadGlbLandmarkArchetype(archetype, { name: id }),
+      seat: (model, x, z, heightAt) =>
+        seatGlbLandmarkOnTerrain(model, x, z, heightAt, {
+          scale: spec.defaultScale,
+          yaw: defaultYaw,
+        }),
+    };
+  }
+
   // 1. Exact registry match by place ID or configured canonical names
   const placement = LANDMARK_PLACEMENTS.find(
     (item) =>
@@ -865,8 +884,8 @@ export function resolveArchetypeLandmarkForPlace(
       load: () => loadGlbLandmarkArchetype('lake-pond', { name: id }),
       seat: (model, x, z, heightAt) => seatGlbLandmarkOnTerrain(model, x, z, heightAt, { scale: spec.defaultScale, yaw: -.12 }) };
   }
-  if (rawName && (place.category === 'mountain' || /[山峰岭]$/.test(rawName)) &&
-    !/(?:三峡|巫峡|巴峡|峡谷|剑外|蓟北)$/.test(rawName) && place.category !== 'city' && place.category !== 'frontier') {
+  if (rawName && (place.category === 'mountain' || /[山峰岭峡]$|^赤壁$/.test(rawName)) &&
+    !/(?:剑外|蓟北)$/.test(rawName) && place.category !== 'city') {
     const spec = LANDMARK_ARCHETYPES['mountain-peak'];
     const id = place.id || `mountain-peak-${rawName}`;
     return { id, archetype: 'mountain-peak', maxDistance: spec.defaultMaxDistance,
@@ -894,7 +913,7 @@ export function resolveArchetypeLandmarkForPlace(
 
   if (
     rawName &&
-    /[楼阁台]$/.test(rawName) &&
+    (/[楼阁台]$|^(?:兰亭|醉翁亭)$/.test(rawName)) &&
     place.category !== 'city' &&
     place.category !== 'mountain' &&
     place.category !== 'frontier'
@@ -908,6 +927,29 @@ export function resolveArchetypeLandmarkForPlace(
       focusDistance: spec.defaultFocusDistance,
       bearing: spec.defaultBearing,
       load: () => loadGlbLandmarkArchetype('pavilion-tower', { name: id }),
+      seat: (model, x, z, heightAt) =>
+        seatGlbLandmarkOnTerrain(model, x, z, heightAt, { scale: spec.defaultScale, yaw: -0.18 }),
+    };
+  }
+
+  // 2b. Reusable fallback for temples, monasteries, shrines, and pagodas (`寺 / 庙 / 庵 / 观 / 祠 / 塔 / 禅院`)
+  if (
+    rawName &&
+    (/[寺庙庵观祠塔]$|禅院$/.test(rawName)) &&
+    place.category !== 'city' &&
+    place.category !== 'mountain' &&
+    place.category !== 'frontier'
+  ) {
+    const spec = LANDMARK_ARCHETYPES['temple-bell'];
+    const id = place.id || `temple-bell-${rawName}`;
+    return {
+      id,
+      archetype: 'temple-bell',
+      maxDistance: spec.defaultMaxDistance,
+      focusDistance: spec.defaultFocusDistance,
+      bearing: spec.defaultBearing,
+      elevationDeg: spec.defaultElevationDeg,
+      load: () => loadGlbLandmarkArchetype('temple-bell', { name: id }),
       seat: (model, x, z, heightAt) =>
         seatGlbLandmarkOnTerrain(model, x, z, heightAt, { scale: spec.defaultScale, yaw: -0.18 }),
     };
@@ -950,8 +992,8 @@ export function resolveArchetypeLandmarkForPlace(
     };
   }
 
-  // 5. Reusable fallback for any other poem/search ancient city (`category === 'city'`)
-  if (rawName && place.category === 'city') {
+  // 5. Reusable fallback for any other poem/search ancient city (`category === 'city'` or walled `城`)
+  if (rawName && (place.category === 'city' || /城$/.test(rawName))) {
     const spec = LANDMARK_ARCHETYPES['city-gate'];
     const id = place.id || `city-gate-${rawName}`;
     return {

@@ -12,11 +12,14 @@ import { StudyNoteList } from './note-list';
 import { useNotesResource } from './use-study-notes';
 import styles from './study-notes.module.css';
 
-export function useClassroomStudyNotes(stageId: string) {
+export function useClassroomStudyNotes(
+  stageId: string,
+  localContext?: StudyPoemContext | null,
+) {
   const poem = useNotesResource<{ context: StudyPoemContext }>(
-    stageId ? `/context?stageId=${encodeURIComponent(stageId)}` : null,
+    !localContext && stageId ? `/context?stageId=${encodeURIComponent(stageId)}` : null,
   );
-  const context = poem.data?.context ?? null;
+  const context = localContext ?? poem.data?.context ?? null;
   const summary = useNotesResource<StudyNoteSummary>(
     context ? `?view=sources&poemKey=${encodeURIComponent(context.poemKey)}` : null,
     '/api/poetry/notebooks',

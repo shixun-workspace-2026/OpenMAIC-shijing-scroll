@@ -58,6 +58,22 @@ afterAll(async () => {
   vi.unstubAllEnvs();
 });
 describe('multi-poem notebooks', () => {
+  it('saves biography and map excerpts with return links while rejecting unsafe links', async () => {
+    for (const pageHref of ['/poets/%E6%9D%8E%E7%99%BD?dynasty=%E5%94%90', '/map?mode=poet&poet=%E6%9D%8E%E7%99%BD', '/poems/cp-' + 'a'.repeat(24)]) {
+      const id = randomUUID();
+      const publicSource = { ...source(), stageId: null, pageHref, kind: 'poet' };
+      const document = { type: 'doc', content: [{ type: 'excerpt', attrs: { source: publicSource } }, ...doc('读后感').content] };
+      expect((await call('', 'POST', { id, title: '行读札记', document })).status).toBe(200);
+      const saved = await call(`?id=${id}`).then(r => r.json());
+      expect(saved.notebook.availableSourceIds).toContain(publicSource.id);
+      expect((await call(`?view=export&id=${id}`).then(r => r.text()))).toContain(pageHref);
+      expect((await call(`?id=${id}`, 'GET', undefined, b)).status).toBe(404);
+    }
+    for (const pageHref of ['https://example.com', '//example.com', '/admin', '/classroom/other', '/map\\evil', '/poems/private', '/poems/cp-abc/extra']) {
+      const document = { type: 'doc', content: [{ type: 'excerpt', attrs: { source: { ...source(), stageId: null, pageHref } } }] };
+      expect((await call('', 'POST', { id: randomUUID(), title: '无效来源', document })).status).toBe(400);
+    }
+  });
   it('requires login and scopes list/read/write/delete to current owner', async () => {
     expect((await call('', 'GET', undefined, '')).status).toBe(401);
     const id = randomUUID();

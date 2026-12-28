@@ -825,6 +825,7 @@ function GenerationPreviewContent() {
         onAllRevealed={() => setAgentRevealPending(false)}
       />
       <MotuanCompanion
+        pageRole="generation"
         hostSignal={{
           scopeKey: view.runId,
           generationStatus: ((): MotuanGenerationStatus => {

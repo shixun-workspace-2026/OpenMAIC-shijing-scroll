@@ -995,7 +995,7 @@
 /* Thread-Bound Book-Slip Quick Strip (线装册页) */
 .bookletStrip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.9rem;
   margin-bottom: 1.6rem;
 }

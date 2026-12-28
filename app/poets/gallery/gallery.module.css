@@ -19,6 +19,10 @@
 .shell[data-era='mingqing'] { --era-accent: #8f683a; --era-accent-soft: #cfa96b }
 .shell :focus-visible { outline: 2px solid var(--shijing-seal); outline-offset: 4px }
 .mural {
+  --mural-intro-duration: 1100ms;
+  --era-intro-duration: 520ms;
+  --era-intro-delay: 200ms;
+  --era-intro-step: 65ms;
   position: relative;
   width: 100%;
   height: calc(100svh - var(--shijing-nav-height));
@@ -30,8 +34,31 @@
 .muralArt {
   object-fit: cover;
   object-position: center;
-  animation: muralSettle 700ms cubic-bezier(.22, .68, .28, 1) both;
 }
+.mural::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at 48% 42%, #fff9edcc, #f7f3e980 60%, #e9ddc44d);
+}
+.mural[data-art-ready='false'] :is(.muralArt, .label) { opacity: 0 }
+.mural[data-art-ready='true'] .muralArt {
+  animation: muralSettle var(--mural-intro-duration) cubic-bezier(.22, .68, .28, 1) backwards;
+}
+.mural[data-art-ready='true']::after {
+  animation: muralVeil var(--mural-intro-duration) ease-out backwards;
+}
+.mural[data-art-ready='true'] .label {
+  animation: labelReveal var(--era-intro-duration) cubic-bezier(.22, .68, .28, 1)
+    calc(var(--era-intro-delay) + var(--order, 0) * var(--era-intro-step)) backwards;
+}
+.mural .label:is(:hover, :focus-visible),
+.mural[data-transitioning='true'] :is(.label, .muralArt),
+.mural[data-transitioning='true']::after { animation: none }
+.mural .label:is(:hover, :focus-visible) { opacity: 1 }
 .searchDock {
   position: absolute;
   z-index: 5;
@@ -136,6 +163,12 @@
 .allPoetsLink { border-left: 1px solid var(--shijing-rule); border-radius: 0; color: var(--shijing-moss) }
 .allPoetsLink:hover { background: #e8e5d7; color: var(--shijing-seal) }
 @media (max-width: 720px) {
+  .mural {
+    --mural-intro-duration: 800ms;
+    --era-intro-duration: 400ms;
+    --era-intro-delay: 140ms;
+    --era-intro-step: 45ms;
+  }
   .searchDock { width: calc(100% - 20px) }
   .entranceSearch { margin-top: 10px; padding: .25rem .35rem .25rem .6rem; gap: .3rem }
   .entranceSearchIcon { display: none }
@@ -163,7 +196,6 @@
   paint-order: stroke fill;
   text-shadow: 0 1px 2px #3f2a14, 0 2px 5px #28170194;
   transition: color 180ms ease, filter 220ms ease, transform 220ms cubic-bezier(.22, .68, .28, 1), opacity 260ms ease;
-  animation: labelReveal 560ms cubic-bezier(.22, .68, .28, 1) calc(var(--order, 0) * 55ms + 80ms) both;
 }
 .longLabel { left: max(var(--x), 11%); font-size: clamp(21px, 2.35vw, 36px); -webkit-text-stroke-width: 2.3px }
 .label:is(:hover, :focus-visible) {
@@ -445,7 +477,9 @@
   .fields button svg { display: none }
 }
 @media (prefers-reduced-motion: reduce) {
-  .muralArt, .chapter::before, .chapter::after { animation: gentleFade 320ms ease both }
+  .chapter::before, .chapter::after { animation: gentleFade 320ms ease both }
+  .mural[data-art-ready] :is(.muralArt, .label) { animation: none; opacity: 1 }
+  .mural::after { display: none }
   .label {
     transition: color 140ms ease, filter 140ms ease, opacity 180ms ease;
     animation: gentleFade 280ms ease both;
@@ -538,8 +572,13 @@
 }
 
 @keyframes muralSettle {
-  from { opacity: .65; transform: scale(1.022) }
+  from { opacity: 0; transform: scale(1.018) }
+  48% { opacity: .76 }
   to { opacity: 1; transform: scale(1) }
+}
+@keyframes muralVeil {
+  from { opacity: .7 }
+  to { opacity: 0 }
 }
 @keyframes labelReveal {
   from { opacity: 0; transform: translate(-50%, calc(-50% + 7px)) }
@@ -624,6 +663,88 @@
   font: var(--shijing-heading-weight) clamp(1.25rem, 2.1vw, 1.65rem)/1.45 var(--shijing-heading-font);
 }
 .archiveRow p { margin: 0; color: var(--shijing-muted); overflow-wrap: anywhere }
+.archiveBioCell { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .55rem }
+.mentionTag {
+  display: inline-flex;
+  align-items: center;
+  padding: .08rem .5rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--shijing-seal) 28%, transparent);
+  background: color-mix(in srgb, var(--shijing-seal) 8%, #fcfaf4);
+  color: var(--shijing-seal);
+  font-size: .78rem;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.crossChapterBanner {
+  margin-block: .65rem 1.15rem;
+  padding: .95rem 1.15rem;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--shijing-moss) 22%, transparent);
+  background: color-mix(in srgb, #fcfaf4 86%, var(--shijing-moss) 5%);
+}
+.crossChapterHead {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  margin-bottom: .65rem;
+  color: var(--shijing-moss);
+  font-size: .92rem;
+  font-weight: 600;
+}
+.crossChapterList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: .55rem;
+}
+.crossChapterItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+  padding-top: .55rem;
+  border-top: 1px dashed var(--shijing-rule);
+}
+.crossChapterItem:first-child { padding-top: 0; border-top: 0 }
+.crossChapterInfo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .45rem .75rem;
+}
+.crossChapterInfo strong {
+  font: var(--shijing-heading-weight) 1.15rem/1.35 var(--shijing-heading-font);
+  color: var(--shijing-ink, #252e29);
+}
+.crossChapterInfo span { font-size: .88rem; color: var(--shijing-muted) }
+.crossChapterActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .85rem;
+}
+.crossChapterPrimary {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .34rem .85rem;
+  border-radius: 999px;
+  background: var(--shijing-moss);
+  color: #fcfaf4;
+  font-size: .86rem;
+  text-decoration: none;
+}
+.crossChapterPrimary:hover { opacity: .9 }
+.crossChapterSecondary {
+  color: var(--shijing-seal);
+  font-size: .86rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .archiveRow a { justify-self: end; white-space: nowrap }
 .archivePages { justify-content: center; padding-block: 1rem }
 @media (prefers-reduced-motion: reduce) {

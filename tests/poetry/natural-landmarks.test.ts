@@ -19,11 +19,19 @@ it.each(['mountain-peak', 'lake-pond'] as const)('ships optimized %s geometry wi
 });
 
 it('covers physical mountains and water sites while preserving cities, gorges and ferry sites', () => {
-  for (const name of ['泰山', '庐山', '峨眉山', '华山', '敬亭山'])
+  for (const name of ['泰山', '庐山', '峨眉山', '华山', '敬亭山', '巴峡', '巫峡', '巫山三峡', '阴山', '天山', '轮台天山', '祁连山', '贺兰山', '赤壁'])
     expect(mapLandmarkForPlace({ name, lng: 117, lat: 32 })?.archetype, name).toBe('mountain-peak');
+  expect(mapLandmarkForPlace({ name: '阴山', category: 'frontier', lng: 110.8, lat: 41.0 })?.archetype).toBe('mountain-peak');
+  expect(mapLandmarkForPlace({ name: '玉门关', category: 'frontier', lng: 93.86, lat: 40.35 })?.archetype).toBe('frontier-pass');
+  for (const name of ['甘露寺', '慈恩寺', '大雁塔', '灵隐寺'])
+    expect(mapLandmarkForPlace({ name, category: 'landmark', lng: 118, lat: 32 })?.archetype, name).toBe('temple-bell');
+  for (const name of ['京口', '凉州', '白帝城', '石头城', '冶城'])
+    expect(mapLandmarkForPlace({ name, category: 'landmark', lng: 118, lat: 32 })?.archetype, name).toBe('city-gate');
+  for (const name of ['兰亭', '醉翁亭'])
+    expect(mapLandmarkForPlace({ name, category: 'landmark', lng: 118, lat: 32 })?.archetype, name).toBe('pavilion-tower');
   for (const name of ['西湖', '洞庭湖', '太湖', '桃花潭', '秦淮河', '秦淮', '十里秦淮', '漓江', '潇水', '愚溪', '柳江', '长江', '黄河', '汾河'])
     expect(resolveArchetypeLandmarkForPlace({ name, lng: 117, lat: 32 })?.archetype, name).toBe('lake-pond');
-  for (const name of ['巫山三峡', '剑外', '蓟北'])
+  for (const name of ['剑外', '蓟北'])
     expect(['mountain-peak', 'lake-pond'], name).not.toContain(resolveArchetypeLandmarkForPlace({ name, category: 'water', lng: 117, lat: 32 })?.archetype);
   expect(mapLandmarkForPlace({ name: '湖州', category: 'city', lng: 120, lat: 31 })?.archetype).toBe('city-gate');
   for (const name of ['瓜洲渡', '桃叶渡', '采石矶'])

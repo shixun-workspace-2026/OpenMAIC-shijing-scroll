@@ -13,6 +13,13 @@ export default async function PoemsPage({
 }) {
   const params = await searchParams;
   const read = (key: string) => (typeof params[key] === 'string' ? params[key] : undefined);
+  const rawFollowups = params.followup;
+  const followups = (
+    Array.isArray(rawFollowups) ? rawFollowups : rawFollowups ? [rawFollowups] : []
+  )
+    .map((item) => item.trim().slice(0, 80))
+    .filter(Boolean)
+    .slice(0, 6);
   const missed = read('missed')?.slice(0, 100) ?? '';
   const query = read('q')?.slice(0, 100) ?? missed;
   const poemId = read('poemId') ?? '';
@@ -25,6 +32,7 @@ export default async function PoemsPage({
       key={JSON.stringify(params)}
       initial={{
         query,
+        followups,
         poemId,
         collection,
         page,

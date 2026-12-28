@@ -30,6 +30,8 @@ export interface GeoLandmarkEntry {
   readonly locationNote?: string;
   readonly scenicQuery?: string;
   readonly referenceLandmarkId?: string;
+  /** Optional explicit 3D archetype override for admin-created custom landmarks. */
+  readonly preferredArchetype?: string;
 }
 
 export interface GeoPlaceResult {
@@ -719,7 +721,7 @@ const BASE_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
     region: '河西走廊',
     lng: 102.638,
     lat: 37.9283,
-    category: 'frontier',
+    category: 'city',
     landform: '祁连山雪水绿洲与戈壁廊道',
     climate: '温带大陆性干旱气候，沙场苍凉、昼夜温差大',
     sceneryTheme: 'frontier',
@@ -778,7 +780,7 @@ const BASE_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
     region: '西域边塞',
     lng: 84.2485,
     lat: 41.7765,
-    category: 'frontier',
+    category: 'mountain',
     landform: '天山雪峰与戈壁瀚海',
     climate: '风雪早至、北风卷地，八月即飞雪',
     sceneryTheme: 'frontier',
@@ -793,7 +795,7 @@ const BASE_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
     region: '北方草原塞外',
     lng: 110.8,
     lat: 41.0,
-    category: 'frontier',
+    category: 'mountain',
     landform: '草原与农耕交错带山脉',
     climate: '苍穹辽阔、风吹草低、边风凛冽',
     sceneryTheme: 'frontier',
@@ -840,7 +842,7 @@ const BASE_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
     region: '桂中喀斯特山水',
     lng: 109.4281,
     lat: 24.3264,
-    category: 'city',
+    category: 'water',
     landform: '柳江曲折绕城与喀斯特孤峰丘陵',
     climate:
       '亚热带湿润气候，春雨丰沛、山瘴林密，柳宗元晚年任柳州刺史写就《登柳州城楼寄漳汀封连四州》',

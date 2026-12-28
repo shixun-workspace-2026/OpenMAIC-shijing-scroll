@@ -106,7 +106,7 @@ describe('reusable typed 3D landmark archetypes (pavilion-tower, ferry-pier, cit
         lng: 118.3,
         lat: 32.28,
       })?.archetype,
-    ).toBe('ferry-pier');
+    ).toBe('pavilion-tower');
     expect(
       resolveArchetypeLandmarkForPlace({
         id: 'nearby-jiujiang-琵琶亭',

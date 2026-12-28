@@ -1,6 +1,17 @@
+import type { NextRequest } from 'next/server';
 import type { LibraryField } from '@/lib/poetry/library-filters';
 import { featuredAuthorFor } from '@/lib/poetry/featured-author-aliases';
+import {
+  extractOralPoetryQuery,
+  isExplicitGenreThemeQuery,
+  shouldPreferSemanticSearch,
+} from '@/lib/poetry/query-denoise';
 import { parseLookup, simplifyLookup } from './poetry-lookup';
+import { CANONICAL_POEM_ORDER_SQL, RENOWNED_AUTHOR_ORDER_SQL } from './poetry-ranking';
+import {
+  groundSemanticPlanInLibrary,
+  planSemanticPoetrySearch,
+} from './poetry-semantic-search';
 import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
 import type { LibraryPoem, PoetrySearchResult } from '@/lib/poetry/library-types';
 
@@ -36,6 +47,18 @@ export function invalidatePoetryLibraryCaches(): void {
   statistics = undefined;
 }
 
+export async function readPoetryCollectionStats(): Promise<Array<{ name: string; count: number }>> {
+  if (statistics && statistics.expires >= Date.now()) {
+    return statistics.collections;
+  }
+  const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
+  const grouped = await pool.query<{ name: string; count: number }>(
+    'SELECT collection AS name,count(*)::integer AS count FROM poetry_library GROUP BY collection ORDER BY count DESC',
+  );
+  statistics = { expires: Date.now() + 60_000, collections: grouped.rows };
+  return statistics.collections;
+}
+
 export async function searchPoetryLibrary(
   query: string,
   collection: string,
@@ -46,6 +69,7 @@ export async function searchPoetryLibrary(
     field?: LibraryField;
     author?: string;
     catalog?: boolean;
+    allowDenoise?: boolean;
   } = {},
 ): Promise<PoetrySearchResult> {
   const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
@@ -108,15 +132,9 @@ export async function searchPoetryLibrary(
       WHEN $3<>'' AND strpos(normalized_title,$3)=1 THEN 2
       WHEN $3<>'' AND strpos(normalized_title,$3)>0 THEN 3
       ELSE 4 END,
-      CASE WHEN (collection='唐诗' AND (
-          (normalized_title='静夜思' AND normalized_author='李白')
-          OR (normalized_title='枫桥夜泊' AND normalized_author='张继')
-          OR (normalized_title='春晓' AND normalized_author='孟浩然')
-          OR (normalized_title='山居秋暝' AND normalized_author='王维')
-        ))
-        OR (collection='宋词' AND normalized_title='水调歌头' AND normalized_author='苏轼' AND strpos(search_text, '明月几时有') > 0)
-        THEN 0 ELSE 1 END,
+      ${CANONICAL_POEM_ORDER_SQL},
       CASE WHEN strpos(title, '□') > 0 OR strpos(author, '□') > 0 THEN 1 ELSE 0 END,
+      ${RENOWNED_AUTHOR_ORDER_SQL},
       CASE collection WHEN '唐诗' THEN 0 WHEN '宋词' THEN 1 WHEN '诗经' THEN 2 ELSE 3 END,
       CASE WHEN char_length(normalized_title) >= 2 THEN 0 ELSE 1 END,
       length(title),title,author,id
@@ -134,19 +152,46 @@ export async function searchPoetryLibrary(
       !!filters.catalog,
     ],
   );
-  if (!statistics || statistics.expires < Date.now()) {
-    const grouped = await pool.query<{ name: string; count: number }>(
-      'SELECT collection AS name,count(*)::integer AS count FROM poetry_library GROUP BY collection ORDER BY count DESC',
-    );
-    statistics = { expires: Date.now() + 60_000, collections: grouped.rows };
+  const collections = await readPoetryCollectionStats();
+  const total = result.rows[0]?.total ?? 0;
+
+  // Layer 2: Fast local oral-phrase denoising when literal lookup returns 0 hits
+  // (e.g. "我想看一个水调歌头的可视版" -> "水调歌头"). Thematic/question queries
+  // skip denoising so they flow cleanly into Layer 3 AI semantic search.
+  if (
+    total === 0 &&
+    query.trim() &&
+    filters.allowDenoise !== false &&
+    (!filters.field || filters.field === 'all')
+  ) {
+    const extraction = extractOralPoetryQuery(query);
+    if (extraction.changed && !extraction.isThematic) {
+      const denoisedResult = await searchPoetryLibrary(extraction.cleaned, collection, page, {
+        ...filters,
+        allowDenoise: false,
+      });
+      if (denoisedResult.total > 0) {
+        return {
+          ...denoisedResult,
+          semantic: {
+            mode: 'denoised',
+            intent: 'specific',
+            summary: `已从提问中提取「${extraction.cleaned}」为你检索`,
+            extractedQuery: extraction.cleaned,
+            suggestedFollowups: ['同主题经典名篇', '画面感更强的', '换成宋词'],
+          },
+        };
+      }
+    }
   }
+
   return {
     poems: result.rows.map(({ total: _total, sourcePath, matchedLine, ...row }) =>
       filters.catalog ? { ...row, sourcePath, matchedLine } : { ...row, matchedLine },
     ),
-    total: result.rows[0]?.total ?? 0,
-    libraryTotal: statistics.collections.reduce((sum, book) => sum + book.count, 0),
-    collections: statistics.collections,
+    total,
+    libraryTotal: collections.reduce((sum, book) => sum + book.count, 0),
+    collections,
     page,
     pageSize,
   };
@@ -162,16 +207,25 @@ export async function readLibraryPoem(id: string): Promise<LibraryPoem | null> {
   const row = result.rows[0];
   if (!row) return null;
   const { source_path, source_commit, ...poem } = row;
+  const isWerneror = source_path.startsWith('werneror/');
+  const cleanCommit = source_commit.replace(/^werneror:/, '');
+  const cleanPath = isWerneror ? source_path.slice('werneror/'.length) : source_path;
   return {
     ...poem,
     preview: poem.paragraphs.slice(0, 2).join(''),
-    sourceUrl: `https://github.com/chinese-poetry/chinese-poetry/blob/${source_commit}/${source_path.split('/').map(encodeURIComponent).join('/')}`,
+    sourceUrl: isWerneror
+      ? `https://github.com/Werneror/Poetry/blob/${cleanCommit}/${cleanPath.split('/').map(encodeURIComponent).join('/')}`
+      : `https://github.com/chinese-poetry/chinese-poetry/blob/${source_commit}/${source_path.split('/').map(encodeURIComponent).join('/')}`,
   };
 }
 
 // Distinct source records stay browsable. Only open directly if title, author
 // and the complete text agree, not merely the first two lines in a card.
-export async function resolvePoetryQuery(query: string, allowSplit = true): Promise<string> {
+export async function resolvePoetryQuery(
+  query: string,
+  allowSplit = true,
+  options: { req?: NextRequest; allowSemantic?: boolean } = {},
+): Promise<string> {
   const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
   const { terms, normalized } = parseLookup(query);
   const results = '/poems?' + new URLSearchParams({ q: query });
@@ -216,8 +270,46 @@ export async function resolvePoetryQuery(query: string, allowSplit = true): Prom
       )
       ? read(rows[0].id)
       : results;
-  const { poems, total } = await searchPoetryLibrary(query, '', 1);
-  if (!total) return missed;
+  if (isExplicitGenreThemeQuery(query)) {
+    return results;
+  }
+  const { poems, total, semantic } = await searchPoetryLibrary(query, '', 1);
+  if (!total || shouldPreferSemanticSearch(query, { total, poems })) {
+    if (options.allowSemantic && options.req && normalized.length >= 3) {
+      const plan = await planSemanticPoetrySearch({ req: options.req, query, followups: [] });
+      if (plan) {
+        if (plan.intent === 'poet' && plan.poetName) {
+          const poetAlias = featuredAuthorFor(plan.poetName);
+          if (poetAlias) return '/poets/' + encodeURIComponent(poetAlias);
+          const normPoet = normalizePoetryQuery(simplifyLookup(plan.poetName));
+          if (normPoet) {
+            const foundPoet = await pool.query<{ name: string }>(
+              'SELECT name FROM poetry_authors WHERE normalized_name=$1 LIMIT 1',
+              [normPoet],
+            );
+            if (foundPoet.rows[0]?.name) {
+              return '/poets/' + encodeURIComponent(foundPoet.rows[0].name);
+            }
+          }
+        }
+        const collections = await readPoetryCollectionStats();
+        const grounded = await groundSemanticPlanInLibrary(plan, { collections });
+        // Specific single-poem match can jump straight to the poem reading page;
+        // theme / question / multi-poem recommendations ALWAYS stay in /poems picker.
+        if (plan.intent === 'specific' && grounded.poems.length === 1) {
+          return read(grounded.poems[0].id);
+        }
+        if (grounded.poems.length > 0 || plan.answer) {
+          return results;
+        }
+      }
+    }
+    return total ? results : missed;
+  }
+  if (semantic?.mode === 'denoised' && semantic.extractedQuery && allowSplit) {
+    const denoisedHref = await resolvePoetryQuery(semantic.extractedQuery, false);
+    return denoisedHref.startsWith('/poems?') ? results : denoisedHref;
+  }
   if (total === 1) return read(poems[0].id);
   const first = poems[0];
   const preferredText = normalizePoetryQuery(first.preview);

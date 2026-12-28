@@ -25,6 +25,13 @@ interface HeaderProps {
   readonly onStageViewModeChange?: (mode: ClassroomStageViewMode) => void;
   readonly filmTitle?: string;
   readonly motuanAnchor?: (node: HTMLSpanElement | null) => void;
+  /** Override exit navigation target (e.g. returning to `/plaza` from a shared publication). */
+  readonly backHref?: string;
+  readonly backLabel?: string;
+  /** Optional attribution badge shown beside the title for shared plaza works. */
+  readonly headerBadge?: string;
+  /** Hide owner-oriented course export/edit actions in shared read-only views. */
+  readonly hideCourseActions?: boolean;
 }
 
 /**
@@ -51,11 +58,22 @@ export function Header({
   onStageViewModeChange,
   filmTitle,
   motuanAnchor,
+  backHref,
+  backLabel,
+  headerBadge,
+  hideCourseActions = false,
 }: HeaderProps) {
   const { t } = useI18n();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const exitLabel = t(classroomExitLabelKey(searchParams));
+  const exitLabel = backLabel || t(classroomExitLabelKey(searchParams));
+  const handleExit = () => {
+    if (backHref) {
+      router.push(backHref);
+      return;
+    }
+    exitClassroom(router, searchParams);
+  };
   const courseName = useStageStore((s) => s.stage?.name) || t('workspace.untitledCourse');
   const hasDualStageSwitch = Boolean(stageViewMode && onStageViewModeChange && mode !== 'edit');
 
@@ -118,7 +136,7 @@ export function Header({
             <HeaderControls
               variant="compact"
               showGlobalControls={false}
-              showCourseActions
+              showCourseActions={!hideCourseActions}
               hidePoetryFilmPill={hasDualStageSwitch}
               mode={mode}
               canEdit={canEdit}
@@ -142,8 +160,8 @@ export function Header({
         <div data-scene-heading className="flex items-center gap-3 min-w-0 flex-1">
           <button
             data-testid="classroom-exit"
-            onClick={() => exitClassroom(router, searchParams)}
-            className="shrink-0 p-2 rounded-lg text-gray-400 dark:text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-300 transition-colors"
+            onClick={handleExit}
+            className="shrink-0 p-2 rounded-lg text-gray-400 dark:text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-700 dark:hover:text-gray-300 transition-colors cursor-pointer"
             title={exitLabel}
             aria-label={exitLabel}
           >
@@ -166,14 +184,21 @@ export function Header({
               >
                 {stageViewMode === 'recitation' ? '诗境主舞台 · 完整朗诵' : t('stage.currentScene')}
               </span>
-              <h1
-                className="text-xl font-bold text-gray-800 dark:text-gray-200 tracking-tight truncate"
-                suppressHydrationWarning
-              >
-                {stageViewMode === 'recitation'
-                  ? filmTitle || courseName
-                  : currentSceneTitle || t('common.loading')}
-              </h1>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <h1
+                  className="text-xl font-bold text-gray-800 dark:text-gray-200 tracking-tight truncate"
+                  suppressHydrationWarning
+                >
+                  {stageViewMode === 'recitation'
+                    ? filmTitle || courseName
+                    : currentSceneTitle || t('common.loading')}
+                </h1>
+                {headerBadge && (
+                  <span className="shrink-0 rounded-full border border-[#745e44]/20 bg-[#fcfaf4]/90 px-2.5 py-0.5 text-[11.5px] font-medium text-[#5c635b] whitespace-nowrap">
+                    {headerBadge}
+                  </span>
+                )}
+              </div>
             </div>
           )}
           {petAnchor}
@@ -183,6 +208,7 @@ export function Header({
 
         <HeaderControls
           showGlobalControls={false}
+          showCourseActions={!hideCourseActions}
           mode={mode}
           canEdit={canEdit}
           onToggleEditMode={onToggleEditMode}

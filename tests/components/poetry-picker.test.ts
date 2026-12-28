@@ -197,4 +197,74 @@ describe('poem selection before generation', () => {
     expect(button('体验《枫桥夜泊》样课')).toBeDefined();
     expect(mocks.start).not.toHaveBeenCalled();
   });
+
+  it('supports inline multi-turn semantic follow-up refinement inside the main directory', async () => {
+    const farewellPoem = {
+      ...libraryPoem,
+      id: 'cp-222222222222222222222222',
+      title: '送元二使安西',
+      author: '王维',
+      preview: '渭城朝雨浥轻尘，客舍青青柳色新。',
+      paragraphs: ['渭城朝雨浥轻尘，客舍青青柳色新。', '劝君更尽一杯酒，西出阳关无故人。'],
+      semanticReason: '雨中送别友人的怅惘名篇',
+    };
+    vi.mocked(fetch).mockImplementation(async (url) => {
+      const target = String(url);
+      if (target.includes('id=')) return new Response(JSON.stringify({ poem: farewellPoem }));
+      const hasRain = target.includes(encodeURIComponent('带雨雪意象'));
+      return new Response(
+        JSON.stringify({
+          poems: [farewellPoem],
+          total: 1,
+          libraryTotal: 389020,
+          page: 1,
+          pageSize: 12,
+          collections: [{ name: '唐诗', count: 57603 }],
+          semantic: {
+            mode: 'semantic',
+            intent: 'theme',
+            summary: hasRain ? '唐代带雨雪意象的悲伤送别诗' : '唐代悲伤送别主题诗词',
+            suggestedFollowups: ['带雨雪意象', '换成宋词'],
+          },
+        }),
+      );
+    });
+
+    await act(async () =>
+      root.render(
+        createElement(PoetryPicker, {
+          initial: { ...initial, query: '描写送别、很悲伤的唐诗' },
+          facets,
+        }),
+      ),
+    );
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain('唐代悲伤送别主题诗词'),
+    );
+    expect(host.textContent).toContain('雨中送别友人的怅惘名篇');
+
+    const followupInput = host.querySelector<HTMLInputElement>(
+      'input[aria-label="继续补充寻诗要求"]',
+    );
+    expect(followupInput).toBeTruthy();
+    await change(followupInput!, '带雨雪意象');
+    await click('细化寻诗');
+
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain('唐代带雨雪意象的悲伤送别诗'),
+    );
+    expect(
+      vi.mocked(fetch).mock.calls.some(([url]) =>
+        String(url).includes('followup=' + encodeURIComponent('带雨雪意象')),
+      ),
+    ).toBe(true);
+    expect(host.textContent).toContain('补充：带雨雪意象');
+
+    const removeBtn = host.querySelector<HTMLButtonElement>('button[aria-label="移除条件 带雨雪意象"]');
+    expect(removeBtn).toBeTruthy();
+    await act(async () => removeBtn!.click());
+    await vi.waitFor(() =>
+      expect(host.textContent).toContain('唐代悲伤送别主题诗词'),
+    );
+  });
 });

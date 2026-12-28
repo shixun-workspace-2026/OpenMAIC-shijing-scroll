@@ -60,7 +60,12 @@ import {
 } from '@/components/poetry/poetry-recitation-stage';
 import { currentClassroomVerses, classroomPoemTitle } from '@/lib/poetry/classroom-geography';
 import { poems as geographyPoems } from '@/lib/poetry/catalog';
-import { extractPoetryFilmFromScenes, hasClassroomVideoClips } from '@/lib/poetry/film';
+import {
+  extractPoetryFilmFromScenes,
+  hasClassroomVideoClips,
+  type PoetryFilmManifest,
+} from '@/lib/poetry/film';
+import type { StudyPoemContext } from '@/lib/poetry/study-note-types';
 import { useMediaGenerationStore } from '@/lib/store/media-generation';
 import type { MotuanClassroomMediaStatus } from '@/lib/poetry/motuan';
 import { SCHOLAR_USER_AVATAR, YUNJIAN_AVATAR, YUNJIAN_NAME } from '@/lib/poetry/yunjian';
@@ -149,6 +154,14 @@ export interface PlaybackChromeRootHandle {
   cancelElementPick: () => void;
 }
 
+export interface SharedPublicationPlaybackConfig {
+  readonly publicationId: string;
+  readonly authorName: string;
+  readonly backHref: string;
+  readonly filmManifest: PoetryFilmManifest | null;
+  readonly studyContext: StudyPoemContext;
+}
+
 interface PlaybackChromeRootProps {
   readonly onRetryOutline?: (outlineId: string) => Promise<void>;
   readonly generationFailureMessage?: string;
@@ -167,6 +180,8 @@ interface PlaybackChromeRootProps {
   /** The workspace pane draws its own header around a hosted classroom. */
   readonly hideHeader?: boolean;
   readonly onInteractivePickerChange?: (state: PlaybackInteractivePickerState | null) => void;
+  /** When set, mounts PlaybackChromeRoot in shared read-only plaza viewer mode. */
+  readonly sharedPublication?: SharedPublicationPlaybackConfig;
 }
 
 /**
@@ -188,6 +203,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
       makeOwnCourseHref,
       hideHeader,
       onInteractivePickerChange,
+      sharedPublication,
     },
     ref,
   ) {
@@ -369,14 +385,25 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
       [stage?.id],
     );
     const poetryOutlines = useStageStore((s) => s.outlines);
-    const hasPoetryFilm = useMemo(() => hasClassroomVideoClips(scenes), [scenes]);
+    const hasPoetryFilm = useMemo(
+      () =>
+        sharedPublication
+          ? Boolean(sharedPublication.filmManifest?.shots.length)
+          : hasClassroomVideoClips(scenes),
+      [sharedPublication, scenes],
+    );
     const poetryFilmManifest = useMemo(
       () =>
-        hasPoetryFilm
-          ? extractPoetryFilmFromScenes(stage, scenes, mediaTasks, poetryPlan, poetryOutlines)
-          : null,
-      [hasPoetryFilm, stage, scenes, mediaTasks, poetryPlan, poetryOutlines],
+        sharedPublication
+          ? sharedPublication.filmManifest
+          : hasPoetryFilm
+            ? extractPoetryFilmFromScenes(stage, scenes, mediaTasks, poetryPlan, poetryOutlines)
+            : null,
+      [sharedPublication, hasPoetryFilm, stage, scenes, mediaTasks, poetryPlan, poetryOutlines],
     );
+    const sharedReturnPath = sharedPublication
+      ? `/plaza/${encodeURIComponent(sharedPublication.publicationId)}`
+      : undefined;
     const [stageViewMode, setStageViewMode] = useState<ClassroomStageViewMode>('lecture');
     const stageModeInitRef = useRef<string | null>(null);
     const [recitationPlaying, setRecitationPlaying] = useState(false);
@@ -2091,15 +2118,23 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
             <Header
               currentSceneTitle={currentScene?.title || ''}
               mode={mode}
-              canEdit={!!canEnterProMode}
-              onToggleEditMode={onEnterProMode}
-              workbenchControls={workbenchControls}
-              onOpenInWorkspace={onOpenInWorkspace}
-              makeOwnCourseHref={makeOwnCourseHref}
+              canEdit={sharedPublication ? false : !!canEnterProMode}
+              onToggleEditMode={sharedPublication ? undefined : onEnterProMode}
+              workbenchControls={sharedPublication ? false : workbenchControls}
+              onOpenInWorkspace={sharedPublication ? undefined : onOpenInWorkspace}
+              makeOwnCourseHref={sharedPublication ? undefined : makeOwnCourseHref}
               stageViewMode={hasPoetryFilm ? effectiveStageViewMode : undefined}
               onStageViewModeChange={hasPoetryFilm ? handleStageViewModeChange : undefined}
               filmTitle={poetryFilmManifest?.title}
               motuanAnchor={hasPoetryFilm ? setClassroomPetAnchor : undefined}
+              backHref={sharedPublication?.backHref}
+              backLabel={sharedPublication ? '返回作品广场' : undefined}
+              headerBadge={
+                sharedPublication?.authorName
+                  ? `由 ${sharedPublication.authorName} 分享`
+                  : undefined
+              }
+              hideCourseActions={Boolean(sharedPublication)}
             />
           )}
 
@@ -2109,7 +2144,11 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
           <div className="overflow-hidden relative flex-1 min-h-0 isolate" suppressHydrationWarning>
             <div className={effectiveStageViewMode === 'recitation' ? 'hidden' : 'w-full h-full'}>
               <CanvasArea
-                poetryBackground={hasPoetryFilm && mode === 'playback' && !isPresenting}
+                poetryBackground={
+                  (hasPoetryFilm || Boolean(sharedPublication)) &&
+                  mode === 'playback' &&
+                  !isPresenting
+                }
                 currentScene={currentScene}
                 currentSceneIndex={currentSceneIndex}
                 scenesCount={totalScenesCount}
@@ -2195,6 +2234,8 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                 <ClassroomStudyTools
                   key={`poem-drawer-${stage.id}`}
                   stageId={stage.id}
+                  returnPath={sharedReturnPath}
+                  localStudyContext={sharedPublication?.studyContext}
                   stageTitle={stage.name || ''}
                   scenes={scenes}
                   currentScene={currentScene}
@@ -2220,6 +2261,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                 <YunjianCompanion
                   key={stage.id}
                   classroomId={stage.id}
+                  returnPath={sharedReturnPath}
                   isLecturing={
                     effectiveStageViewMode === 'recitation'
                       ? recitationPlaying
@@ -2241,6 +2283,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
                 />
                 <MotuanCompanion
                   key={`motuan-${stage.id}`}
+                  pageRole="classroom"
                   yunjianPresent
                   defaultDockTopRatio={0.48}
                   defaultCorner="bottom-left"
@@ -2291,7 +2334,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
             <div
               className={cn(
                 'transition-opacity duration-300',
-                hasPoetryFilm && !isPresenting && dockColors.dock,
+                (hasPoetryFilm || Boolean(sharedPublication)) && !isPresenting && dockColors.dock,
                 !isPresenting && 'shrink-0',
                 isPresenting && 'absolute inset-x-0 bottom-0 z-20',
               )}

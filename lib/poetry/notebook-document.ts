@@ -2,6 +2,7 @@ import { Schema, type Node as PMNode } from 'prosemirror-model';
 import { z } from 'zod';
 import type { NotebookDocument, NotebookSource, NotebookNode } from './notebook-types';
 import { EXCERPT_KINDS } from './notebook-types';
+import { isNotebookPageHref } from './notebook-source';
 
 const safe = (max: number) =>
   z
@@ -40,8 +41,10 @@ export const notebookSourceSchema = z
     verseKey: safe(200).nullable(),
     text: safe(20000).min(1),
     label: safe(300),
+    pageHref: safe(2000).refine(isNotebookPageHref).optional(),
   })
-  .strict();
+  .strict()
+  .refine(source => !source.pageHref || source.stageId === null);
 export const notebookSchema = new Schema({
   nodes: {
     doc: { content: 'block+' },

@@ -1,6 +1,7 @@
 'use client';
 import { noteRequest, studyIdentity } from './study-note-client';
 import type { ExcerptKind, NotebookSource } from './notebook-types';
+import { notebookSourceHref } from './notebook-source';
 export const notebookRequest = <T>(path: string, init?: RequestInit) =>
   noteRequest<T>(path, init, '/api/poetry/notebooks');
 export async function uploadNotebookImage(file: File, notebookId: string, signal: AbortSignal) {
@@ -25,6 +26,19 @@ export interface ExcerptIntent {
   label?: string;
 }
 export const excerptEvent = 'shijing-notebook-excerpt';
+export const readingExcerptEvent = 'shijing-reading-notebook-excerpt';
+export function requestReadingNotebookExcerpt(source: Omit<NotebookSource, 'id'>) {
+  const identity = studyIdentity();
+  let remaining = source.text;
+  while (remaining.length) {
+    let end = Math.min(20000, remaining.length);
+    if (end < remaining.length && /[\uD800-\uDBFF]/u.test(remaining[end - 1])) end--;
+    window.dispatchEvent(new CustomEvent(readingExcerptEvent, {
+      detail: { source: { ...source, text: remaining.slice(0, end) }, identity, requestId: crypto.randomUUID() },
+    }));
+    remaining = remaining.slice(end);
+  }
+}
 export function requestNotebookExcerpt(intent: ExcerptIntent) {
   window.dispatchEvent(
     new CustomEvent(excerptEvent, {
@@ -57,5 +71,5 @@ export function downloadMarkdown(blob: Blob, name: string) {
 export const notebookDraftKey = (owner: string) =>
   `shijing-notebook-drafts:v2:${encodeURIComponent(owner)}`;
 export function sourceHref(s: NotebookSource) {
-  return s.stageId ? `/classroom/${encodeURIComponent(s.stageId)}` : null;
+  return notebookSourceHref(s);
 }

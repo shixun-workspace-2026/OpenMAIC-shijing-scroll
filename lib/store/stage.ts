@@ -266,7 +266,7 @@ const DOCUMENT_CHANGE_KINDS = new Set<PendingChange['kind']>([
 ]);
 
 function markPendingChanges(stageId: string | undefined, ...changes: PendingChange[]): void {
-  if (!stageId || isStageDeleted(stageId)) return;
+  if (!stageId || isStageDeleted(stageId) || useStageStore.getState().localOnly) return;
   if (changes.some((change) => DOCUMENT_CHANGE_KINDS.has(change.kind))) documentEditClock += 1;
   if (isServerGeneratingStage(stageId)) {
     for (const change of changes) {
@@ -486,6 +486,9 @@ function clearedStageState() {
     failedOutlines: [],
     generatingOutlines: [],
     generationInterrupted: false,
+    isOwner: true,
+    readOnly: false,
+    localOnly: false,
   };
 }
 
@@ -584,6 +587,13 @@ interface StageState {
    */
   isOwner: boolean;
   readOnly: boolean;
+  /**
+   * True when the store holds an ephemeral read-only snapshot (such as a public
+   * plaza work). All server/IndexedDB persistence paths become strict no-ops so
+   * viewer interactions and viewer-local AI chats can never mutate the creator's
+   * classroom.
+   */
+  localOnly: boolean;
 
   /**
    * Who produced the current outline ('client' absent / 'server-job'), written
@@ -657,6 +667,12 @@ interface StageState {
    * read-only classroom.
    */
   setViewerAccess: (access: { isOwner: boolean }) => void;
+  /** Hydrate a read-only local snapshot (e.g. shared plaza publication) with zero server persistence. */
+  loadLocalStageSnapshot: (payload: {
+    stage: Stage;
+    scenes: Scene[];
+    chats?: ChatSession[];
+  }) => void;
 
   // Getters
   getCurrentScene: () => Scene | null;
@@ -781,6 +797,7 @@ const useStageStoreBase = create<StageState>()((set, get) => ({
   generationInterrupted: false,
   isOwner: true,
   readOnly: false,
+  localOnly: false,
   generationStatus: 'idle' as const,
   failedOutlines: [],
   serverManifestByStage: {},
@@ -791,6 +808,7 @@ const useStageStoreBase = create<StageState>()((set, get) => ({
     claimStageSceneLoadToken();
     const departingState = get();
     if (
+      !departingState.localOnly &&
       departingState.stage?.id &&
       pendingStageId === departingState.stage.id &&
       pendingChanges.size > 0
@@ -856,6 +874,7 @@ const useStageStoreBase = create<StageState>()((set, get) => ({
       chats: [],
       chatSnapshot: { sessions: [], restoreMarker: null },
       generationComplete: false,
+      localOnly: false,
     });
     markPendingChanges(stage.id, { kind: 'structure' }, { kind: 'stage' });
   },
@@ -1122,6 +1141,33 @@ const useStageStoreBase = create<StageState>()((set, get) => ({
     set({ isOwner, readOnly: !isOwner });
   },
 
+  loadLocalStageSnapshot: ({ stage, scenes, chats = [] }) => {
+    claimStageSceneLoadToken();
+    resetPendingChanges();
+    const migrated = scenes.map(migrateScene);
+    set({
+      stage,
+      scenes: migrated,
+      currentSceneId: migrated[0]?.id ?? null,
+      chats,
+      chatSnapshot: { sessions: chats, restoreMarker: null },
+      outlines: [],
+      poetryPlan: null,
+      generatingOutlines: [],
+      failedOutlines: [],
+      generationComplete: true,
+      generationStatus: 'completed',
+      outlineProducer: null,
+      outlineProducerRef: null,
+      courseGenerating: false,
+      generationInterrupted: false,
+      mode: 'playback',
+      isOwner: false,
+      readOnly: true,
+      localOnly: true,
+    });
+  },
+
   // Getters
   getCurrentScene: () => {
     const { scenes, currentSceneId } = get();
@@ -1142,8 +1188,17 @@ const useStageStoreBase = create<StageState>()((set, get) => ({
   // outruns the scene data.
   saveToStorage: () => {
     const run = async (): Promise<boolean> => {
-      const { stage, scenes, currentSceneId, chats, chatSnapshot, outlines, generationComplete } =
-        get();
+      const {
+        stage,
+        scenes,
+        currentSceneId,
+        chats,
+        chatSnapshot,
+        outlines,
+        generationComplete,
+        localOnly,
+      } = get();
+      if (localOnly) return false;
       if (!stage?.id) {
         log.warn('Cannot save: stage.id is required');
         return false;
@@ -1407,6 +1462,7 @@ const useStageStoreBase = create<StageState>()((set, get) => ({
           generationInterrupted: generatingOutlines.length > 0 && !serverProduced,
           outlineProducer: outlinesRecord?.producer ?? null,
           outlineProducerRef: outlinesRecord?.producerRef ?? null,
+          localOnly: false,
           // `mode` is transient UI state, not persisted with the stage.
           // Reset to 'playback' on every load so SPA navigation between
           // classrooms doesn't carry Pro-mode state across — e.g. user
@@ -1643,7 +1699,7 @@ export function writePendingChangesForUnload(): boolean {
   const stageId = pendingStageId;
   if (!stageId || pendingChanges.size === 0) return false;
   const state = useStageStore.getState();
-  if (state.stage?.id !== stageId) return false;
+  if (state.localOnly || state.stage?.id !== stageId) return false;
 
   const pendingDocumentEntries = [...pendingChanges].filter(([, entry]) =>
     DOCUMENT_CHANGE_KINDS.has(entry.change.kind),

@@ -76,6 +76,12 @@ const AUTHOR_SEARCH_CACHE_TTL_MS = 60 * 60_000;
 const AUTHOR_DETAIL_CACHE_MAX = 128;
 const AUTHOR_DETAIL_CACHE_TTL_MS = 60 * 60_000;
 
+export function invalidatePoetryAuthorsCaches(): void {
+  dynastyStatsCache = undefined;
+  authorSearchCache.clear();
+  authorDetailCache.clear();
+}
+
 function stripPunctuationCore(text: string): string {
   return text.replace(/[^\p{L}\p{N}]/gu, '');
 }

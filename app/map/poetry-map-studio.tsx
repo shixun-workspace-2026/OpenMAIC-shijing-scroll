@@ -72,6 +72,7 @@ import {
 import type { RelatedPoemSummary } from '@/lib/server/poetry-geography';
 import { PHOTO_POLICY_VERSION } from '@/lib/poetry/geo-photo-policy';
 import {
+  buildPoemPlaceGlosses,
   poemRouteKey,
   preparePoemGeography,
   verseMapSelection,
@@ -400,6 +401,7 @@ export function PoetryMapStudio() {
   const [showFullJourney, setShowFullJourney] = useState(initialJourneyOverview);
   const [yunjianOpen, setYunjianOpen] = useState(false);
   const [traceCard, setTraceCard] = useState<TracePlaceDossier | null>(null);
+  const [traceFocusRequest, setTraceFocusRequest] = useState(0);
   const [provinceMode, setProvinceMode] = useState(false);
   const [provinceName, setProvinceName] = useState<string | null>(null);
   const [provinceDetail, setProvinceDetail] = useState(false);
@@ -444,6 +446,7 @@ export function PoetryMapStudio() {
   const [loadingItinerary, setLoadingItinerary] = useState(false);
   const [activeVerseIdx, setActiveVerseIdx] = useState(-1);
   const [mapVerseIdx, setMapVerseIdx] = useState(-1);
+  const [expandedGlossPoemKey, setExpandedGlossPoemKey] = useState<string | null>(null);
   const [poemFocus, setPoemFocus] = useState<{
     kind: PoemMapFocus['mode'];
     placeId?: string;
@@ -1288,6 +1291,21 @@ export function PoetryMapStudio() {
   );
 
   const visibleVerses = analysis.poem.verses;
+  const poemPlaceGlosses = useMemo(
+    () => (mapMode === 'poem' ? buildPoemPlaceGlosses(analysis) : []),
+    [analysis, mapMode],
+  );
+  const poemGlossKey = `${analysis.poem.title}:${analysis.poem.author}`;
+  const isPoemGlossExpanded = expandedGlossPoemKey === poemGlossKey;
+  const visiblePoemPlaceGlosses = useMemo(() => {
+    if (poemPlaceGlosses.length <= 4 || isPoemGlossExpanded) return poemPlaceGlosses;
+    const head = poemPlaceGlosses.slice(0, 4);
+    if (selectedPlaceId && !head.some((item) => item.placeId === selectedPlaceId)) {
+      const activeItem = poemPlaceGlosses.find((item) => item.placeId === selectedPlaceId);
+      if (activeItem) return [...head.slice(0, 3), activeItem];
+    }
+    return head;
+  }, [poemPlaceGlosses, isPoemGlossExpanded, selectedPlaceId]);
 
   const stopChronicles = useMemo(() => buildStopChronicles(activeItinerary), [activeItinerary]);
 
@@ -1434,6 +1452,7 @@ export function PoetryMapStudio() {
                 ? `返回${activeItinerary.name}行迹`
                 : `返回《${analysis.poem.title}》`,
       });
+      setTraceFocusRequest(request => request + 1);
       inspectorRef.current?.scrollTo({ top: 0, behavior: provinceMode ? 'auto' : 'smooth' });
     },
     [
@@ -1950,6 +1969,7 @@ export function PoetryMapStudio() {
             }}
             journey={provinceMode ? undefined : journey}
             traceTarget={provinceOverview ? null : traceTargetProp}
+            traceFocusRequest={traceFocusRequest}
             traceRegion={
               provinceOverview ? provinceName ?? undefined : biographySource && traceCard && traceCard.lng === null
                 ? traceCard.province
@@ -2977,6 +2997,61 @@ export function PoetryMapStudio() {
                       })}
                     </div>
                     <p className={styles.summary}>{analysis.summary}</p>
+                    {!analyzing && poemPlaceGlosses.length > 0 && (
+                      <div className={styles.placeGlossSection} aria-label="诗中地名笺释">
+                        <div className={styles.placeGlossHeader}>
+                          <span>诗中地名笺释</span>
+                          <em>共 {poemPlaceGlosses.length} 处 · 点击联动舆图</em>
+                        </div>
+                        <div className={styles.placeGlossList} role="list">
+                          {visiblePoemPlaceGlosses.map((gloss) => {
+                            const isActiveGloss = selectedPlaceId === gloss.placeId;
+                            return (
+                              <button
+                                key={gloss.placeId}
+                                type="button"
+                                role="listitem"
+                                className={styles.placeGlossItem}
+                                data-selected={isActiveGloss ? 'true' : 'false'}
+                                onClick={() => {
+                                  if (gloss.firstVerseIndex !== null) {
+                                    setActiveVerseIdx(gloss.firstVerseIndex);
+                                    setMapVerseIdx(gloss.firstVerseIndex);
+                                  }
+                                  selectPoemPlace(gloss.placeId);
+                                }}
+                              >
+                                <span className={styles.placeGlossTop}>
+                                  <span className={styles.placeGlossName}>{gloss.phrase}</span>
+                                  {gloss.modernLabel && (
+                                    <span className={styles.placeGlossModern}>{gloss.modernLabel}</span>
+                                  )}
+                                  {gloss.badge && (
+                                    <span className={styles.placeGlossBadge}>{gloss.badge}</span>
+                                  )}
+                                </span>
+                                {gloss.note && (
+                                  <span className={styles.placeGlossNote}>{gloss.note}</span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {poemPlaceGlosses.length > 4 && (
+                          <button
+                            type="button"
+                            className={styles.placeGlossToggle}
+                            onClick={() =>
+                              setExpandedGlossPoemKey(isPoemGlossExpanded ? null : poemGlossKey)
+                            }
+                          >
+                            {isPoemGlossExpanded
+                              ? '收起部分地名'
+                              : `展开其余 ${poemPlaceGlosses.length - visiblePoemPlaceGlosses.length} 处地名`}
+                          </button>
+                        )}
+                      </div>
+                    )}
                     {!analyzing && analysis.places.length === 0 && (
                       <p className={styles.histNote}>未确认可定位的地名，可继续阅读原诗与词语释义。</p>
                     )}

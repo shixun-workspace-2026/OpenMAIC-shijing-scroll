@@ -6,6 +6,8 @@ import { BookOpen, Menu, X } from 'lucide-react';
 import { useCallback, useRef, type MouseEvent } from 'react';
 import { ShijingAuthMenu } from '@/components/poetry/auth-menu';
 import { ShijingBgmControl } from '@/components/poetry/shijing-bgm-control';
+import { ShijingGuideTrigger } from '@/components/poetry/shijing-usage-guide';
+import { guideSectionForPath } from '@/lib/poetry/usage-guide';
 import styles from './shijing-navigation.module.css';
 
 const entries = [
@@ -30,7 +32,8 @@ export function ShijingNavigation({ onNavigate }: { onNavigate: (href: string) =
     ? '/classrooms'
     : /^\/(privacy|terms)(\/|$)/.test(path)
       ? path.split('/').slice(0, 2).join('/')
-      : entries.filter(([href]) => path === href || (href !== '/' && path.startsWith(href + '/')))
+      : entries
+          .filter(([href]) => path === href || (href !== '/' && path.startsWith(href + '/')))
           .sort(([a], [b]) => b.length - a.length)[0]?.[0];
 
   const prefetchRoute = useCallback(
@@ -76,7 +79,7 @@ export function ShijingNavigation({ onNavigate }: { onNavigate: (href: string) =
         <Link
           key={href}
           href={href}
-          prefetch={false}
+          prefetch={true}
           aria-current={href === activeSection ? 'page' : undefined}
           onMouseEnter={() => prefetchRoute(href)}
           onFocus={() => prefetchRoute(href)}
@@ -112,9 +115,17 @@ export function ShijingNavigation({ onNavigate }: { onNavigate: (href: string) =
             目录
           </summary>
           {navigation(styles.mobileNav)}
+          <ShijingGuideTrigger
+            section={guideSectionForPath(path)}
+            className={styles.helpInMenu}
+            showLabel
+          />
         </details>
         <div className={styles.tools}>
           <ShijingBgmControl compact showInitialHint={home} />
+          <div className={styles.desktopHelp}>
+            <ShijingGuideTrigger section={guideSectionForPath(path)} />
+          </div>
           <ShijingAuthMenu compact />
         </div>
       </div>

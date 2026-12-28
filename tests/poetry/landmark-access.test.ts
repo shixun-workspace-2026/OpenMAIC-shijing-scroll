@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { avoidLandmarkFootprints, insideLandmark, landmarkStandingPoint, occludedByLandmark, type LandmarkObstacle } from '@/lib/poetry/landmark-access';
 import { buildTerrainAwareRoute } from '@/lib/poetry/terrain-route';
-import { MapLandmarkInstances, resolveMapLandmarkTargets, type MapLandmarkTarget } from '@/lib/poetry/map-landmark-instances';
+import { MapLandmarkInstances, resolveMapLandmarkTargets, seatedLandmarkObstacle, type MapLandmarkTarget } from '@/lib/poetry/map-landmark-instances';
+import { LANDMARK_ARCHETYPES } from '@/lib/poetry/landmark-archetypes';
 import { mapLandmarkForPlace } from '@/lib/poetry/map-landmarks';
 import { TRAVELER_DIRECTIONS, travelerFrontBiasedDirection } from '@/lib/poetry/traveler-motion';
 
@@ -58,7 +59,7 @@ describe('building access shared by verse and poet routes', () => {
       expect(descriptor?.access, name).toBeDefined();
       expect(descriptor!.access!.halfWidth).toBeGreaterThan(.1);
     }
-    expect(mapLandmarkForPlace({ name: '泰山', lng: 117.1056, lat: 36.2558 })?.access).toBeUndefined();
+    expect(mapLandmarkForPlace({ name: '泰山', lng: 117.1056, lat: 36.2558 })?.access).toBeDefined();
   });
   it('occludes a scholar behind the architecture but leaves a foreground apron visible', () => {
     const model = new THREE.Group(); model.userData.architecturalBounds = new THREE.Box3(new THREE.Vector3(-.4, 0, -.3), new THREE.Vector3(.4, .8, .3));
@@ -70,6 +71,19 @@ describe('building access shared by verse and poet routes', () => {
 });
 
 describe('independent map model lifetime', () => {
+  it('reserves the actual seated bank position before the model finishes loading', () => {
+    const target = resolveMapLandmarkTargets([{ name: '江陵', category: 'city', lng: 112, lat: 30 }])[0];
+    const terrain = (x: number) => x > .12 ? .7 : 0;
+    const obstacle = seatedLandmarkObstacle(target, 0, 0, terrain)!;
+    const model = new THREE.Group();
+    const spec = LANDMARK_ARCHETYPES['city-gate'];
+    model.userData.archetypeId = 'city-gate';
+    model.userData.footprint = { width: spec.footprintWidth, depth: spec.footprintDepth };
+    target.landmark.seat(model, 0, 0, terrain);
+    expect(Math.hypot(model.position.x, model.position.z)).toBeGreaterThan(.05);
+    expect(obstacle.x).toBe(model.position.x);
+    expect(obstacle.z).toBe(model.position.z);
+  });
   const target = (key: string, load = vi.fn(async () => new THREE.Group())): MapLandmarkTarget => ({ key, lng: 112, lat: 32, landmark: { id: key, maxDistance: 30, focusDistance: 8, load, seat: vi.fn() } });
   const flush = async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); };
   it('keeps origin mounted when destination is added and releases only obsolete sites', async () => {

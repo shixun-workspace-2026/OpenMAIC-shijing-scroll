@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { attachFrontierBeaconFire } from './frontier-beacon';
+import { attachLakePondWater } from './lake-pond-water';
 
 export type LandmarkArchetypeId =
   | 'pavilion-tower'
@@ -8,6 +9,8 @@ export type LandmarkArchetypeId =
   | 'ferry-pier'
   | 'city-gate'
   | 'frontier-pass'
+  | 'mountain-peak'
+  | 'lake-pond'
   | 'stone-bridge';
 
 export interface LandmarkArchetypeSpec {
@@ -36,6 +39,20 @@ export interface LandmarkPlacementConfig {
 }
 
 export const LANDMARK_ARCHETYPES: Record<LandmarkArchetypeId, LandmarkArchetypeSpec> = {
+  'mountain-peak': {
+    id: 'mountain-peak', label: '山岳峰峦母版',
+    glbUrl: '/poetry/landmarks/archetypes/mountain-peak.glb',
+    footprintWidth: 1.76, footprintDepth: 1.85,
+    defaultScale: .65, defaultMaxDistance: 40, defaultFocusDistance: 7.5,
+    defaultBearing: -.18, defaultElevationDeg: 34,
+  },
+  'lake-pond': {
+    id: 'lake-pond', label: '湖潭水景母版',
+    glbUrl: '/poetry/landmarks/archetypes/lake-pond.glb',
+    footprintWidth: 1.85, footprintDepth: 1.77,
+    defaultScale: .65, defaultMaxDistance: 38, defaultFocusDistance: 7.2,
+    defaultBearing: -.12, defaultElevationDeg: 50,
+  },
   'temple-bell': {
     id: 'temple-bell',
     label: '寺院殿堂与钟架母版',
@@ -107,10 +124,10 @@ export const LANDMARK_ARCHETYPES: Record<LandmarkArchetypeId, LandmarkArchetypeS
 
 /**
  * Explicit exclusions honored across all automated matching:
- * - `yellow-crane-tower` (黄鹤楼) & `鹦鹉洲`: intentionally excluded per product constraints.
+ * - `鹦鹉洲`: intentionally excluded per product constraints.
+ * 黄鹤楼 uses the shared pavilion GLB; its retired dedicated model stays unused.
  */
-const EXCLUDED_LANDMARK_IDS = new Set(['yellow-crane-tower']);
-const EXCLUDED_LANDMARK_NAMES = /^(?:黄鹤楼|鹦鹉洲)$/;
+const EXCLUDED_LANDMARK_NAMES = /^鹦鹉洲$/;
 
 /**
  * Reusable typed landmark placement registry.
@@ -134,6 +151,14 @@ export const LANDMARK_PLACEMENTS: readonly LandmarkPlacementConfig[] = [
     focusDistance: 8.8,
     bearing: -0.45,
     matchNames: ['滕王阁'],
+  },
+  {
+    id: 'yellow-crane-tower',
+    archetype: 'pavilion-tower',
+    scale: 0.34,
+    yaw: -0.18,
+    tintHex: 0xf2e5cc,
+    matchNames: ['黄鹤楼'],
   },
   {
     id: 'guanqu-tower',
@@ -178,32 +203,23 @@ export const LANDMARK_PLACEMENTS: readonly LandmarkPlacementConfig[] = [
   },
   {
     id: 'qinhuai',
-    archetype: 'ferry-pier',
-    scale: 0.31,
-    yaw: -0.18,
-    tintHex: 0xf5efe6,
-    focusDistance: 8.2,
-    bearing: -0.42,
-    matchNames: ['秦淮河', '秦淮', '十里秦淮', '桃叶渡'],
+    archetype: 'lake-pond',
+    scale: .65,
+    yaw: -.12,
+    matchNames: ['秦淮河', '秦淮', '十里秦淮'],
   },
   {
     id: 'hangzhou-xihu',
-    archetype: 'ferry-pier',
-    scale: 0.32,
-    yaw: 0.32,
-    tintHex: 0xeef3ee,
-    focusDistance: 8.4,
-    bearing: -0.45,
+    archetype: 'lake-pond',
+    scale: .65,
+    yaw: -.12,
     matchNames: ['杭州西湖', '西湖', '西子湖', '钱塘湖'],
   },
   {
     id: 'dongting-lake',
-    archetype: 'ferry-pier',
-    scale: 0.32,
-    yaw: -0.4,
-    tintHex: 0xedf2ef,
-    focusDistance: 8.4,
-    bearing: -0.46,
+    archetype: 'lake-pond',
+    scale: .65,
+    yaw: -.12,
     matchNames: ['洞庭湖', '洞庭'],
   },
   {
@@ -228,32 +244,23 @@ export const LANDMARK_PLACEMENTS: readonly LandmarkPlacementConfig[] = [
   },
   {
     id: 'guilin-lijiang',
-    archetype: 'ferry-pier',
-    scale: 0.3,
-    yaw: 0.22,
-    tintHex: 0xebf3ed,
-    focusDistance: 8.2,
-    bearing: -0.44,
+    archetype: 'lake-pond',
+    scale: .65,
+    yaw: -.12,
     matchNames: ['桂林漓江', '漓江'],
   },
   {
     id: 'yongzhou-xiaoshui',
-    archetype: 'ferry-pier',
-    scale: 0.29,
-    yaw: -0.16,
-    tintHex: 0xedf1ec,
-    focusDistance: 8.2,
-    bearing: -0.42,
+    archetype: 'lake-pond',
+    scale: .65,
+    yaw: -.12,
     matchNames: ['永州潇水', '潇水', '愚溪'],
   },
   {
     id: 'liuzhou-liujiang',
-    archetype: 'ferry-pier',
-    scale: 0.29,
-    yaw: 0.28,
-    tintHex: 0xf1eee6,
-    focusDistance: 8.2,
-    bearing: -0.44,
+    archetype: 'lake-pond',
+    scale: .65,
+    yaw: -.12,
     matchNames: ['柳州柳江', '柳江'],
   },
   // Category: 古城城门楼母版 (city-gate)
@@ -566,6 +573,16 @@ export async function loadGlbLandmarkArchetype(
     if (!(obj instanceof THREE.Mesh)) return;
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
     for (const mat of mats) {
+      // Only actual GLB surfaces hide route ink. Holes between columns remain
+      // open, and later-added smoke, contact shadows and ripple effects do not mask it.
+      mat.stencilWrite = true;
+      mat.stencilRef = 1;
+      mat.stencilFunc = THREE.AlwaysStencilFunc;
+      mat.stencilFuncMask = 1;
+      mat.stencilWriteMask = 1;
+      mat.stencilFail = THREE.KeepStencilOp;
+      mat.stencilZFail = THREE.KeepStencilOp;
+      mat.stencilZPass = THREE.ReplaceStencilOp;
       if (mat instanceof THREE.MeshStandardMaterial) {
         mat.roughness = Math.max(mat.roughness, 0.86);
         mat.metalness = Math.min(mat.metalness, 0.03);
@@ -586,9 +603,58 @@ export async function loadGlbLandmarkArchetype(
   if (archetypeId === 'frontier-pass') {
     attachFrontierBeaconFire(root);
   }
+  if (archetypeId === 'lake-pond') {
+    attachLakePondWater(root);
+  }
   // Keep the bridge opening and the water beneath it clear of a ground-shadow sheet.
-  if (archetypeId !== 'stone-bridge') attachTerrainShadow(root, spec.footprintWidth, spec.footprintDepth);
+  if (archetypeId !== 'stone-bridge' && archetypeId !== 'lake-pond') {
+    attachTerrainShadow(root, spec.footprintWidth, spec.footprintDepth);
+  }
   return root;
+}
+
+/** Blend a mountain's low rock edges into the DEM without moving its geographic anchor.
+ * A pond stays level: its water, fish and lotus must retain their relative heights.
+ */
+function seatNaturalLandmarkOnTerrain(
+  model: THREE.Group, x: number, z: number,
+  heightAt: (x: number, z: number) => number,
+  { scale, yaw = 0 }: { readonly scale: number; readonly yaw?: number },
+): void {
+  const isMountain = model.userData.archetypeId === 'mountain-peak';
+  const floorY = heightAt(x, z) + (isMountain ? -.018 : .012);
+  model.position.set(x, floorY, z);
+  model.rotation.set(0, yaw, 0);
+  model.scale.setScalar(scale);
+  model.updateMatrixWorld(true);
+  const world = new THREE.Vector3();
+  model.traverse(child => {
+    if (!(child instanceof THREE.Mesh)) return;
+    for (let part: THREE.Object3D | null = child; part && part !== model; part = part.parent) {
+      if (part.userData.ignoreLabelBounds) return;
+    }
+    const positions = child.geometry.getAttribute('position');
+    // Reseating is reversible, including meshes with GLTF axis-conversion transforms.
+    const original = (child.userData.naturalPositions ??= Float32Array.from(positions.array)) as Float32Array;
+    const inverse = child.matrixWorld.clone().invert();
+    for (let i = 0; i < positions.count; i++) {
+      world.fromArray(original, i * 3).applyMatrix4(child.matrixWorld);
+      if (child.userData.terrainShadow) {
+        world.y = heightAt(world.x, world.z) + .006;
+      } else if (isMountain) {
+        const height = Math.max(0, (world.y - floorY) / scale);
+        const blend = 1 - THREE.MathUtils.smoothstep(height, 0, .45);
+        world.y += (heightAt(world.x, world.z) - floorY - .008) * blend;
+      }
+      world.applyMatrix4(inverse);
+      positions.setXYZ(i, world.x, world.y, world.z);
+    }
+    positions.needsUpdate = true;
+    child.geometry.computeVertexNormals();
+    child.geometry.computeBoundingBox();
+    child.geometry.computeBoundingSphere();
+  });
+  model.userData.labelHeight = new THREE.Box3().setFromObject(model).max.y + .14;
 }
 
 /**
@@ -605,6 +671,10 @@ export function seatGlbLandmarkOnTerrain(
   heightAt: (x: number, z: number) => number,
   options: { readonly scale: number; readonly yaw?: number },
 ): void {
+  if (model.userData.archetypeId === 'mountain-peak' || model.userData.archetypeId === 'lake-pond') {
+    seatNaturalLandmarkOnTerrain(model, x, z, heightAt, options);
+    return;
+  }
   const { scale, yaw = 0 } = options;
   const footprint = (model.userData.footprint as { width: number; depth: number } | undefined) ?? {
     width: 1.55,
@@ -755,7 +825,7 @@ export function resolveArchetypeLandmarkForPlace(
 ): ResolvedArchetypeLandmark | null {
   if (!place || place.lng == null || place.lat == null) return null;
   const rawName = (place.ancientName ?? place.name ?? '').replace(/^\d+\.\s*/, '').trim();
-  if ((place.id && EXCLUDED_LANDMARK_IDS.has(place.id)) || EXCLUDED_LANDMARK_NAMES.test(rawName)) {
+  if (EXCLUDED_LANDMARK_NAMES.test(rawName)) {
     return null;
   }
 
@@ -784,6 +854,25 @@ export function resolveArchetypeLandmarkForPlace(
       seat: (model, x, z, heightAt) =>
         seatGlbLandmarkOnTerrain(model, x, z, heightAt, { scale, yaw }),
     };
+  }
+
+  // Water symbols complement the geographic water geometry; actual piers retain their own models.
+  if (rawName && /[江河溪水湖潭池泊淀]$/.test(rawName) && place.category !== 'mountain' && place.category !== 'city' && place.category !== 'frontier') {
+    const spec = LANDMARK_ARCHETYPES['lake-pond'];
+    const id = place.id || `lake-pond-${rawName}`;
+    return { id, archetype: 'lake-pond', maxDistance: spec.defaultMaxDistance,
+      focusDistance: spec.defaultFocusDistance, bearing: spec.defaultBearing, elevationDeg: spec.defaultElevationDeg,
+      load: () => loadGlbLandmarkArchetype('lake-pond', { name: id }),
+      seat: (model, x, z, heightAt) => seatGlbLandmarkOnTerrain(model, x, z, heightAt, { scale: spec.defaultScale, yaw: -.12 }) };
+  }
+  if (rawName && (place.category === 'mountain' || /[山峰岭]$/.test(rawName)) &&
+    !/(?:三峡|巫峡|巴峡|峡谷|剑外|蓟北)$/.test(rawName) && place.category !== 'city' && place.category !== 'frontier') {
+    const spec = LANDMARK_ARCHETYPES['mountain-peak'];
+    const id = place.id || `mountain-peak-${rawName}`;
+    return { id, archetype: 'mountain-peak', maxDistance: spec.defaultMaxDistance,
+      focusDistance: spec.defaultFocusDistance, bearing: spec.defaultBearing, elevationDeg: spec.defaultElevationDeg,
+      load: () => loadGlbLandmarkArchetype('mountain-peak', { name: id }),
+      seat: (model, x, z, heightAt) => seatGlbLandmarkOnTerrain(model, x, z, heightAt, { scale: spec.defaultScale, yaw: -.18 }) };
   }
 
   // 2. Reusable fallback for any other poem-discovered pavilion / tower / terrace (`楼 / 阁 / 台`)

@@ -17,6 +17,7 @@ import { StorageHealthNotice } from '@/components/storage-health-notice';
 import { AccessCodeGuard } from '@/components/access-code-guard';
 import { ShijingBgmProvider } from '@/components/poetry/shijing-bgm-provider';
 import { ShijingBgmGlobalDock } from '@/components/poetry/shijing-bgm-global-dock';
+import { ShijingGuideProvider } from '@/components/poetry/shijing-usage-guide';
 import { PoetryPageTransition } from '@/components/poetry/scroll-transition';
 import { WorkbenchShellExtensionsProvider } from '@/lib/workbench/shell-extensions';
 import { loadLocaleResource } from '@/lib/i18n/load-resource';
@@ -81,7 +82,9 @@ export default async function RootLayout({
       </head>
       <body
         className={`${GeistSans.variable} ${GeistMono.variable} antialiased`}
-        data-shijing={/^(true|1)$/.test(process.env.OPENMAIC_POETRY_HOME?.trim() ?? '') || undefined}
+        data-shijing={
+          /^(true|1)$/.test(process.env.OPENMAIC_POETRY_HOME?.trim() ?? '') || undefined
+        }
         suppressHydrationWarning
       >
         <AdaptiveProvider initialMobileLayout={initialMobileLayout}>
@@ -95,10 +98,12 @@ export default async function RootLayout({
                   `lib/workbench/shell-extensions.tsx`). */}
               <WorkbenchShellExtensionsProvider>
                 <ShijingBgmProvider>
-                  <PoetryPageTransition>
-                    <AccessCodeGuard>{children}</AccessCodeGuard>
-                  </PoetryPageTransition>
-                  <ShijingBgmGlobalDock />
+                  <ShijingGuideProvider>
+                    <PoetryPageTransition>
+                      <AccessCodeGuard>{children}</AccessCodeGuard>
+                    </PoetryPageTransition>
+                    <ShijingBgmGlobalDock />
+                  </ShijingGuideProvider>
                 </ShijingBgmProvider>
               </WorkbenchShellExtensionsProvider>
               <Toaster position="top-center" />

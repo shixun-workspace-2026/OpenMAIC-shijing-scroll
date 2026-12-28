@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { RouteTravelMode } from './map-exploration';
-import type { WaterGeometryData, WaterProjector } from './water-geometry';
+import { riverCenterlines, type WaterGeometryData, type WaterProjector } from './water-geometry';
 import { avoidLandmarkFootprints, clearRiverBerth, insideLandmark, trimLandmarkMooring, type LandmarkObstacle } from './landmark-access';
 import { SKIFF_MOORING_CLEARANCE } from './skiff-placement';
 
@@ -29,30 +29,28 @@ function extractRiverPolylines(
   water: WaterGeometryData | null | undefined,
   project: WaterProjector,
 ): THREE.Vector2[][] {
-  if (!water?.rivers?.length) return [];
-  const lines: THREE.Vector2[][] = [];
-  for (const feature of water.rivers) {
-    const rawLines =
-      feature.type === 'LineString'
-        ? [feature.coordinates as number[][]]
-        : feature.type === 'MultiLineString'
-          ? (feature.coordinates as number[][][])
-          : [];
-    for (const raw of rawLines) {
-      if (!Array.isArray(raw) || raw.length < 2) continue;
-      const pts: THREE.Vector2[] = [];
-      for (const coord of raw) {
-        if (!Array.isArray(coord) || coord.length < 2) continue;
-        const [x, z] = project(coord[0], coord[1]);
-        const p = new THREE.Vector2(x, z);
-        if (pts.length === 0 || pts[pts.length - 1].distanceToSquared(p) > 1e-8) {
-          pts.push(p);
-        }
-      }
-      if (pts.length >= 2) lines.push(pts);
-    }
+  return riverCenterlines(water, project);
+}
+
+/** Arc-length motion on the map plane, without a second spline cutting across river bends. */
+export class RiverRouteCurve extends THREE.Curve<THREE.Vector3> {
+  private readonly distances = [0];
+  constructor(readonly points: readonly THREE.Vector3[]) {
+    super();
+    for (let i = 1; i < points.length; i++) this.distances.push(this.distances[i - 1] +
+      Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z));
   }
-  return lines;
+  override getLength() { return this.distances.at(-1) ?? 0; }
+  override getPoint(t: number, target = new THREE.Vector3()) {
+    const distance = THREE.MathUtils.clamp(t, 0, 1) * this.getLength();
+    let lo = 1, hi = this.points.length - 1;
+    while (lo < hi) { const mid = (lo + hi) >>> 1; if (this.distances[mid] < distance) lo = mid + 1; else hi = mid; }
+    if (this.points.length < 2) return target.copy(this.points[0] ?? new THREE.Vector3());
+    const span = this.distances[lo] - this.distances[lo - 1];
+    return target.copy(this.points[lo - 1]).lerp(this.points[lo], span > 1e-9 ? (distance - this.distances[lo - 1]) / span : 0);
+  }
+  override getPointAt(t: number, target?: THREE.Vector3) { return this.getPoint(t, target); }
+  override getTangentAt(t: number, target?: THREE.Vector3) { return this.getTangent(t, target); }
 }
 
 /**
@@ -73,8 +71,7 @@ export function buildRiverSnappedPoints(
   const straightDist = startV.distanceTo(endV);
   if (straightDist < 0.25) return null;
 
-  // Build full-resolution river node graph (preserve every bend from china-water.json,
-  // matching water-geometry.ts centerline exactly — ~1,100 nodes total, < 1ms Dijkstra).
+  // Use the same sampled centerlines as the rendered water, including every bend.
   const nodes: THREE.Vector2[] = [];
   const adj: { to: number; w: number }[][] = [];
   const lineRanges: { start: number; end: number }[] = [];
@@ -495,20 +492,37 @@ export function buildTerrainAwareRoute(
   if (mode !== 'boat') control2D = avoidLandmarkFootprints(control2D, obstacles);
 
   // Build 2D spline matching water-geometry.ts centripetal Catmull-Rom, then sample onto DEM
-  const flatSpline = new THREE.CatmullRomCurve3(
-    control2D.map((p) => new THREE.Vector3(p.x, 0, p.y)),
+  const control3D = control2D.map((p) => new THREE.Vector3(p.x, 0, p.y));
+  const flatSpline = snappedToRiver ? new RiverRouteCurve(control3D) : new THREE.CatmullRomCurve3(
+    control3D,
     false,
     'centripetal',
   );
   const pathLength = Math.max(0.01, flatSpline.getLength());
   const steps = Math.min(260, Math.max(36, Math.ceil(pathLength / 0.1)));
-  let sampled2D = flatSpline.getSpacedPoints(steps);
+  // Keep the river vertices as well as uniform samples, so sampling cannot cut a corner.
+  let sampled2D = snappedToRiver ? control3D : flatSpline.getSpacedPoints(steps);
   if (mode !== 'boat' && obstacles.length) {
     // Recheck sampled bends as well as control points: spline corner cutting must not enter a roof.
     sampled2D = avoidLandmarkFootprints(sampled2D.map(p => new THREE.Vector2(p.x, p.z)), obstacles)
       .map(p => new THREE.Vector3(p.x, 0, p.y));
   } else if (mode === 'boat' && obstacles.length) {
-    sampled2D = trimLandmarkMooring(sampled2D, obstacles, mooringClearance);
+    // Sparse river vertices can skip an entire symbol at departure or mid-route.
+    // Subdivide each original edge without shortcutting a bend. Boats stay on
+    // this river centreline; visual landmark conflicts are resolved on the bank.
+    const dense: THREE.Vector3[] = [sampled2D[0]];
+    for (let i = 1; i < sampled2D.length; i++) {
+      const a = sampled2D[i - 1], b = sampled2D[i];
+      const count = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / .06));
+      for (let j = 1; j <= count; j++) dense.push(a.clone().lerp(b, j / count));
+    }
+    sampled2D = trimLandmarkMooring(dense, obstacles, mooringClearance);
+    const margin = mooringClearance + .04;
+    const blocked = (p: THREE.Vector3) => obstacles.some(site => insideLandmark(new THREE.Vector2(p.x, p.z), site, margin));
+    let start = 0, end = sampled2D.length - 1;
+    while (start < end && blocked(sampled2D[start])) start++;
+    while (end > start && blocked(sampled2D[end])) end--;
+    sampled2D = sampled2D.slice(start, end + 1);
   }
   if (sampled2D.length === 1) sampled2D.push(sampled2D[0].clone());
 
@@ -539,7 +553,9 @@ export function buildTerrainAwareRoute(
   }
 
   const profilePts = sampled2D.map((p, i) => new THREE.Vector3(p.x, rawHeights[i], p.z));
-  let curve: THREE.Curve<THREE.Vector3> = new THREE.CatmullRomCurve3(profilePts);
+  // Boat detours must keep their clearance at the corners; a Catmull-Rom fit can
+  // bend back inside the protected footprint, including on off-network waterways.
+  let curve: THREE.Curve<THREE.Vector3> = snappedToRiver || mode === 'boat' ? new RiverRouteCurve(profilePts) : new THREE.CatmullRomCurve3(profilePts);
   if (mode !== 'boat' && obstacles.length && curve.getSpacedPoints(800).some(p =>
     obstacles.some(site => insideLandmark(new THREE.Vector2(p.x, p.z), site, 0.035)),
   )) {
@@ -571,6 +587,8 @@ export function buildTerrainAwareRoute(
   }
 
   const onWater = computeWaterMask(curve, samples, mode, riverPolylines);
+  // The displayed navigation channel follows these local symbol detours too.
+  if (mode === 'boat' && obstacles.length) onWater.fill(1);
 
   return {
     profilePts,

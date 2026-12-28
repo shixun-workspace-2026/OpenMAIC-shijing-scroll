@@ -4,8 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readLibraryFilters } from '@/lib/poetry/library-filters';
 
-const mocks = vi.hoisted(() => ({ start: vi.fn(), push: vi.fn(), capabilities: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }) }));
+const mocks = vi.hoisted(() => ({ start: vi.fn(), push: vi.fn(), prefetch: vi.fn(), capabilities: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push, prefetch: mocks.prefetch }) }));
 vi.mock('next/link', () => ({
   default: ({ children, ...props }: React.ComponentProps<'a'>) =>
     createElement('a', props, children),

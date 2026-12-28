@@ -396,14 +396,14 @@ export async function registerShijingUser(input: {
   username: string;
   password: string;
   displayName?: string;
-}): Promise<{ user: ShijingUser; setCookie: string }> {
+}, options: { welcomeClassroom?: boolean } = {}): Promise<{ user: ShijingUser; setCookie: string }> {
   const normalized = normalizeUsername(input.username);
   const displayName = input.displayName?.trim() || input.username.trim();
   const userId = randomBytes(12).toString('hex');
   const passwordHash = hashPassword(input.password);
 
   try {
-    return await authTransaction(async (db) => {
+    const insertUser = async (db: Queryable) => {
       const existingUsername = await db.query<{ id: string }>(
         `SELECT id FROM shijing_users WHERE username = $1 LIMIT 1`,
         [normalized],
@@ -432,7 +432,15 @@ export async function registerShijingUser(input: {
       const user = toShijingUser(inserted.rows[0]!);
       const { setCookie } = await mintSession(db, user.id);
       return { user, setCookie };
-    });
+    };
+    if (options.welcomeClassroom) {
+      // Account, session and welcome classroom commit together. A failed copy
+      // leaves no half-registered account that would refuse the user's retry.
+      await ensureAuthSchema();
+      const { createWelcomeClassroom } = await import('@/lib/server/poetry-welcome-classroom');
+      return await createWelcomeClassroom(ownerIdForUser(userId), insertUser);
+    }
+    return await authTransaction(insertUser);
   } catch (err) {
     if (err instanceof ShijingAuthError) throw err;
     const pgErr = err as { code?: string; constraint?: string };

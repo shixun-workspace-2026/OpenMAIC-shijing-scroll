@@ -331,7 +331,7 @@ export function createSongSkiffModel(): SongSkiffController {
       }
       scholarSprite.userData.facing = scholarFacing;
 
-      const safeDt = Math.min(0.05, Math.max(0, dt));
+      const safeDt = Math.min(0.25, Math.max(0, dt));
       const lerpAlpha = reducedMotion ? 1 : 1 - Math.exp(-safeDt * 8.5);
 
       let targetWake = 0;

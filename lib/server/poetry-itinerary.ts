@@ -5,6 +5,7 @@ import { isProviderKeyRequired } from '@/lib/ai/providers';
 import { sameBiographyDynasty } from '@/lib/poetry/biography-geography';
 import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
 import { resolveGeoAnchor } from '@/lib/poetry/geo-gazetteer';
+import { enrichYearLabelWithEra } from '@/lib/poetry/chinese-era-calendar';
 import {
   findPoetItinerary,
   itineraryToGeographyAnalysis,
@@ -19,7 +20,7 @@ const itineraryStopSchema = z.object({
   placeName: z.string().trim().min(1).max(40),
   modernName: z.string().trim().min(1).max(80),
   province: z.string().trim().max(30).default(''),
-  yearLabel: z.string().trim().min(1).max(40),
+  yearLabel: z.string().trim().min(1).max(60),
   stage: z.enum(['youth', 'travel', 'official', 'exile', 'recluse']).default('travel'),
   stageNote: z.string().trim().min(1).max(48),
   event: z.string().trim().min(1).max(220),
@@ -114,8 +115,9 @@ const ITINERARY_SYSTEM_PROMPT = [
   '规则：',
   '1. 只输出一个严格合法的 JSON 对象（字符串内不要出现未转义英文双引号 "，引号用中文「」），不要输出多余解释。',
   '2. 每个地点必须有明确历史依据，不得编造诗人从未去过的地方；modernName 写明「省 + 市」（例如「江苏省苏州市」「安徽省滁州市」），方便系统精准定位经纬度。',
-  '3. stage 只能取 youth / travel / official / exile / recluse 之一。',
-  '4. 每个站点配 1–2 首与该地或该时期相关的代表诗作（优先选用提供的馆藏作品，确保诗题和名句准确无误）。',
+  '3. yearLabel 必须统一采用「年号纪年（公元年份）」格式（如「开元十二至十三年（724—725年）」「元丰元年至二年（约1078—1079年）」），不得只写纯公元数字；若确无年号（如先秦）或年代无考，可据实注明。',
+  '4. stage 只能取 youth / travel / official / exile / recluse 之一。',
+  '5. 每个站点配 1–2 首与该地或该时期相关的代表诗作（优先选用提供的馆藏作品，确保诗题和名句准确无误）。',
   'JSON 结构：',
   '{"name":"","dynasty":"","epithet":"","lifespan":"","summary":"","stops":[{"placeName":"","modernName":"","province":"","yearLabel":"","stage":"youth|travel|official|exile|recluse","stageNote":"","event":"","poems":[{"title":"","verse":""}]}]}',
 ].join('\n');
@@ -201,6 +203,7 @@ export async function getOrGeneratePoetItinerary(
       (dynasty && !sameBiographyDynasty(parsed.dynasty || ref.dynasty,dynasty))) {
     throw new Error('行迹结果与请求的诗人或朝代不一致，请重新查询。');
   }
+  const resolvedDynasty = parsed.dynasty || ref.dynasty;
   const groundedStops: PoetItineraryStop[] = [];
   parsed.stops.forEach((stop, index) => {
     const anchor = resolveGeoAnchor({
@@ -224,7 +227,7 @@ export async function getOrGeneratePoetItinerary(
       sceneryTheme: anchor?.sceneryTheme,
       locationNote: anchor?.locationNote || (!anchor ? '具体位置待考，保留该站与原文。' : undefined),
       scenicQuery: anchor?.landmark?.scenicQuery,
-      yearLabel: stop.yearLabel,
+      yearLabel: enrichYearLabelWithEra(stop.yearLabel, resolvedDynasty),
       stage: stop.stage,
       stageNote: stop.stageNote,
       event: stop.event,
@@ -239,7 +242,7 @@ export async function getOrGeneratePoetItinerary(
   const itinerary: PoetItinerary = {
     id: `dyn-${normalizePoetryQuery(parsed.name)}`,
     name: parsed.name || poetName,
-    dynasty: parsed.dynasty || ref.dynasty,
+    dynasty: resolvedDynasty,
     epithet: parsed.epithet || '历代名家',
     lifespan: parsed.lifespan || '生卒年不详',
     summary: parsed.summary,

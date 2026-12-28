@@ -120,6 +120,14 @@ pnpm dev
 
 启动后访问 `http://localhost:3000`。
 
+Windows 本机日常体验可以使用预编译的用户版，复用现有 PostgreSQL 数据库：
+
+```powershell
+.\start-shijing-user.ps1 -Rebuild
+```
+
+首次构建需要等待完成；之后直接运行 `.\start-shijing-user.ps1` 复用构建，修改代码后加 `-Rebuild` 更新。用户版与开发版的编译产物分开存放。若开发服务仍占用 3000，可用 `-Port 3001` 同时预览；用户版运行时修改源代码不会自动更新页面。
+
 ### 5. 常用校验命令
 ```bash
 # 运行诗境模块单元测试

@@ -1,4 +1,10 @@
 #Requires -Version 5.1
+param(
+    [ValidateSet('Development', 'User')]
+    [string]$Mode = 'Development',
+    [switch]$Rebuild,
+    [switch]$BuildOnly
+)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $projectRoot
@@ -43,17 +49,47 @@ if (-not [string]::Equals($expectedDirectory, $connectedDirectory, [System.Strin
 $env:DATABASE_URL = 'postgresql://openmaic@127.0.0.1:55433/postgres'
 $env:OPENMAIC_POETRY_HOME = '1'
 $env:NEXT_TELEMETRY_DISABLED = '1'
-if (-not $env:NODE_OPTIONS) { $env:NODE_OPTIONS = '--max-old-space-size=6144' }
+if (-not $env:NODE_OPTIONS) {
+    $env:NODE_OPTIONS = if ($Mode -eq 'User') { '--max-old-space-size=3072' } else { '--max-old-space-size=6144' }
+}
 Write-Host "Using existing PostgreSQL database at $connectedDirectory (127.0.0.1:55433)"
 
-if (Get-NetTCPConnection -LocalPort $webPort -State Listen -ErrorAction SilentlyContinue) {
+if ($Mode -eq 'Development' -and (Get-NetTCPConnection -LocalPort $webPort -State Listen -ErrorAction SilentlyContinue)) {
     Write-Host "Port $webPort already has a running service. Open http://localhost:$webPort/"
     return
 }
 
-foreach ($prepareScript in @('scripts/sync-interactive-assets.mjs', 'scripts/prepare-code-editor.mjs', 'scripts/build-standalone-player.mjs')) {
-    & $nodeExecutable $prepareScript
-    if ($LASTEXITCODE -ne 0) { throw "Project preparation failed at $prepareScript" }
+if ($Mode -eq 'User') {
+    $env:SHIJING_USER_MODE = '1'
+    if (-not $env:SHIJING_LOW_MEMORY_BUILD) { $env:SHIJING_LOW_MEMORY_BUILD = '1' }
+} else {
+    Remove-Item Env:\SHIJING_USER_MODE -ErrorAction SilentlyContinue
+}
+
+if ($Mode -eq 'User' -and -not $Rebuild -and (Test-Path -LiteralPath '.next/user/BUILD_ID')) {
+    Write-Host 'Using the compiled user build. After code changes, pass -Rebuild to update it.'
+} else {
+    foreach ($prepareScript in @('scripts/sync-interactive-assets.mjs', 'scripts/prepare-code-editor.mjs', 'scripts/build-standalone-player.mjs')) {
+        & $nodeExecutable $prepareScript
+        if ($LASTEXITCODE -ne 0) { throw "Project preparation failed at $prepareScript" }
+    }
+    if ($Mode -eq 'User') {
+        & $nodeExecutable 'scripts/assert-vendor-maic-importer.mjs'
+        if ($LASTEXITCODE -ne 0) { throw 'Missing runtime PPTX importer.' }
+        Write-Host 'Compiling the user build before startup. Browsing will not compile pages on demand.'
+        & $nodeExecutable '.\node_modules\next\dist\bin\next' build --webpack
+        if ($LASTEXITCODE -ne 0) { throw "User build failed with code $LASTEXITCODE" }
+    }
+}
+if ($BuildOnly) { return }
+if ($Mode -eq 'User') {
+    if (Get-NetTCPConnection -LocalPort $webPort -State Listen -ErrorAction SilentlyContinue) {
+        throw "Port $webPort is occupied. Stop its existing service, or set SHIJING_WEB_PORT to another port. The compiled user build is ready."
+    }
+    Write-Host "Starting compiled Shijing user mode at http://localhost:$webPort/"
+    & $nodeExecutable '.\node_modules\next\dist\bin\next' start --hostname 127.0.0.1 --port $webPort
+    if ($LASTEXITCODE -ne 0) { throw "Next.js exited with code $LASTEXITCODE" }
+    return
 }
 Write-Host "Starting Shijing at http://localhost:$webPort/"
 & $nodeExecutable '.\node_modules\next\dist\bin\next' dev --hostname 127.0.0.1 --port $webPort

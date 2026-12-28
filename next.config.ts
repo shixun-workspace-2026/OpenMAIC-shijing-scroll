@@ -5,7 +5,9 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   // Keep Next dev from creating or rewriting repository agent instructions.
   agentRules: false,
-  output: 'standalone',
+  // Keep the local user build independent from the live development compiler.
+  distDir: process.env.SHIJING_USER_MODE === '1' ? '.next/user' : '.next',
+  output: process.env.SHIJING_USER_MODE === '1' ? undefined : 'standalone',
   env: {
     INTERACTIVE_ASSET_BASE_URL:
       process.env.INTERACTIVE_ASSET_BASE_URL?.trim() || '/vendor/interactive',

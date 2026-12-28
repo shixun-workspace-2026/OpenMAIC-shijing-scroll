@@ -5,6 +5,7 @@ import {
   matchCuratedPoemGeography,
 } from '@/lib/poetry/poem-geography-curated';
 import {
+  buildPoemPlaceGlosses,
   preparePoemGeography,
   verseMapSelection,
   verseMentionSpans,
@@ -102,5 +103,25 @@ describe('verse-level poetry geography', () => {
     expect(prepared.poem.verses).toEqual(poem.poem.verses);
     expect(verseMapSelection(prepared, null).contextPlaceIds).toEqual([]);
     expect(verseMapSelection(prepared, 0).placeIds).toEqual([]);
+  });
+
+  it('builds concise poem-ordered place glosses for verses and title places', () => {
+    const fengqiao = preparePoemGeography(
+      FEATURED_GEO_POEMS.find((item) => item.poem.title === '枫桥夜泊')!,
+    );
+    const glosses = buildPoemPlaceGlosses(fengqiao);
+    expect(glosses.length).toBeGreaterThanOrEqual(2);
+    expect(glosses.some((item) => item.phrase.includes('姑苏'))).toBe(true);
+    expect(glosses.some((item) => item.phrase.includes('寒山寺'))).toBe(true);
+    for (const item of glosses) {
+      expect(item.modernLabel.startsWith('今')).toBe(true);
+      expect(item.note.length).toBeGreaterThan(4);
+      expect(item.note.length).toBeLessThanOrEqual(48);
+    }
+
+    const wgjGlosses = buildPoemPlaceGlosses(poem);
+    expect(wgjGlosses.map((g) => g.phrase)).toEqual(['剑外', '蓟北', '巴峡', '巫峡', '襄阳', '洛阳']);
+    expect(wgjGlosses[0].firstVerseIndex).toBe(0);
+    expect(wgjGlosses[2].firstVerseIndex).toBe(6);
   });
 });

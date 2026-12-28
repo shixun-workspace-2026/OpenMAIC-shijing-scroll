@@ -9,6 +9,8 @@ import {
 import { mapLandmarkForPlace } from '@/lib/poetry/map-landmarks';
 import { projectChina } from '@/components/poetry/china-scroll-map';
 import { decodeTerrain } from '@/lib/poetry/terrain-height';
+import { findPoetItinerary, itineraryToGeographyAnalysis } from '@/lib/poetry/poet-itineraries';
+import { resolveMapLandmarkTargets } from '@/lib/poetry/map-landmark-instances';
 
 describe('reusable typed 3D landmark archetypes (pavilion-tower, ferry-pier, city-gate & frontier-pass)', () => {
   it('ships optimized web-ready GLB archetypes under 2.5 MB', () => {
@@ -127,7 +129,7 @@ describe('reusable typed 3D landmark archetypes (pavilion-tower, ferry-pier, cit
     ).toBeNull();
   });
 
-  it('maps configured pavilions/towers and dynamic 楼/阁/台 names to pavilion-tower while strictly excluding 黄鹤楼', () => {
+  it('maps configured pavilions/towers and dynamic 楼/阁/台 names to pavilion-tower', () => {
     expect(
       mapLandmarkForPlace({ id: 'tengwang-pavilion', name: '滕王阁', lng: 115.881, lat: 28.681 })
         ?.id,
@@ -153,10 +155,10 @@ describe('reusable typed 3D landmark archetypes (pavilion-tower, ferry-pier, cit
     });
     expect(dynamic?.archetype).toBe('pavilion-tower');
 
-    // Strictly honors exclusion of 黄鹤楼
+    // Reuse the current pavilion rather than the retired dedicated Yellow Crane Tower asset.
     expect(
       mapLandmarkForPlace({ id: 'yellow-crane-tower', name: '黄鹤楼', lng: 114.302, lat: 30.544 }),
-    ).toBeUndefined();
+    ).toMatchObject({ id: 'yellow-crane-tower', access: { yaw: -.18 } });
     expect(
       resolveArchetypeLandmarkForPlace({
         id: 'custom-hhl',
@@ -165,7 +167,16 @@ describe('reusable typed 3D landmark archetypes (pavilion-tower, ferry-pier, cit
         lng: 114.302,
         lat: 30.544,
       }),
-    ).toBeNull();
+    ).toMatchObject({ id: 'yellow-crane-tower', archetype: 'pavilion-tower' });
+  });
+
+  it('resolves Li Bai numbered itinerary stops and search entries to the same Yellow Crane Tower model', () => {
+    const analysis = itineraryToGeographyAnalysis(findPoetItinerary('李白')!);
+    const place = analysis.places.find(p => p.ancientName.includes('黄鹤楼'))!;
+    const targets = resolveMapLandmarkTargets([place]);
+    expect(targets).toHaveLength(1);
+    expect(targets[0].landmark.id).toBe('yellow-crane-tower');
+    expect(mapLandmarkForPlace({ name: '黄鹤楼', lng: place.lng, lat: place.lat })?.id).toBe(targets[0].landmark.id);
   });
 
   it('seats a GLB archetype onto sloping terrain and conforms its contact shadow cleanly', () => {

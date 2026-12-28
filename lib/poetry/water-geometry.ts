@@ -13,6 +13,8 @@ export interface WaterGeometryData {
 
 export interface WaterTerrain {
   at(x: number, z: number): number;
+  waterAt?(x: number, z: number): number;
+  waterWidthAt?(x: number, z: number, width: number): number;
 }
 
 export type WaterProjector = (lng: number, lat: number) => readonly [number, number];
@@ -193,6 +195,24 @@ function smoothRiverPoints(points: readonly THREE.Vector2[]): THREE.Vector2[] {
   return curve.getSpacedPoints(samples).map((point) => new THREE.Vector2(point.x, point.z));
 }
 
+const riverCenterlineCache = new WeakMap<WaterGeometryFeature, WeakMap<WaterProjector, THREE.Vector2[][]>>();
+
+/** Navigation and rendering share these exact sampled curves; do not re-spline a route subset. */
+export function riverFeatureCenterlines(feature: WaterGeometryFeature, project: WaterProjector): THREE.Vector2[][] {
+  let projected = riverCenterlineCache.get(feature);
+  if (!projected) { projected = new WeakMap(); riverCenterlineCache.set(feature, projected); }
+  let lines = projected.get(project);
+  if (!lines) {
+    lines = riverLines(feature).map(line => smoothRiverPoints(toWorldPoints(line, project)));
+    projected.set(project, lines);
+  }
+  return lines;
+}
+
+export function riverCenterlines(water: WaterGeometryData | null | undefined, project: WaterProjector): THREE.Vector2[][] {
+  return water?.rivers.flatMap(feature => riverFeatureCenterlines(feature, project)) ?? [];
+}
+
 function orientRiverDownhill(
   points: readonly THREE.Vector2[],
   terrain: WaterTerrain,
@@ -213,7 +233,6 @@ function ribbonGeometry(
 ): THREE.BufferGeometry | null {
   if (points.length < 2) return null;
 
-  const halfWidth = width / 2;
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
@@ -229,11 +248,12 @@ function ribbonGeometry(
     if (i > 0) distanceAlongRiver += points[i].distanceTo(points[i - 1]);
     const normal = new THREE.Vector2(-tangent.y, tangent.x);
     const point = points[i];
+    const halfWidth = (terrain.waterWidthAt?.(point.x, point.y, width) ?? width) / 2;
     const left = point.clone().addScaledVector(normal, halfWidth);
     const right = point.clone().addScaledVector(normal, -halfWidth);
     // Water belongs in the channel floor. Sampling both banks here made the
     // surface slope across the river and visibly bridge valley shoulders.
-    const waterY = terrain.at(point.x, point.y) + lift;
+    const waterY = (terrain.waterAt?.(point.x, point.y) ?? terrain.at(point.x, point.y)) + lift;
     positions.push(left.x, waterY, left.y, right.x, waterY, right.y);
     // U follows the centerline, V crosses the river from bank to bank.
     uvs.push(distanceAlongRiver, 0, distanceAlongRiver, 1);
@@ -526,8 +546,8 @@ export function createWaterGeometryLayer(
   for (const river of water.rivers) {
     const tier = riverDisplayTier(river.name);
     const width = RIVER_WIDTH[tier];
-    for (const line of riverLines(river)) {
-      const points = orientRiverDownhill(smoothRiverPoints(toWorldPoints(line, project)), terrain);
+    for (const line of riverFeatureCenterlines(river, project)) {
+      const points = orientRiverDownhill(line, terrain);
       const geometry = ribbonGeometry(points, width, terrain, WATER_LIFT);
       if (!geometry) continue;
       const mesh = new THREE.Mesh(geometry, getRiverMaterial(river));

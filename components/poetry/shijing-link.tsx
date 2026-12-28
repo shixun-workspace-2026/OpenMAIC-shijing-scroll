@@ -5,6 +5,7 @@ import { usePoetryTurnPage } from './scroll-transition';
 export function ShijingLink({
   href,
   verse,
+  prefetch,
   ...rest
 }: Omit<ComponentProps<typeof Link>, 'href' | 'onClick'> & { href: string; verse?: string }) {
   const turn = usePoetryTurnPage();
@@ -13,7 +14,7 @@ export function ShijingLink({
       {...rest}
       data-poetry-turn=""
       href={href}
-      prefetch={false}
+      prefetch={prefetch ?? true}
       onClick={(event) => {
         if (
           event.defaultPrevented ||

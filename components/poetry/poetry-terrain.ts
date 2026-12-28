@@ -315,8 +315,26 @@ export function createTerrainLayer(
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(((col + 0.5) / COLS - 0.5) * WIDTH, 0, ((row + 0.5) / ROWS - 0.5) * DEPTH);
     group.add(mesh);
-    return { mesh, uniforms, col, row, requested: false, retryAt: 0 };
+    return { mesh, uniforms, col, row, heights, requested: false, retryAt: 0 };
   });
+  function refreshHeights() {
+    for (const tile of tiles) {
+      const patch = terrain.patches[tile.row * COLS + tile.col];
+      if (tile.heights === patch.heights) continue;
+      tile.heights = patch.heights;
+      const position = tile.mesh.geometry.getAttribute('position');
+      for (let i = 0; i < patch.heights.length; i++) {
+        const x = ((tile.col + .5) / COLS - .5) * WIDTH + position.getX(i);
+        const z = ((tile.row + .5) / ROWS - .5) * DEPTH - position.getY(i);
+        const edge = Math.min(.5 - Math.abs(x / WIDTH), .5 - Math.abs(z / DEPTH));
+        const inner = THREE.MathUtils.smoothstep(edge, 0, .025);
+        position.setZ(i, THREE.MathUtils.lerp(context.at(x, z), patch.heights[i], inner));
+      }
+      position.needsUpdate = true;
+      tile.mesh.geometry.computeVertexNormals();
+      tile.mesh.geometry.computeBoundingSphere();
+    }
+  }
   group.updateMatrixWorld();
   function update(camera: THREE.PerspectiveCamera, distance: number) {
     const now = performance.now();
@@ -432,6 +450,7 @@ export function createTerrainLayer(
   }
   return {
     group,
+    refreshHeights,
     update,
     pick,
     pickPoint,

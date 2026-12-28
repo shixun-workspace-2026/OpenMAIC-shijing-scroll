@@ -10,6 +10,20 @@ export interface TravelerSteeringProfile {
 
 export const wrappedAngle = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
+/** Keep visible low-FPS frames in real time, but never catch up across a background pause. */
+export function travelerFrameDelta(elapsed: number, previous: number | null, hidden = false) {
+  if (previous === null || hidden) return 0;
+  const dt = elapsed - previous;
+  return !Number.isFinite(dt) ? 0 : Math.max(0, Math.min(.25, dt));
+}
+
+/** DEM bank/cliff samples describe terrain, not local river currents. Cruise per leg. */
+export function travelerWaterPace(netDeltaM: number) {
+  if (netDeltaM < -120) return { speed: 1.16, animation: 'boat-fast' as const };
+  if (netDeltaM > 120) return { speed: .88, animation: 'boat-slow' as const };
+  return { speed: 1, animation: 'boat' as const };
+}
+
 /** Precompute a short, distance-based preview without changing the route itself. */
 export function buildTravelerSteering(
   curve: Pick<Curve<Vector3>, 'getLength' | 'getPointAt'>,
@@ -63,7 +77,7 @@ export function sampleTravelerSteering(profile: TravelerSteeringProfile, progres
 export function travelerBendSpeed(bend: number, onWater: boolean) {
   const amount = Math.max(0, Math.min(1, (Math.abs(bend) - Math.PI / 12) / (Math.PI / 2)));
   const eased = amount * amount * (3 - 2 * amount);
-  return 1 - eased * (onWater ? 0.38 : 0.24);
+  return 1 - eased * (onWater ? 0.18 : 0.24);
 }
 
 export function smoothTravelerSpeed(current: number, target: number, dt: number) {
@@ -79,7 +93,7 @@ export function turnTravelerHeading(
   onWater: boolean,
 ) {
   if (previous === null) return wrappedAngle(target);
-  const elapsed = Math.max(0, Math.min(dt, 0.05));
+  const elapsed = Math.max(0, Math.min(dt, 0.25));
   const delta = wrappedAngle(target - previous);
   const damped = delta * (1 - Math.exp(-elapsed / (onWater ? 0.085 : 0.055)));
   const limit = (((onWater ? 240 : 360) * Math.PI) / 180) * elapsed;

@@ -140,3 +140,102 @@ export function verseMapSelection(analysis: PoetryGeographyAnalysis, verseIndex:
   });
   return { placeIds, contextPlaceIds, routes, relations, routeIsActive };
 }
+
+export interface PoemPlaceGloss {
+  readonly placeId: string;
+  readonly phrase: string;
+  readonly modernLabel: string;
+  readonly note: string;
+  readonly firstVerseIndex: number | null;
+  readonly badge?: string;
+}
+
+function conciseGlossSentence(raw: string | undefined, maxLen = 46): string {
+  const cleaned = (raw ?? '').replace(/\s+/gu, ' ').trim();
+  if (!cleaned || cleaned.includes('正在结合全诗解析地理赏析')) return '';
+  const firstClause = cleaned.split(/[。！？]/u)[0]?.trim() ?? cleaned;
+  const candidate = firstClause.length >= 6 ? firstClause : cleaned;
+  if (candidate.length <= maxLen) {
+    return /[。！？…]$/u.test(candidate) ? candidate : `${candidate}。`;
+  }
+  return `${candidate.slice(0, maxLen - 1).replace(/[，、；：]$/u, '')}…`;
+}
+
+/**
+ * Build concise, poem-ordered Song-style place glosses for the poem card.
+ * Mentions in the verses appear first in reading order, followed by title/background places.
+ */
+export function buildPoemPlaceGlosses(analysis: PoetryGeographyAnalysis): PoemPlaceGloss[] {
+  const mappable = analysis.places.filter((p) => p.lng !== null && p.lat !== null);
+  if (mappable.length === 0) return [];
+
+  const placeById = new Map(mappable.map((p) => [p.id, p]));
+  const bindings = analysis.verseGeography ?? bindPoemVerses(analysis);
+  const firstMentionById = new Map<
+    string,
+    { phrase: string; verseIndex: number; start: number; role?: string }
+  >();
+
+  for (const binding of bindings) {
+    const verse = analysis.poem.verses[binding.verseIndex] ?? '';
+    const spans = verseMentionSpans(verse, binding.mentions);
+    for (const span of spans) {
+      if (!placeById.has(span.placeId) || firstMentionById.has(span.placeId)) continue;
+      firstMentionById.set(span.placeId, {
+        phrase: span.phrase,
+        verseIndex: binding.verseIndex,
+        start: span.start,
+        role: span.role,
+      });
+    }
+  }
+
+  const orderedIds: string[] = [];
+  const mentionEntries = [...firstMentionById.entries()].sort(
+    (a, b) => a[1].verseIndex - b[1].verseIndex || a[1].start - b[1].start,
+  );
+  for (const [id] of mentionEntries) orderedIds.push(id);
+  for (const place of mappable) {
+    if (!firstMentionById.has(place.id)) orderedIds.push(place.id);
+  }
+
+  const glosses: PoemPlaceGloss[] = [];
+  for (const id of orderedIds) {
+    const place = placeById.get(id);
+    if (!place) continue;
+    const mention = firstMentionById.get(id);
+    const cleanAncient = place.ancientName.replace(/^\d+\.\s*/u, '').trim();
+    const phrase = mention?.phrase?.trim() || cleanAncient;
+    const rawModern = (place.modernName || place.province || '').trim();
+    const modernLabel = rawModern
+      ? rawModern.startsWith('今')
+        ? rawModern
+        : `今${rawModern}`
+      : '';
+    const note =
+      conciseGlossSentence(place.locationNote) ||
+      conciseGlossSentence(place.geoExplanation) ||
+      conciseGlossSentence(place.historicalNote) ||
+      conciseGlossSentence(place.landform) ||
+      (mention?.role && mention.role !== '诗中地点' ? `${mention.role}。` : '');
+
+    const badge =
+      place.confidence === 'inferred'
+        ? place.origin === 'lecture'
+          ? '讲解补充'
+          : '背景推断'
+        : place.confidence === 'mythical'
+          ? '神话意象'
+          : undefined;
+
+    glosses.push({
+      placeId: place.id,
+      phrase,
+      modernLabel,
+      note,
+      firstVerseIndex: mention ? mention.verseIndex : null,
+      badge,
+    });
+  }
+  return glosses;
+}

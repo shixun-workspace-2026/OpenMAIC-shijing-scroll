@@ -80,9 +80,9 @@ describe('traveler steering on water and land', () => {
     expect(travelerDirection(Math.sin(worldYaw),Math.cos(worldYaw),0,-1,'w')).toBe('w');
   });
 
-  it('slows boats more than walkers and smoothly recovers without stopping or overshooting', () => {
+  it('brakes boats gently through bends and smoothly recovers without stopping or overshooting', () => {
     const boat=travelerBendSpeed(Math.PI,true),land=travelerBendSpeed(Math.PI,false);
-    expect(boat).toBeCloseTo(.62);expect(land).toBeCloseTo(.76);
+    expect(boat).toBeCloseTo(.82);expect(land).toBeCloseTo(.76);
     let speed=1;
     for(let i=0;i<20;i++){
       const next=smoothTravelerSpeed(speed,boat,.02);

@@ -33,6 +33,16 @@ function interpolate(values: Float32Array, n: number, x: number, y: number) {
     : values[b + 1] * (dx + dy - 1) + values[b] * (1 - dx) + values[a + 1] * (1 - dy);
 }
 
+/** Interpolate the same triangles as the displayed mesh, including optional display-only edits. */
+export function sampleTerrainHeight(patches: readonly TerrainPatch[], x: number, z: number) {
+  const u = Math.min(TERRAIN_COLS, Math.max(0, (x / TERRAIN_WIDTH + .5) * TERRAIN_COLS));
+  const v = Math.min(TERRAIN_ROWS, Math.max(0, (z / TERRAIN_DEPTH + .5) * TERRAIN_ROWS));
+  const col = Math.min(TERRAIN_COLS - 1, Math.floor(u));
+  const row = Math.min(TERRAIN_ROWS - 1, Math.floor(v));
+  const tile = patches[row * TERRAIN_COLS + col];
+  return interpolate(tile.heights, tile.segments, (u - col) * tile.segments, (v - row) * tile.segments);
+}
+
 export function decodeTerrain(buffer: ArrayBuffer) {
   const values = new Uint16Array(buffer);
   const record = 1 + (FINE + 1) ** 2;

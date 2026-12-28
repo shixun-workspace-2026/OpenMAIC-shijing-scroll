@@ -94,6 +94,7 @@ export function PoetryPicker({ initial, facets }: Props) {
   }>();
   const [detailState, setDetailState] = useState<{ id: string; poem: LibraryPoem | null }>();
   const [pending, setPending] = useState(false);
+  const [pendingLabel, setPendingLabel] = useState('正在准备课堂…');
   const [error, setError] = useState('');
   const [generationUnavailable, setGenerationUnavailable] = useState(false);
 
@@ -266,6 +267,7 @@ export function PoetryPicker({ initial, facets }: Props) {
     if (!source || starting.current) return;
     starting.current = true;
     setPending(true);
+    setPendingLabel('正在检查生成服务…');
     setError('');
     setGenerationUnavailable(false);
     try {
@@ -274,6 +276,7 @@ export function PoetryPicker({ initial, facets }: Props) {
         setGenerationUnavailable(true);
         throw new Error('当前无法使用课堂生成模型。你可以继续阅读，或体验《枫桥夜泊》样课。');
       }
+      setPendingLabel('正在创建课堂…');
       const run = await startClassicRun({
         customPoem: source,
         materialIds: [],
@@ -281,6 +284,7 @@ export function PoetryPicker({ initial, facets }: Props) {
         taskEngine: false,
         capabilities,
       });
+      setPendingLabel('正在进入生成页面…');
       router.push('/generation-preview?' + new URLSearchParams({ run: run.id }));
     } catch (cause) {
       setError(
@@ -725,10 +729,12 @@ export function PoetryPicker({ initial, facets }: Props) {
                   className={styles.primary}
                   disabled={!gateOpen || !source || pending}
                   aria-busy={pending}
+                  onMouseEnter={() => router.prefetch('/generation-preview')}
+                  onFocus={() => router.prefetch('/generation-preview')}
                   onClick={() => void confirmPoem()}
                 >
                   {pending
-                    ? '正在准备课堂…'
+                    ? pendingLabel
                     : manual
                       ? '用录入原文生成课堂'
                       : needsExcerpt

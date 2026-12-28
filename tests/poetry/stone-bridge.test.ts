@@ -36,7 +36,7 @@ describe('uploaded stone bridge archetype', () => {
       expect(resolveArchetypeLandmarkForPlace({ name, lng: 120, lat: 31 })?.archetype).not.toBe('stone-bridge');
     expect(resolveArchetypeLandmarkForPlace({ name: '高桥', category: 'city', lng: 120, lat: 31 })?.archetype).toBe('city-gate');
     expect(mapLandmarkForPlace({ id: 'hanshan-temple', name: '寒山寺', lng: 120.5683, lat: 31.3112 })?.id).toBe('hanshan-temple');
-    expect(mapLandmarkForPlace({ name: '黄鹤楼', lng: 114.302, lat: 30.544 })).toBeUndefined();
+    expect(mapLandmarkForPlace({ name: '黄鹤楼', lng: 114.302, lat: 30.544 })?.id).toBe('yellow-crane-tower');
     expect(mapLandmarkForPlace({ name: '枫桥', lng: null, lat: null })).toBeUndefined();
   });
   it('focuses low enough to show the arch and keeps the scholar at the bridge approach', () => {

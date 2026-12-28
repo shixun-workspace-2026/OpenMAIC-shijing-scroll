@@ -31,6 +31,11 @@ let statistics:
   | { expires: number; collections: Array<{ name: string; count: number }> }
   | undefined;
 
+export function invalidatePoetryLibraryCaches(): void {
+  facetCache = undefined;
+  statistics = undefined;
+}
+
 export async function searchPoetryLibrary(
   query: string,
   collection: string,

@@ -41,7 +41,7 @@ vi.mock('@/lib/hooks/use-draggable-offset', () => ({
 }));
 
 import { PoetryMapStudio } from '@/app/map/poetry-map-studio';
-import { FEATURED_GEO_POEMS } from '@/lib/poetry/geo-gazetteer';
+import { FEATURED_GEO_POEMS, POETRY_GEO_LANDMARKS } from '@/lib/poetry/geo-gazetteer';
 import { findPoetItinerary, itineraryToGeographyAnalysis } from '@/lib/poetry/poet-itineraries';
 
 describe('map entry framing', () => {
@@ -80,6 +80,18 @@ describe('map entry framing', () => {
   const render = async () => {
     await act(async () => root.render(createElement(PoetryMapStudio)));
   };
+
+  it('issues a new focus request only when a landmark is explicitly selected again', async () => {
+    await render();
+    const caishi = POETRY_GEO_LANDMARKS.find(place => place.id === 'caishi-niuzhu')!;
+    await act(async () => mocks.map?.onSelectStarLandmark?.(caishi));
+    const request = mocks.map?.traceFocusRequest;
+    expect(mocks.map?.traceTarget?.id).toBe(caishi.id);
+    await render();
+    expect(mocks.map?.traceFocusRequest).toBe(request);
+    await act(async () => mocks.map?.onSelectStarLandmark?.(caishi));
+    expect(mocks.map?.traceFocusRequest).toBe((request ?? 0) + 1);
+  });
 
   const openProvince = async () => {
     await render();

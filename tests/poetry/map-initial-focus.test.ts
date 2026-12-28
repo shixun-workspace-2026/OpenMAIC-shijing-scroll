@@ -178,6 +178,64 @@ describe('map focus on arrival from biography', () => {
     });
   };
   const cameraPosition = () => (frames.camera as THREE.PerspectiveCamera).position.clone();
+  const caishi = { id: 'caishi-niuzhu', name: '采石矶', lng: 118.4608, lat: 31.6634 };
+  const caishiModel = () => {
+    const model = new THREE.Group();
+    const building = new THREE.Mesh(new THREE.BoxGeometry(.65, .576, .676));
+    building.position.y = .298; model.add(building);
+    return model;
+  };
+  const useCaishiModel = (load: () => Promise<THREE.Group>) => {
+    vi.spyOn(mapLandmarks, 'mapLandmarkForPlace').mockImplementation(place => place?.id === caishi.id ? {
+      id: caishi.id, maxDistance: 34, focusDistance: 8.2, bearing: -.44, load,
+      seat(model, x, z) { model.position.set(x, 0, z); },
+    } : undefined);
+  };
+  it('closes in on a loaded Caishi model and allows its camera distance below six', async () => {
+    useCaishiModel(async () => caishiModel());
+    await render({ places: [], selectedPlaceId: null, traceTarget: caishi, rightInset: 360 });
+    await tick();
+    const controls = frames.controls as OrbitControls;
+    expect(cameraPosition().distanceTo(controls.target)).toBeLessThan(6);
+    expect(controls.minDistance).toBeLessThan(6);
+  });
+  it('finishes the same focus after a one-second frame gap instead of advancing only one animation step', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    let elapsed = 0;
+    vi.spyOn(THREE.Clock.prototype, 'getElapsedTime').mockImplementation(() => elapsed);
+    useCaishiModel(async () => caishiModel());
+    await render({ places: [], selectedPlaceId: null, traceTarget: caishi });
+    elapsed = 1; await tick();
+    expect(cameraPosition().distanceTo((frames.controls as OrbitControls).target)).toBeLessThan(6);
+  });
+  it('refocuses an explicit repeat selection, while input rerenders preserve a manual camera', async () => {
+    useCaishiModel(async () => caishiModel());
+    const props = { places: [], selectedPlaceId: null, traceTarget: caishi, traceFocusRequest: 1 };
+    await render(props); await tick();
+    const controls = frames.controls as OrbitControls, camera = frames.camera as THREE.PerspectiveCamera;
+    const focused = cameraPosition();
+    controls.dispatchEvent({ type: 'start' });
+    camera.position.add(new THREE.Vector3(3, 0, 0)); controls.update();
+    const manual = cameraPosition();
+    await render({ ...props, traceTarget: { ...caishi } });
+    expect(cameraPosition().distanceTo(manual)).toBeLessThan(.001);
+    await render({ ...props, traceFocusRequest: 2 }); await tick();
+    expect(cameraPosition().distanceTo(focused)).toBeLessThan(.001);
+  });
+  it.each([false, true])('refines a late-loaded model unless the user has moved the camera (manual=%s)', async manual => {
+    let finish!: (model: THREE.Group) => void;
+    useCaishiModel(() => new Promise(resolve => { finish = resolve; }));
+    await render({ places: [], selectedPlaceId: null, traceTarget: caishi });
+    const camera = frames.camera as THREE.PerspectiveCamera, controls = frames.controls as OrbitControls;
+    if (manual) {
+      controls.dispatchEvent({ type: 'start' });
+      camera.position.add(new THREE.Vector3(3, 0, 0)); controls.update();
+    }
+    const before = cameraPosition();
+    await act(async () => finish(caishiModel())); await tick();
+    if (manual) expect(cameraPosition().distanceTo(before)).toBeLessThan(.001);
+    else expect(cameraPosition().distanceTo(controls.target)).toBeLessThan(6);
+  });
   it('frames successive walking periods from the side-front, stays steady during travel, and preserves manual views', async () => {
     const poet = findPoetItinerary('李白')!;
     const analysis = itineraryToGeographyAnalysis(poet);

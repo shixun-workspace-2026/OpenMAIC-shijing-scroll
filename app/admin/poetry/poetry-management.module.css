@@ -1,0 +1,413 @@
+.headerActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-green);
+  white-space: nowrap;
+}
+
+.headingActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.primaryBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border: 1px solid var(--color-green);
+  border-radius: 4px;
+  background: var(--color-green);
+  color: #f9f6ee;
+  font-weight: 500;
+}
+
+.primaryBtn:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.secondaryBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border: 1px solid var(--color-rule);
+  border-radius: 4px;
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+.secondaryBtn:hover:not(:disabled) {
+  border-color: var(--color-green);
+  color: var(--color-green);
+}
+
+.dangerBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border: 1px solid rgba(154, 59, 46, 0.32);
+  border-radius: 4px;
+  background: rgba(154, 59, 46, 0.06);
+  color: #9a3b2e;
+  font-size: 13px;
+}
+
+.dangerBtn:hover:not(:disabled) {
+  background: rgba(154, 59, 46, 0.14);
+}
+
+.dynastyStrip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-rule);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.34);
+}
+
+.stripLabel {
+  color: var(--color-muted);
+  font-size: 12px;
+  margin-right: 4px;
+}
+
+.dynastyChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--color-rule);
+  border-radius: 999px;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-size: 13px;
+}
+
+.dynastyChip[data-active='true'] {
+  border-color: var(--color-green);
+  background: rgba(46, 93, 74, 0.12);
+  color: var(--color-green);
+  font-weight: 500;
+}
+
+.dynastyChip small {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.toolbar {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) auto auto auto auto;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.searchBox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--color-rule);
+  border-radius: 4px;
+  background: var(--color-paper);
+}
+
+.searchBox input {
+  width: 100%;
+  padding: 9px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.toolbar select {
+  padding: 9px 12px;
+  border: 1px solid var(--color-rule);
+  border-radius: 4px;
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+.list {
+  display: grid;
+  gap: 12px;
+}
+
+.poemCard {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--color-rule);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.42);
+}
+
+.poemMain {
+  min-width: 0;
+  flex: 1;
+}
+
+.poemHead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.poemTitle {
+  margin: 0;
+  font: 600 17px/1.35 var(--font-display);
+  color: var(--color-ink);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: rgba(46, 93, 74, 0.1);
+  color: var(--color-green);
+}
+
+.manualBadge {
+  background: rgba(154, 59, 46, 0.12);
+  color: #9a3b2e;
+}
+
+.corpusBadge {
+  background: rgba(100, 91, 78, 0.1);
+  color: var(--color-muted);
+}
+
+.poemMeta {
+  color: var(--color-muted);
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+
+.poemVerses {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 14px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+}
+
+.poemActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.actionBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border: 1px solid var(--color-rule);
+  border-radius: 4px;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-size: 13px;
+}
+
+.actionBtn:hover {
+  border-color: var(--color-green);
+  color: var(--color-green);
+}
+
+.pager {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-rule);
+  color: var(--color-muted);
+  font-size: 13px;
+}
+
+.pagerButtons {
+  display: flex;
+  gap: 8px;
+}
+
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(28, 25, 21, 0.48);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.modalCard {
+  width: min(720px, 100%);
+  max-height: min(88dvh, 840px);
+  overflow: auto;
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  padding: 22px 24px;
+  box-shadow: 0 20px 60px rgba(24, 21, 16, 0.24);
+}
+
+.modalHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-rule);
+}
+
+.modalHeader h2 {
+  margin: 0;
+  font: 600 20px/1.3 var(--font-display);
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.fieldFull {
+  grid-column: 1 / -1;
+}
+
+.field label {
+  font-size: 13px;
+  color: var(--color-muted);
+}
+
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--color-rule);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--color-ink);
+  font: inherit;
+}
+
+.field textarea {
+  resize: vertical;
+  min-height: 130px;
+  line-height: 1.7;
+}
+
+.dupBanner {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(154, 59, 46, 0.35);
+  background: rgba(154, 59, 46, 0.08);
+  color: #822f24;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.okBanner {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(46, 93, 74, 0.32);
+  background: rgba(46, 93, 74, 0.08);
+  color: var(--color-green);
+  font-size: 13px;
+}
+
+.checkboxRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.modalFooter {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-rule);
+}
+
+.footerRight {
+  display: flex;
+  gap: 10px;
+}
+
+.previewList {
+  margin-top: 12px;
+  max-height: 180px;
+  overflow: auto;
+  border: 1px solid var(--color-rule);
+  border-radius: 4px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.45);
+  font-size: 13px;
+}
+
+.previewItem {
+  padding: 4px 0;
+  border-bottom: 1px dashed rgba(120, 110, 96, 0.22);
+}
+
+.previewItem:last-child {
+  border-bottom: 0;
+}
+
+@media (max-width: 900px) {
+  .toolbar {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .poemCard {
+    flex-direction: column;
+  }
+
+  .formGrid {
+    grid-template-columns: 1fr;
+  }
+}

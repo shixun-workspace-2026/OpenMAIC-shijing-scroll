@@ -41,7 +41,7 @@ export async function POST(request: Request) {
 
   return withRequestOwner(request, async (principal, responseHeaders) => {
     try {
-      const { user, setCookie } = await registerShijingUser(parsed.data);
+      const { user, setCookie } = await registerShijingUser(parsed.data, { welcomeClassroom: true });
       const anonOwnerId =
         principal.kind === 'anonymous'
           ? principal.ownerId
@@ -56,7 +56,7 @@ export async function POST(request: Request) {
           mode: 'user',
           ownerId: ownerIdForUser(user.id),
           user,
-          courseCount: 0,
+          courseCount: 1,
           pendingClaim:
             anonOwnerId && guestCourses > 0
               ? { fromOwnerId: anonOwnerId, courseCount: guestCourses }

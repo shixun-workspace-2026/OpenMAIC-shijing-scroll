@@ -31,7 +31,9 @@ import {
 import { boxesOverlap, placeAnchoredMapLabel, type ScreenBox } from '@/lib/poetry/map-label-layout';
 import { createProvinceHover, placeProvinceHint } from '@/lib/poetry/map-province-hover';
 import { mapLandmarkFocusView, mapLandmarkForPlace, visibleLandmarkModelForPlace } from '@/lib/poetry/map-landmarks';
-import { MapLandmarkInstances, resolveMapLandmarkTargets } from '@/lib/poetry/map-landmark-instances';
+import { MapLandmarkInstances, resolveMapLandmarkTargets, planRiverLandmark } from '@/lib/poetry/map-landmark-instances';
+import { completeRouteInk } from '@/lib/poetry/route-ink';
+import type { ArchetypePlaceCandidate } from '@/lib/poetry/landmark-archetypes';
 import { landmarkStandingPoint, occludedByLandmark } from '@/lib/poetry/landmark-access';
 import { poemRouteKey, type PoemMapFocus } from '@/lib/poetry/poem-geography';
 import {
@@ -44,6 +46,7 @@ import {
   type RouteTravelMode,
 } from '@/lib/poetry/map-exploration';
 import styles from './china-scroll-map-3d.module.css';
+import { ShijingGuideTrigger } from './shijing-usage-guide';
 
 import {
   decodeTerrain,
@@ -54,6 +57,7 @@ import {
 import { createTerrainLayer, type ChinaGeoJson, type ChinaWaterJson } from './poetry-terrain';
 import {
   buildTerrainAwareRoute,
+  buildRiverSnappedPoints,
   isOccludedByForegroundTerrain,
   isOnWaterAt,
   sampleGradeAt,
@@ -66,6 +70,9 @@ import {
   type SongSkiffController,
 } from '@/lib/poetry/skiff-model';
 import { SKIFF_BERTH_MAX_SCALE, SKIFF_MOORING_CLEARANCE } from '@/lib/poetry/skiff-placement';
+import { buildSkiffNavigation, sampleSkiffNavigation, type SkiffNavigationProfile } from '@/lib/poetry/skiff-navigation';
+import { MovingMapFrameQuality } from '@/lib/poetry/map-frame-quality';
+import { createRiverNavigationTerrain } from '@/lib/poetry/river-navigation-terrain';
 import {
   advanceTravelerStride, travelerFootHeight, travelerFrame,
   travelerDirection, travelerFrontBiasedDirection, travelerAtlasFrame, TRAVELER_ATLAS, type TravelerDirection,
@@ -73,6 +80,7 @@ import {
 import {
   buildTravelerSteering, sampleTravelerSteering, travelerBendSpeed,
   smoothTravelerSpeed, turnTravelerHeading, type TravelerSteeringProfile,
+  travelerFrameDelta, travelerWaterPace,
 } from '@/lib/poetry/traveler-steering';
 
 interface MapData {
@@ -101,6 +109,7 @@ interface ActiveRouteTraveler {
   baseDuration: number;
   mode: RouteTravelMode;
   skiffMaxScale?: number;
+  skiffNavigation?: SkiffNavigationProfile;
   gait: 'walk' | 'climb' | 'descend';
   stridePhase: number;
   strokePhase: number;
@@ -110,6 +119,8 @@ interface ActiveRouteTraveler {
   turnSpeed: number;
   trailLines: readonly Line2[];
   segmentCount: number;
+  departureLines?: Line2[];
+  arrivalLines?: Line2[];
   chevrons: readonly { t: number; lines: readonly Line2[] }[];
 }
 
@@ -179,10 +190,50 @@ export interface ChinaScrollMap3DProps {
     readonly lng: number;
     readonly lat: number;
   } | null;
+  /** Increment only for an explicit place selection, never for input/UI rerenders. */
+  readonly traceFocusRequest?: number;
   readonly fullBleed?: boolean;
   readonly traceRegion?: string;
   readonly bottomInset?: number;
   readonly rightInset?: number;
+}
+
+interface LandmarkCameraFocus {
+  readonly place: ArchetypePlaceCandidate;
+  readonly anchor: THREE.Vector3;
+  readonly modelKey: string;
+  modelReady: boolean;
+}
+
+interface LandmarkFocusScene {
+  camera: THREE.PerspectiveCamera;
+  controls: OrbitControls;
+  landmarks: MapLandmarkInstances;
+  landmarkFocus: LandmarkCameraFocus | null;
+  rightOccludedCurrent: number;
+  flyTarget: { target: THREE.Vector3; camPos: THREE.Vector3 } | null;
+}
+
+/** A late GLB may refine an active automatic focus; manual camera control clears it. */
+function updateLandmarkCamera(
+  bundle: LandmarkFocusScene, heightAt: (x: number, z: number) => number,
+  allowFallback = false, occluded = bundle.rightOccludedCurrent,
+) {
+  const focus = bundle.landmarkFocus;
+  if (!focus) return;
+  const model = bundle.landmarks.models.get(focus.modelKey);
+  const bounds = model?.userData.architecturalBounds as THREE.Box3 | undefined;
+  const ready = Boolean(bounds && !bounds.isEmpty());
+  if (!ready && !allowFallback) return;
+  focus.modelReady = ready;
+  bundle.controls.minDistance = 1.5;
+  bundle.flyTarget = mapLandmarkFocusView(focus.place, focus.anchor, focus.anchor, heightAt, {
+    bounds: ready ? bounds : undefined,
+    points: model?.userData.architecturalFramePoints,
+    aspect: bundle.camera.aspect,
+    fovDeg: bundle.camera.fov,
+    rightOccludedRatio: occluded,
+  });
 }
 
 const WATER_LABELS_3D: readonly {
@@ -424,7 +475,7 @@ export function ChinaScrollMap3D(props: ChinaScrollMap3DProps) {
 
 function TerrainMap({
   geo,
-  terrain,
+  terrain: sourceTerrain,
   overview,
   surroundings,
   context,
@@ -451,11 +502,13 @@ function TerrainMap({
   onSelectMountain,
   topRightControls,
   traceTarget = null,
+  traceFocusRequest = 0,
   traceRegion,
   fullBleed = false,
   bottomInset = 14,
   rightInset = 14,
 }: ChinaScrollMap3DProps & MapData & { onFailure: () => void }) {
+  const terrain = useMemo(() => createRiverNavigationTerrain(sourceTerrain), [sourceTerrain]);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [rotateMode, setRotateMode] = useState(true);
   const rotateModeRef = useRef(true);
@@ -689,6 +742,18 @@ function TerrainMap({
     id: p.id, name: p.name, ancientName: p.ancientName, category: p.category, lng: p.lng, lat: p.lat,
   })));
   const modelTargets = useMemo(() => resolveMapLandmarkTargets(JSON.parse(modelCandidatesKey)), [modelCandidatesKey]);
+  // Track which mounted landmark corresponds to the currently locked/selected site so dynamic
+  // effects (such as lake-pond concentric water ripples) remain active even while orbiting around it.
+  const lockedLandmarkKey = useMemo(() => {
+    const activeCandidate =
+      traceTarget ??
+      (selectedPlaceId ? mappedPlaces.find((p) => p.place.id === selectedPlaceId)?.place : undefined);
+    if (!activeCandidate || activeCandidate.lng == null || activeCandidate.lat == null) return null;
+    const descriptor = mapLandmarkForPlace(activeCandidate);
+    return descriptor ? `${descriptor.id}:${activeCandidate.lng}:${activeCandidate.lat}` : null;
+  }, [mappedPlaces, selectedPlaceId, traceTarget]);
+  const lockedLandmarkKeyRef = useRef<string | null>(null);
+  lockedLandmarkKeyRef.current = lockedLandmarkKey;
   // Route berth obstacles depend only on the active route/stops, never on transient traceTarget
   // peeks (点地溯源), so inspecting another place never shifts a moored skiff at the current stop.
   const routeModelCandidatesKey = JSON.stringify(routeModelCandidates.map(p => ({
@@ -698,11 +763,37 @@ function TerrainMap({
     () => resolveMapLandmarkTargets(JSON.parse(routeModelCandidatesKey)),
     [routeModelCandidatesKey],
   );
-  const landmarkObstacles = useMemo(() => routeModelTargets.flatMap(({ landmark, lng, lat }) => {
-    if (!landmark.access) return [];
+  const riverModelPlans = useMemo(() => {
+    const riverPoints: THREE.Vector2[] = [];
+    for (const route of activeRouteMatches) {
+      const from = mappedPlaces.find(p => p.index === route.fromIndex);
+      const to = mappedPlaces.find(p => p.index === route.toIndex);
+      if (!from || !to || classifyRouteTravelMode(route, from.place, to.place) !== 'boat') continue;
+      const points = buildRiverSnappedPoints(from, to, water, lngLatToWorldXZ);
+      if (!points) continue;
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1], b = points[i];
+        const count = Math.max(1, Math.ceil(a.distanceTo(b) / .04));
+        for (let j = 0; j <= count; j++) riverPoints.push(a.clone().lerp(b, j / count));
+      }
+    }
+    return new Map(routeModelTargets.map(target => {
+      const [x, z] = lngLatToWorldXZ(target.lng, target.lat);
+      return [target.key, planRiverLandmark(target, x, z, sourceTerrain.at, riverPoints)];
+    }));
+  }, [routeModelTargets, activeRouteMatches, mappedPlaces, water, sourceTerrain]);
+  const riverModelPlansRef = useRef(riverModelPlans);
+  riverModelPlansRef.current = riverModelPlans;
+  const seatedModelTargets = useMemo(() => modelTargets.map(target => {
+    const plan = riverModelPlans.get(target.key);
+    return { ...target, placementKey: plan ? `${plan.anchorX}:${plan.anchorZ}` : undefined };
+  }), [modelTargets, riverModelPlans]);
+  const landmarkObstacles = useMemo(() => [...riverModelPlans.values()].flatMap(plan => plan.obstacle ? [plan.obstacle] : []), [riverModelPlans]);
+  const lakeModelBeds = useMemo(() => modelTargets.flatMap(({ landmark, lng, lat }) => {
+    if (landmark.archetype !== 'lake-pond' || !landmark.access) return [];
     const [x, z] = lngLatToWorldXZ(lng, lat);
     return [{ ...landmark.access, x, z, id: landmark.id }];
-  }), [routeModelTargets]);
+  }), [modelTargets]);
 
   const activeRouteLabelText = useMemo(() => {
     if (!primaryActiveRoute) return '';
@@ -732,6 +823,7 @@ function TerrainMap({
     activeRouteMidPos: THREE.Vector3 | null;
     pulseRing: THREE.Mesh | null;
     landmarks: MapLandmarkInstances;
+    landmarkFocus: LandmarkCameraFocus | null;
     flyTarget: { target: THREE.Vector3; camPos: THREE.Vector3 } | null;
     rightOccludedCurrent: number;
     countryPoints: THREE.Vector3[];
@@ -820,12 +912,13 @@ function TerrainMap({
     applyCameraViewportOffset(camera, width, height, initOccluded);
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true, powerPreference: 'high-performance' });
     } catch {
       onFailure();
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    const frameQuality = new MovingMapFrameQuality(renderer.getPixelRatio());
     renderer.setSize(width, height);
     el.appendChild(renderer.domElement);
     renderer.domElement.addEventListener('webglcontextlost', onFailure);
@@ -945,8 +1038,10 @@ function TerrainMap({
       pulseRing: null as THREE.Mesh | null,
       landmarks: new MapLandmarkInstances(scene, (model, target) => {
         const [x, z] = lngLatToWorldXZ(target.lng, target.lat);
-        target.landmark.seat(model, x, z, terrain.at);
+        const plan = riverModelPlansRef.current.get(target.key);
+        target.landmark.seat(model, plan?.anchorX ?? x, plan?.anchorZ ?? z, sourceTerrain.at);
       }, clearObjects),
+      landmarkFocus: null as LandmarkCameraFocus | null,
       flyTarget: null as { target: THREE.Vector3; camPos: THREE.Vector3 } | null,
       rightOccludedCurrent: initOccluded,
       countryPoints,
@@ -960,6 +1055,7 @@ function TerrainMap({
     const cancelFly = () => {
       clearHover();
       bundle.flyTarget = null;
+      bundle.landmarkFocus = null;
       bundle.poemFitPoints = null;
       bundle.isOverview = false;
       interactionRef.current?.();
@@ -1257,6 +1353,8 @@ function TerrainMap({
           tiltDeg: bundle.poemFitTiltDeg,
           bearingRad: bundle.poemFitBearingRad,
         });
+      } else if (bundle.landmarkFocus) {
+        updateLandmarkCamera(bundle, terrain.at, true, nextOccluded);
       }
       renderer.setSize(w, h);
       bundle.overlayGroup.traverse((object) => {
@@ -1268,6 +1366,7 @@ function TerrainMap({
     // Animation loop (respects prefers-reduced-motion)
     let rafId = 0;
     const clock = new THREE.Clock();
+    let previousCameraElapsed = 0;
     const tmpProj = new THREE.Vector3();
     const tmpTravelerPos = new THREE.Vector3();
     const prefersReducedMotion =
@@ -1277,25 +1376,30 @@ function TerrainMap({
     const animate = () => {
       rafId = requestAnimationFrame(animate);
       const elapsed = clock.getElapsedTime();
+      const frameDt = Math.max(0, elapsed - previousCameraElapsed);
+      // Keep the flight duration stable on slow devices and background tabs.
+      const cameraAlpha = prefersReducedMotion ? 1 : -Math.expm1(-frameDt / .1);
+      previousCameraElapsed = elapsed;
       bundle.waterLayer?.update(elapsed, prefersReducedMotion);
 
       // Smoothly ease camera viewport offset when right floating drawer opens/closes
       const desiredOccluded = computeRightOccluded(cachedW, rightInsetRef.current);
       if (Math.abs(desiredOccluded - bundle.rightOccludedCurrent) > 0.0004) {
-        bundle.rightOccludedCurrent = prefersReducedMotion
-          ? desiredOccluded
-          : bundle.rightOccludedCurrent + (desiredOccluded - bundle.rightOccludedCurrent) * 0.18;
+        bundle.rightOccludedCurrent += (desiredOccluded - bundle.rightOccludedCurrent) * cameraAlpha;
         if (Math.abs(desiredOccluded - bundle.rightOccludedCurrent) <= 0.0004) {
           bundle.rightOccludedCurrent = desiredOccluded;
         }
         applyCameraViewportOffset(camera, cachedW, cachedH, bundle.rightOccludedCurrent);
       }
 
+      if (bundle.landmarkFocus && !bundle.landmarkFocus.modelReady) {
+        updateLandmarkCamera(bundle, terrain.at, false, desiredOccluded);
+      }
       // Smooth FlyTo interpolation
       if (bundle.flyTarget) {
         clearHover();
-        controls.target.lerp(bundle.flyTarget.target, prefersReducedMotion ? 1 : 0.15);
-        camera.position.lerp(bundle.flyTarget.camPos, prefersReducedMotion ? 1 : 0.15);
+        controls.target.lerp(bundle.flyTarget.target, cameraAlpha);
+        camera.position.lerp(bundle.flyTarget.camPos, cameraAlpha);
         if (
           controls.target.distanceTo(bundle.flyTarget.target) < 0.08 &&
           camera.position.distanceTo(bundle.flyTarget.camPos) < 0.2
@@ -1314,8 +1418,7 @@ function TerrainMap({
       if (bundle.activeTraveler) {
         const tr = bundle.activeTraveler;
         const previousProgress = tr.progress;
-        const dt =
-          tr.lastElapsed === null ? 0 : Math.min(0.05, Math.max(0, elapsed - tr.lastElapsed));
+        const dt = travelerFrameDelta(elapsed, tr.lastElapsed, document.hidden);
         travelerDt = dt;
         tr.lastElapsed = elapsed;
 
@@ -1369,17 +1472,10 @@ function TerrainMap({
               travelerAnimKey = 'walk';
             }
           } else {
-            // River current physics: high -> low flows downstream (swift), low -> high rows upstream.
-            if (grade < -35 || (tr.elevation.netDeltaM < -120 && grade <= 15)) {
-              speedMult = 1.44;
-              travelerAnimKey = 'boat-fast';
-            } else if (grade > 35 || (tr.elevation.netDeltaM > 120 && grade >= -15)) {
-              speedMult = 0.72;
-              travelerAnimKey = 'boat-slow';
-            } else {
-              speedMult = 1.0;
-              travelerAnimKey = 'boat';
-            }
+            // Riverbank DEM spikes must not repeatedly switch cruising / upstream / downstream.
+            const pace = travelerWaterPace(tr.elevation.netDeltaM);
+            speedMult = pace.speed;
+            travelerAnimKey = pace.animation;
           }
 
           // Gentle start/finish cushion while keeping mid-route speed faithful to slope & current.
@@ -1417,6 +1513,8 @@ function TerrainMap({
           const shown = travelerProgress >= chevron.t;
           for (const line of chevron.lines) line.visible = shown;
         }
+        for (const line of tr.departureLines ?? []) line.visible = travelerProgress > 0;
+        for (const line of tr.arrivalLines ?? []) line.visible = travelerProgress >= 1;
       }
 
       controls.update();
@@ -1436,14 +1534,28 @@ function TerrainMap({
       }
       camera.updateMatrixWorld();
       const distance = controls.getDistance();
-      const cityModels = bundle.landmarks.models.values();
-      for (const cityModel of cityModels) {
+      for (const [modelKey, cityModel] of bundle.landmarks.models.entries()) {
         cityModel.visible = distance < Number(cityModel.userData.maxDistance);
         const updateLandmark = cityModel.userData.update as
-          | ((time: number, reducedMotion: boolean) => void)
+          | ((
+              time: number,
+              reducedMotion: boolean,
+              state?: { readonly focused?: boolean; readonly hovered?: boolean },
+            ) => void)
           | undefined;
         if (cityModel.visible && typeof updateLandmark === 'function') {
-          updateLandmark(elapsed, prefersReducedMotion);
+          const isFocused =
+            bundle.landmarkFocus?.modelKey === modelKey ||
+            lockedLandmarkKeyRef.current === modelKey ||
+            (distance < 15 &&
+              Math.hypot(
+                controls.target.x - cityModel.position.x,
+                controls.target.z - cityModel.position.z,
+              ) < 1.8);
+          updateLandmark(elapsed, prefersReducedMotion, {
+            focused: isFocused,
+            hovered: hoveredLandmarkModel === cityModel,
+          });
         }
       }
       const visibleModels = [...bundle.landmarks.models.values()].filter((m) => m.visible);
@@ -1526,21 +1638,11 @@ function TerrainMap({
           travelerOnWater,
         );
         travelerYaw = tr.heading ?? sampleTravelerSteering(tr.steering, posT).heading;
-        if (travelerOnWater) {
-          // Clear narrow riverbank/foothill DEM ridges across a fixed world-space hull footprint
-          // so terrain triangles never poke through the wooden hull and camera zoom never causes vertical drift.
-          const fx = Math.sin(travelerYaw) * 0.42;
-          const fz = Math.cos(travelerYaw) * 0.42;
-          const rx = fz * 0.48;
-          const rz = -fx * 0.48;
-          const hullTerrainMax = Math.max(
-            terrain.at(tmpTravelerPos.x, tmpTravelerPos.z),
-            terrain.at(tmpTravelerPos.x + fx, tmpTravelerPos.z + fz),
-            terrain.at(tmpTravelerPos.x - fx, tmpTravelerPos.z - fz),
-            terrain.at(tmpTravelerPos.x + rx, tmpTravelerPos.z + rz),
-            terrain.at(tmpTravelerPos.x - rx, tmpTravelerPos.z - rz),
-          );
-          tmpTravelerPos.y = Math.max(tmpTravelerPos.y, hullTerrainMax + 0.055);
+        const navigation = travelerOnWater && tr.skiffNavigation
+          ? sampleSkiffNavigation(tr.skiffNavigation, posT) : null;
+        if (navigation) {
+          tmpTravelerPos.y = navigation.height;
+          travelerYaw = navigation.heading;
         }
         travelerResolvedAnim = prefersReducedMotion
           ? travelerOnWater
@@ -1558,7 +1660,7 @@ function TerrainMap({
             yaw: travelerYaw,
             cameraPosition: camera.position,
             cameraDistance: distance,
-            maxScale: tr.skiffMaxScale,
+            maxScale: navigation?.maxScale ?? tr.skiffMaxScale,
             reducedMotion: prefersReducedMotion,
           });
         } else {
@@ -1568,6 +1670,9 @@ function TerrainMap({
         bundle.skiff.setVisible(false);
       }
 
+      const motionPixelRatio = frameQuality.update(frameDt,
+        Boolean(tr && !tr.holdAtStart && tr.progress > 0 && tr.progress < 1), document.hidden);
+      if (Math.abs(renderer.getPixelRatio() - motionPixelRatio) > .01) renderer.setPixelRatio(motionPixelRatio);
       renderer.clear(true, true, true);
       renderer.render(scene, camera);
       if (bundle.skiff.group.visible) {
@@ -1649,6 +1754,35 @@ function TerrainMap({
         btn.style.transform = `translate3d(${rx.toFixed(1)}px, ${ry.toFixed(1)}px, 0) translate(-50%, -100%)`;
         btn.style.opacity = isDimmed ? '0.45' : '1';
         btn.style.pointerEvents = 'auto';
+      }
+
+      // Priority 1.25: Reserve the static route caption BEFORE the moving traveler.
+      // A passing boat must never make the date jump between collision slots.
+      const routeEl = activeRouteLabelRef.current;
+      if (routeEl) {
+        if (bundle.activeRouteMidPos) {
+          tmpProj.copy(bundle.activeRouteMidPos).project(camera);
+          if (tmpProj.z <= 1) {
+            const rawX = (tmpProj.x * 0.5 + 0.5) * cw;
+            const rawY = (-tmpProj.y * 0.5 + 0.5) * ch - 24;
+            const [estW, estH] = measureLabel(routeEl, 60, 18, 88, 20);
+            const pos = resolveCollision(rawX, rawY, estW, estH, placedBoxes, true);
+            if (pos) {
+              routeEl.style.transform = `translate3d(${pos[0].toFixed(1)}px, ${pos[1].toFixed(1)}px, 0) translate(-50%, -100%)`;
+              routeEl.style.opacity = '1';
+              routeEl.style.pointerEvents = 'auto';
+            } else {
+              routeEl.style.opacity = '0';
+              routeEl.style.pointerEvents = 'none';
+            }
+          } else {
+            routeEl.style.opacity = '0';
+            routeEl.style.pointerEvents = 'none';
+          }
+        } else {
+          routeEl.style.opacity = '0';
+          routeEl.style.pointerEvents = 'none';
+        }
       }
 
       // Priority 1.5: Project traveler screen footprint (HTML land scholar, or collision box for 3D skiff).
@@ -1771,34 +1905,6 @@ function TerrainMap({
         if (trBtn) {
           trBtn.style.opacity = '0';
           trBtn.style.pointerEvents = 'none';
-        }
-      }
-
-      // Priority 2: Route label projected above its terrain midpoint.
-      const routeEl = activeRouteLabelRef.current;
-      if (routeEl) {
-        if (bundle.activeRouteMidPos) {
-          tmpProj.copy(bundle.activeRouteMidPos).project(camera);
-          if (tmpProj.z <= 1) {
-            const rawX = (tmpProj.x * 0.5 + 0.5) * cw;
-            const rawY = (-tmpProj.y * 0.5 + 0.5) * ch;
-            const [estW, estH] = measureLabel(routeEl, 60, 18, 88, 20);
-            const pos = resolveCollision(rawX, rawY, estW, estH, placedBoxes, true);
-            if (pos) {
-              routeEl.style.transform = `translate3d(${pos[0].toFixed(1)}px, ${pos[1].toFixed(1)}px, 0) translate(-50%, -100%)`;
-              routeEl.style.opacity = '1';
-              routeEl.style.pointerEvents = 'auto';
-            } else {
-              routeEl.style.opacity = '0';
-              routeEl.style.pointerEvents = 'none';
-            }
-          } else {
-            routeEl.style.opacity = '0';
-            routeEl.style.pointerEvents = 'none';
-          }
-        } else {
-          routeEl.style.opacity = '0';
-          routeEl.style.pointerEvents = 'none';
         }
       }
 
@@ -1967,6 +2073,7 @@ function TerrainMap({
       controls.dispose();
       renderer.domElement.removeEventListener('webglcontextlost', onFailure);
       surface.dispose();
+      bundle.waterLayer?.dispose();
       skiff.dispose();
       clearObjects(skiffScene);
       base.dispose();
@@ -2001,28 +2108,6 @@ function TerrainMap({
     bundle.natureGroup.visible = showNature;
     bundle.surface.draw();
   }, [showNature]);
-
-  useEffect(() => {
-    const bundle = sceneBundleRef.current;
-    if (!bundle) return;
-
-    if (bundle.waterLayer) {
-      bundle.natureGroup.remove(bundle.waterLayer.group);
-      bundle.waterLayer.dispose();
-      bundle.waterLayer = null;
-    }
-    if (!water) return;
-
-    const waterLayer = createWaterGeometryLayer(water, terrain, lngLatToWorldXZ);
-    bundle.waterLayer = waterLayer;
-    bundle.natureGroup.add(waterLayer.group);
-    return () => {
-      if (bundle.waterLayer !== waterLayer) return;
-      bundle.natureGroup.remove(waterLayer.group);
-      waterLayer.dispose();
-      bundle.waterLayer = null;
-    };
-  }, [water, terrain]);
 
   // Build traditional Chinese cartographic glyphs ONCE per terrain load (never rebuild on poem switch!)
   useEffect(() => {
@@ -2084,8 +2169,8 @@ function TerrainMap({
 
   useEffect(() => {
     const bundle = sceneBundleRef.current;
-    bundle?.landmarks.reconcile(modelTargets);
-  }, [modelTargets, terrain, geo, overview, surroundings, context]);
+    bundle?.landmarks.reconcile(seatedModelTargets);
+  }, [seatedModelTargets, terrain, geo, overview, surroundings, context]);
 
   // Build terrain-profile routes with screen-space strokes + landmark pins
   useEffect(() => {
@@ -2133,6 +2218,13 @@ function TerrainMap({
         opacity,
         depthTest: false,
         depthWrite: false,
+        // Landmark surfaces mark bit 0 before the transparent route pass. Keep
+        // routes legible over DEM relief while allowing models to cover the ink.
+        stencilWrite: true,
+        stencilRef: 1,
+        stencilFunc: THREE.NotEqualStencilFunc,
+        stencilFuncMask: 1,
+        stencilWriteMask: 0,
       });
       material.resolution.set(
         Math.max(containerRef.current?.clientWidth ?? 0, 300),
@@ -2148,33 +2240,33 @@ function TerrainMap({
     const activeMooringClearance = SKIFF_MOORING_CLEARANCE;
 
     // Routes sample the same DEM triangles as the ground below them.
-    routes.forEach((route) => {
-      if (poemFocus && poemFocus.mode !== 'verse') return;
-      if (isSingleSegmentMode && route !== singleSegmentRoute) return;
+    for (const route of routes) {
+      if (poemFocus && poemFocus.mode !== 'verse') continue;
+      if (isSingleSegmentMode && route !== singleSegmentRoute) continue;
       const from = mappedPlaces.find((p) => p.index === route.fromIndex);
       const to = mappedPlaces.find((p) => p.index === route.toIndex);
-      if (!from || !to) return;
-      if (!isSingleSegmentMode && routeProgress(journey, to.place.id) === 'future') return;
+      if (!from || !to) continue;
+      if (!isSingleSegmentMode && routeProgress(journey, to.place.id) === 'future') continue;
       if (
         from.place.lng === null ||
         from.place.lat === null ||
         to.place.lng === null ||
         to.place.lat === null
       ) {
-        return;
+        continue;
       }
 
       const isActive = activeRouteMatches.includes(route);
-      if ((poemFocus?.mode === 'verse' || poemFocus?.mode === 'place') && !isActive) return;
+      if ((poemFocus?.mode === 'verse' || poemFocus?.mode === 'place') && !isActive) continue;
 
       const distance = Math.hypot(to.wx - from.wx, to.wz - from.wz);
-      if (distance < 0.001) return;
+      if (distance < 0.001) continue;
       const mode = classifyRouteTravelMode(route, from.place, to.place);
       const builtRoute = buildTerrainAwareRoute(
         from,
         to,
         mode,
-        terrain,
+        sourceTerrain,
         water,
         lngLatToWorldXZ,
         landmarkObstacles,
@@ -2182,20 +2274,26 @@ function TerrainMap({
       );
       const { profilePts, curve, elevation } = builtRoute;
       const curveLen = Math.max(distance, curve.getLength());
+      const completeInk = completeRouteInk(profilePts, from, to, sourceTerrain.at);
 
       if (isActive) {
         const routeColor = journey?.stops[to.place.id]?.color ?? 0x9c3426;
         const isPrimaryTraveler = route === primaryActiveRoute;
 
         if (isPrimaryTraveler) {
+          const navigation = mode === 'boat' ? buildSkiffNavigation(curve, sourceTerrain,
+            landmarkObstacles.length ? SKIFF_BERTH_MAX_SCALE : undefined) : undefined;
+          const inkPoints = navigation ? navigation.points.map((p, i) =>
+            new THREE.Vector3(p.x, navigation.waterHeights[i] + .045, p.z)) : profilePts;
+          const connectedInk = completeRouteInk(inkPoints, from, to, sourceTerrain.at);
           // Subtle full-length preview guide showing the road ahead before ink lands.
-          addStroke(profilePts, 0xfffcf3, 6.5, 0.48, 9);
-          addStroke(profilePts, routeColor, 2.6, 0.28, 9.5);
+          addStroke(connectedInk.full, 0xfffcf3, 6.5, 0.48, 9);
+          addStroke(connectedInk.full, routeColor, 2.6, 0.28, 9.5);
 
           // Progressive solid ink trail whose geometry.instanceCount grows behind the traveler.
-          const trailCasing = addStroke(profilePts, 0xfffcf3, 8, 0.96, 10);
-          const trailCore = addStroke(profilePts, routeColor, 4, 1, 11);
-          const segmentCount = Math.max(1, profilePts.length - 1);
+          const trailCasing = addStroke(inkPoints, 0xfffcf3, 8, 0.96, 10);
+          const trailCore = addStroke(inkPoints, routeColor, 4, 1, 11);
+          const segmentCount = Math.max(1, inkPoints.length - 1);
 
           // Cross-verse route narrative (e.g. "朝辞白帝彩云间" -> "千里江陵一日还"):
           // - Origin-only verse (from highlighted, to not yet mentioned): wait poised at start A.
@@ -2215,6 +2313,14 @@ function TerrainMap({
             prevTraveler.holdAtStart === holdAtStart;
           const preservedProgress = holdAtStart ? 0 : sameRoute ? prevTraveler.progress : 0;
           const preservedGait = sameRoute ? prevTraveler.gait : 'walk';
+          const connectorLines = (points: THREE.Vector3[], visible: boolean) => {
+            if (points.length < 2) return [];
+            const lines = [addStroke(points, 0xfffcf3, 8, .96, 10), addStroke(points, routeColor, 4, 1, 11)];
+            lines.forEach(line => { line.visible = visible; });
+            return lines;
+          };
+          const departureLines = connectorLines(connectedInk.departure, preservedProgress > 0);
+          const arrivalLines = connectorLines(connectedInk.arrival, preservedProgress >= 1);
           if (preservedProgress <= 0) {
             trailCasing.visible = false;
             trailCore.visible = false;
@@ -2226,6 +2332,7 @@ function TerrainMap({
           for (let i = 1; i <= arrowCount; i++) {
             const t = i / (arrowCount + 1);
             const tip = curve.getPointAt(t);
+            if (navigation) tip.y = sampleSkiffNavigation(navigation, t).height - .02;
             const forward = curve.getTangentAt(t).setY(0).normalize();
             const side = new THREE.Vector3(-forward.z, 0, forward.x);
             const back = tip.clone().addScaledVector(forward, -0.36);
@@ -2254,6 +2361,7 @@ function TerrainMap({
             baseDuration,
             mode,
             skiffMaxScale: landmarkObstacles.length ? SKIFF_BERTH_MAX_SCALE : undefined,
+            skiffNavigation: navigation,
             gait: preservedGait,
             stridePhase: sameRoute ? prevTraveler.stridePhase : 0,
             strokePhase: sameRoute ? prevTraveler.strokePhase : 0,
@@ -2263,13 +2371,16 @@ function TerrainMap({
             turnSpeed: sameRoute ? prevTraveler.turnSpeed : 1,
             trailLines: [trailCasing, trailCore],
             segmentCount,
+            departureLines,
+            arrivalLines,
             chevrons,
           };
           bundle.activeRouteMidPos = curve.getPointAt(0.5).add(new THREE.Vector3(0, 0.55, 0));
+          if (navigation) bundle.activeRouteMidPos.y = sampleSkiffNavigation(navigation, .5).height + .5;
         } else {
           // Earlier active leg in a multi-leg poem renders as a complete solid ink stroke.
-          addStroke(profilePts, 0xfffcf3, 7.5, 0.92, 10);
-          addStroke(profilePts, routeColor, 3.6, 0.96, 11);
+          addStroke(completeInk.full, 0xfffcf3, 7.5, 0.92, 10);
+          addStroke(completeInk.full, routeColor, 3.6, 0.96, 11);
           const arrowCount = Math.min(5, Math.max(1, Math.floor(curveLen / 3.5)));
           for (let i = 1; i <= arrowCount; i++) {
             const t = i / (arrowCount + 1);
@@ -2287,10 +2398,23 @@ function TerrainMap({
           }
         }
       } else {
-        addStroke(profilePts, 0xfffcf3, 5, 0.72, 8);
-        addStroke(profilePts, journey?.stops[to.place.id]?.color ?? 0x9c3426, 2.5, 0.7, 9);
+        addStroke(completeInk.full, 0xfffcf3, 5, 0.72, 8);
+        addStroke(completeInk.full, journey?.stops[to.place.id]?.color ?? 0x9c3426, 2.5, 0.7, 9);
       }
-    });
+    }
+
+    // Only the current water leg gets a navigation corridor. Restore the original mesh elsewhere.
+    terrain.setChannels(bundle.activeTraveler?.skiffNavigation ? [bundle.activeTraveler.skiffNavigation] : [], landmarkObstacles, lakeModelBeds);
+    bundle.surface.refreshHeights();
+    if (bundle.waterLayer) {
+      bundle.natureGroup.remove(bundle.waterLayer.group);
+      bundle.waterLayer.dispose();
+      bundle.waterLayer = null;
+    }
+    if (water) {
+      bundle.waterLayer = createWaterGeometryLayer(water, terrain, lngLatToWorldXZ);
+      bundle.natureGroup.add(bundle.waterLayer.group);
+    }
 
     // A poet journey opens at its departure point. Keep the traveler visible
     // and still there until the user chooses a later stop.
@@ -2474,6 +2598,7 @@ function TerrainMap({
     mappedPlaces,
     routes,
     selectedPlaceId,
+    sourceTerrain,
     terrain,
     water,
     journey,
@@ -2485,6 +2610,7 @@ function TerrainMap({
     primaryActiveRoute,
     visibleJourneyStopIds,
     landmarkObstacles,
+    lakeModelBeds,
   ]);
 
   const focus = mappedPlaces.find((p) => p.place.id === selectedPlaceId) ?? mappedPlaces[0];
@@ -2503,6 +2629,8 @@ function TerrainMap({
     bundle: NonNullable<typeof sceneBundleRef.current>, points: THREE.Vector3[],
     tiltDeg: number, walkingLeg = false,
   ) => {
+    bundle.landmarkFocus = null;
+    bundle.controls.minDistance = 6;
     const tr = bundle.activeTraveler;
     const opts = getFramingOpts(tiltDeg);
     const view = walkingLeg && tr?.mode === 'walker' && !tr.routeKey.startsWith('stop:')
@@ -2515,6 +2643,18 @@ function TerrainMap({
     bundle.flyTarget = { target: view.target, camPos: view.camPos };
   };
 
+  const focusLandmark = (place: ArchetypePlaceCandidate, anchor: THREE.Vector3) => {
+    const bundle = sceneBundleRef.current;
+    const descriptor = mapLandmarkForPlace(place);
+    if (!bundle || !descriptor) return;
+    bundle.isOverview = false;
+    bundle.poemFitPoints = null;
+    bundle.landmarkFocus = {
+      place, anchor: anchor.clone(), modelKey: `${descriptor.id}:${place.lng}:${place.lat}`, modelReady: false,
+    };
+    updateLandmarkCamera(bundle, terrain.at, true, getFramingOpts().rightOccludedRatio);
+  };
+
   const focusCurrentStopOnly = () => {
     const bundle = sceneBundleRef.current;
     if (!bundle || !focus) return;
@@ -2522,9 +2662,11 @@ function TerrainMap({
     bundle.poemFitPoints = null;
     const anchor = new THREE.Vector3(focus.wx, focus.elev, focus.wz);
     if (mapLandmarkForPlace(focus.place)) {
-      bundle.flyTarget = mapLandmarkFocusView(focus.place, anchor, anchor, terrain.at);
+      focusLandmark(focus.place, anchor);
       return;
     }
+    bundle.landmarkFocus = null;
+    bundle.controls.minDistance = 6;
     const distance = 12.5;
     bundle.flyTarget = {
       target: anchor,
@@ -2554,9 +2696,11 @@ function TerrainMap({
     bundle.poemFitPoints = null;
     const anchor = new THREE.Vector3(focus.wx, focus.elev, focus.wz);
     if (mapLandmarkForPlace(focus.place) && !journey) {
-      bundle.flyTarget = mapLandmarkFocusView(focus.place, anchor, anchor, terrain.at);
+      focusLandmark(focus.place, anchor);
       return;
     }
+    bundle.landmarkFocus = null;
+    bundle.controls.minDistance = 6;
     const distance = mappedPlaces.length > 3 ? 23 : 15;
     bundle.flyTarget = {
       target: anchor,
@@ -2567,6 +2711,8 @@ function TerrainMap({
   };
 
   const restoreCountryView = (bundle: NonNullable<typeof sceneBundleRef.current>) => {
+    bundle.landmarkFocus = null;
+    bundle.controls.minDistance = 6;
     bundle.poemFitPoints = null;
     bundle.controls.enableDamping = false;
     bundle.controls.update();
@@ -2597,6 +2743,8 @@ function TerrainMap({
         tiltDeg: bundle.poemFitTiltDeg,
         bearingRad: bundle.poemFitBearingRad,
       });
+    } else if (bundle.landmarkFocus) {
+      updateLandmarkCamera(bundle, terrain.at, true, opts.rightOccludedRatio);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rightInset]);
@@ -2654,7 +2802,7 @@ function TerrainMap({
     const bundle = sceneBundleRef.current;
     if (!bundle) return;
     const nextId = traceTarget
-      ? `${traceTarget.id}:${traceTarget.lng},${traceTarget.lat}`
+      ? `${traceTarget.id}:${traceTarget.lng},${traceTarget.lat}:${traceFocusRequest}`
       : (traceRegion ?? null);
     if (traceRegion && !traceTarget && !geo) return;
     if (lastTraceId.current === nextId) return;
@@ -2664,11 +2812,11 @@ function TerrainMap({
       const elev = terrain.at(wx, wz);
       const anchor = new THREE.Vector3(wx, elev, wz);
       if (mapLandmarkForPlace(traceTarget)) {
-        bundle.isOverview = false;
-        bundle.poemFitPoints = null;
-        bundle.flyTarget = mapLandmarkFocusView(traceTarget, anchor, anchor, terrain.at);
+        focusLandmark(traceTarget, anchor);
         return;
       }
+      bundle.landmarkFocus = null;
+      bundle.controls.minDistance = 6;
       const distance = 17;
       bundle.isOverview = false;
       bundle.poemFitPoints = null;
@@ -2717,7 +2865,7 @@ function TerrainMap({
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [traceTarget, traceRegion, geo, terrain, journey]);
+  }, [traceTarget, traceFocusRequest, traceRegion, geo, terrain, journey]);
 
   // Explicit poem requests fit a whole verse/group; empty verses keep the view.
   const lastPoemFocus = useRef<string | null>(null);
@@ -2745,7 +2893,7 @@ function TerrainMap({
       const anchor = new THREE.Vector3(wx, elev, wz);
       bundle.isOverview = false;
       bundle.poemFitPoints = null;
-      bundle.flyTarget = mapLandmarkFocusView(targets[0].place, anchor, anchor, terrain.at);
+      focusLandmark(targets[0].place, anchor);
       lastPoemFocus.current = poemFocus.key;
       return;
     }
@@ -2763,6 +2911,7 @@ function TerrainMap({
     const bundle = sceneBundleRef.current;
     if (!bundle) return;
     onManualInteraction?.();
+    bundle.landmarkFocus = null;
     bundle.poemFitPoints = null;
     bundle.flyTarget = null;
     bundle.isOverview = false;
@@ -3075,6 +3224,7 @@ function TerrainMap({
       {/* Bottom-right zoom controls (bottom-left left completely open) */}
       <div className={styles.controls}>
         <div className={styles.bottomLeftStack} />
+        <div className={styles.controlStack}>
         <div className={styles.zoomBtns}>
           <button
             type="button"
@@ -3133,6 +3283,8 @@ function TerrainMap({
           >
             <LocateFixed size={15} />
           </button>
+        </div>
+        <ShijingGuideTrigger section="map" label="舆图操作指南" className={styles.helpButton} />
         </div>
       </div>
     </div>

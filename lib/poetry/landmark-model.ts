@@ -85,6 +85,55 @@ export function seatLandmarkOnTerrain(
   model.userData.labelHeight = new THREE.Box3().setFromObject(model).max.y + 0.12;
 }
 
+export interface LandmarkFraming {
+  readonly bounds?: THREE.Box3;
+  readonly points?: readonly THREE.Vector3[];
+  readonly aspect?: number;
+  readonly fovDeg?: number;
+  readonly rightOccludedRatio?: number;
+}
+
+/** Frame the seated building, with room for its setting and the right-hand inspector. */
+function framedLandmarkView(
+  bounds: THREE.Box3, anchor: THREE.Vector3, shiftedTarget: THREE.Vector3,
+  heightAt: (x: number, z: number) => number, bearing: number, elevationDeg: number,
+  framing: LandmarkFraming,
+) {
+  const target = bounds.getCenter(new THREE.Vector3());
+  target.x += shiftedTarget.x - anchor.x;
+  target.z += shiftedTarget.z - anchor.z;
+  const corners: THREE.Vector3[] = framing.points?.map(p => p.clone().sub(target)) ?? [];
+  if (!corners.length) for (const x of [bounds.min.x, bounds.max.x]) for (const y of [bounds.min.y, bounds.max.y])
+    for (const z of [bounds.min.z, bounds.max.z]) corners.push(new THREE.Vector3(x, y, z).sub(target));
+  const tanY = Math.tan(THREE.MathUtils.degToRad(framing.fovDeg ?? 40) / 2);
+  const tanX = tanY * Math.max(.2, framing.aspect ?? 1.5);
+  const availableWidth = 1 - THREE.MathUtils.clamp(framing.rightOccludedRatio ?? 0, 0, .45);
+  const preferred = THREE.MathUtils.clamp(elevationDeg, 20, 78);
+  const subject = bounds.getCenter(new THREE.Vector3());
+  subject.y = bounds.min.y + (bounds.max.y - bounds.min.y) * .3;
+  let camPos = target.clone();
+  for (const angle of [preferred, ...[38, 48, 60, 70, 78].filter(a => a > preferred)]) {
+    const pitch = THREE.MathUtils.degToRad(angle);
+    const direction = new THREE.Vector3(Math.sin(bearing) * Math.cos(pitch), Math.sin(pitch), Math.cos(bearing) * Math.cos(pitch));
+    const right = new THREE.Vector3(Math.cos(bearing), 0, -Math.sin(bearing));
+    const up = new THREE.Vector3().crossVectors(direction, right);
+    // Fit projected corners rather than the world-axis height: roofs and bridge decks have depth.
+    let distance = 1.6;
+    for (const p of corners) distance = Math.max(distance,
+      p.dot(direction) + Math.abs(p.dot(up)) / (tanY * .3),
+      p.dot(direction) + Math.abs(p.dot(right)) / (tanX * availableWidth * .6),
+    );
+    camPos = target.clone().addScaledVector(direction, distance);
+    let blocked = false;
+    for (let i = 0; i < 80; i++) {
+      const p = camPos.clone().lerp(subject, i / 80);
+      if (heightAt(p.x, p.z) > p.y - .025) { blocked = true; break; }
+    }
+    if (!blocked) break;
+  }
+  return { target, camPos };
+}
+
 /** Raise the camera only when foreground terrain would hide the architecture. */
 export function landmarkFocusView(
   anchor: THREE.Vector3,
@@ -93,7 +142,11 @@ export function landmarkFocusView(
   distance = 10.5,
   bearing?: number,
   elevationDeg = 38,
+  framing?: LandmarkFraming,
 ) {
+  if (framing?.bounds && !framing.bounds.isEmpty()) {
+    return framedLandmarkView(framing.bounds, anchor, shiftedTarget, heightAt, bearing ?? -.11, elevationDeg, framing);
+  }
   const target = shiftedTarget.clone();
   target.y = anchor.y + 0.27;
   let camPos = target.clone();

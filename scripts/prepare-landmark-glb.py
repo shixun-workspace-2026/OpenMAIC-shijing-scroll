@@ -7,7 +7,7 @@ Converts a high-poly Hunyuan3D / Tripo GLB into a lightweight, map-ready GLB:
 - Decimates with UV-seam protection (`delimit={'UV'}`) and resizes textures to web-friendly JPEG
 - Exports standard GLB (no Draco WASM required) + 3/4 verification preview PNG
 
-Optional sixth argument `bridge` skips the solid foundation skirt and uses a lower preview camera.
+Optional sixth argument `bridge` or `natural` skips the solid foundation skirt.
 """
 
 import bpy, math, os, sys
@@ -66,7 +66,7 @@ for o in meshes:
 
 # Bridges must retain an open arch; the building skirt below would seal it with a solid block.
 # Compute normalized base footprint near Z <= 0.14 to craft a matching recessed slope foundation skirt
-if asset_kind != 'bridge':
+if asset_kind not in ('bridge', 'natural'):
     base_min_x, base_max_x = 1e9, -1e9
     base_min_y, base_max_y = 1e9, -1e9
     for o in meshes:
@@ -153,7 +153,14 @@ cam_obj = bpy.data.objects.new("Cam", cam_data)
 scene.collection.objects.link(cam_obj)
 scene.camera = cam_obj
 cam_obj.location = Vector((2.3, -3.4, 1.8) if asset_kind == 'bridge' else (2.6, -2.8, 2.2))
-direction = Vector((0, 0, 0.28 if asset_kind == 'bridge' else 0.9)) - cam_obj.location
+look_z = 0.28 if asset_kind == 'bridge' else 0.9
+if asset_kind == 'natural':
+    top = max((o.matrix_world @ v.co).z for o in meshes for v in o.data.vertices)
+    look_z = top * 0.42
+    cam_data.type = 'ORTHO'
+    cam_data.ortho_scale = max(2.6, top * 1.5)
+    cam_obj.location = Vector((2.5, -3.8, 2.6 + look_z))
+direction = Vector((0, 0, look_z)) - cam_obj.location
 cam_obj.rotation_euler = direction.to_track_quat('-Z', 'Y').to_euler()
 scene.render.filepath = preview_png
 bpy.ops.render.render(write_still=True)

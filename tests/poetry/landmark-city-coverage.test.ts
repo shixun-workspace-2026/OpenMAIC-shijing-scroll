@@ -28,8 +28,8 @@ describe('city model coverage across map entry points', () => {
     }
   });
   it('preserves distinct sites and deliberate exclusions', () => {
-    expect(resolveArchetypeLandmarkForPlace({ name: '杭州西湖', lng: 120.1487, lat: 30.2427 })?.archetype).toBe('ferry-pier');
-    for (const name of ['剑外', '蓟北', '黄鹤楼', '鹦鹉洲'])
+    expect(resolveArchetypeLandmarkForPlace({ name: '杭州西湖', lng: 120.1487, lat: 30.2427 })?.archetype).toBe('lake-pond');
+    for (const name of ['剑外', '蓟北', '鹦鹉洲'])
       expect(mapLandmarkForPlace({ name, lng: 112, lat: 32 })).toBeUndefined();
   });
 });

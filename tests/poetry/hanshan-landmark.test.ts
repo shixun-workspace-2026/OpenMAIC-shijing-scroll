@@ -42,8 +42,8 @@ describe('Hanshan map landmark', () => {
     expect(isHanshanLocation({ ...place, lng: 108.94 })).toBe(false);
     expect(isHanshanLocation({ ...place, lat: null })).toBe(false);
     expect(mapLandmarkForPlace({ id: 'changan-xian', lng: 108.9402, lat: 34.3416 })?.id).toBe('changan-xian');
-    // Taishan uses real SRTM terrain relief rather than a procedural block model.
-    expect(mapLandmarkForPlace({ id: 'mt-taishan', name: '泰山', category: 'mountain', lng: 117.1, lat: 36.26 })).toBeUndefined();
+    // The uploaded mountain symbol complements the real SRTM terrain.
+    expect(mapLandmarkForPlace({ id: 'mt-taishan', name: '泰山', category: 'mountain', lng: 117.1, lat: 36.26 })?.archetype).toBe('mountain-peak');
   });
 
   it('loads disposable instances and seats the temple shadow on terrain', async () => {

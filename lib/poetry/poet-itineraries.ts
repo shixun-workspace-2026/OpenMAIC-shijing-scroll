@@ -19,6 +19,7 @@ import {
   type PoetryGeographyAnalysis,
   type SceneryTheme,
 } from './geo-gazetteer';
+import { enrichYearLabelWithEra } from './chinese-era-calendar';
 
 export type PoetLifeStage = 'youth' | 'travel' | 'official' | 'exile' | 'recluse';
 
@@ -812,14 +813,15 @@ export function normalizeStoredItinerary(itinerary: PoetItinerary): PoetItinerar
   return {
     ...itinerary,
     stops: itinerary.stops.map(stop => {
+      const yearLabel = enrichYearLabelWithEra(stop.yearLabel, itinerary.dynasty);
       const oldLandmark = POETRY_GEO_LANDMARKS.find(entry => entry.id === stop.landmarkId);
       const name = stop.placeName || oldLandmark?.name;
-      if (!name) return stop;
+      if (!name) return yearLabel === stop.yearLabel ? stop : { ...stop, yearLabel };
       const anchor = resolveGeoAnchor({ ancientName: name, modernName: stop.modernName,
         province: stop.province, category: stop.category });
       const city = cityGeoAnchor(name, stop.province);
       return {
-        ...stop, placeName: name, landmarkId: anchor?.landmark?.id,
+        ...stop, yearLabel, placeName: name, landmarkId: anchor?.landmark?.id,
         lng: anchor?.lng, lat: anchor?.lat,
         modernName: city ? city.province + (HISTORICAL_CITY_NAMES[name] || name) + '一带' :
           stop.modernName || anchor?.landmark?.modernName || name,

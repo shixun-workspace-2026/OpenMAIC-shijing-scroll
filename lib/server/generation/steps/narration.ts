@@ -173,7 +173,31 @@ export async function synthesizeNarration(
 
   // Generate audio
   authorizeMediaModel(connection, 'tts', config.modelId);
-  const { audio, format } = await generateTTS(config, text);
+  const startedAt = Date.now();
+  let audio: Uint8Array;
+  let format: string;
+  try {
+    const generated = await generateTTS(config, text);
+    audio = generated.audio;
+    format = generated.format;
+  } catch (error) {
+    void import('@/lib/server/observability')
+      .then(({ recordObservabilitySpan }) =>
+        recordObservabilitySpan({
+          kind: 'tts',
+          source: 'tts-step',
+          name: `tts:${config.modelId || ttsProviderId}`,
+          provider: ttsProviderId,
+          model: config.modelId || ttsProviderId,
+          status: 'error',
+          latencyMs: Date.now() - startedAt,
+          errorCode: error instanceof Error ? error.name : 'TtsError',
+          errorMessage: error instanceof Error ? error.message : String(error),
+        }),
+      )
+      .catch(() => {});
+    throw error;
+  }
 
   void recordGenerationUsage({
     kind: 'tts',
@@ -181,6 +205,8 @@ export async function synthesizeNarration(
     providerId: ttsProviderId,
     modelId: config.modelId,
     quantity: text.length,
+    latencyMs: Date.now() - startedAt,
+    source: 'tts-step',
   });
 
   return { audio, format, providerId: ttsProviderId, modelId: config.modelId };

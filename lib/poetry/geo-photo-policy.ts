@@ -194,6 +194,5 @@ export function selectReviewedPhotos(
       seen.add(p.id);
       return true;
     })
-    .slice(0, 4)
     .map((p) => ({ ...p, review: 'vision' }));
 }

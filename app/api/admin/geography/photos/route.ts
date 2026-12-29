@@ -28,7 +28,7 @@ const writeSchema = placeSchema
   .extend({
     revision: z.number().int().min(0),
     mode: z.enum(['manual', 'automatic']),
-    selectedIds: z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(4),
+    selectedIds: z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(200),
     blockedIds: z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(200),
   })
   .strict();

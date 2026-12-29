@@ -88,9 +88,9 @@
 .drawer {
   pointer-events: auto;
   position: relative;
-  width: 228px;
-  max-height: min(490px, calc(100vh - 250px));
-  min-height: 200px;
+  width: 296px;
+  max-height: min(620px, calc(100vh - 190px));
+  min-height: 220px;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--pd-rule);
@@ -260,8 +260,8 @@
   width: 100%;
   text-align: left;
   font-family: var(--pd-font-display);
-  font-size: 15.5px;
-  line-height: 1.75;
+  font-size: 16.5px;
+  line-height: 1.78;
   color: #2f3c36;
   letter-spacing: 0.04em;
   transition:
@@ -281,8 +281,8 @@
 }
 
 .versesLarge .verseLine {
-  font-size: 18px;
-  line-height: 1.82;
+  font-size: 19px;
+  line-height: 1.86;
 }
 
 .verseActive {
@@ -363,13 +363,13 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  height: 22px;
-  padding: 0 7px;
+  height: 25px;
+  padding: 0 8px;
   border-radius: 999px;
   border: 1px solid #d7d5cc;
   background: var(--pd-surface);
   color: var(--pd-muted);
-  font-size: 11px;
+  font-size: 12px;
   text-decoration: none;
   cursor: pointer;
   transition:
@@ -391,7 +391,7 @@
 
 @media (max-width: 900px) {
   .drawer {
-    width: 220px;
+    width: min(300px, calc(100vw - 24px));
   }
 }
 

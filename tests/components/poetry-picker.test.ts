@@ -11,6 +11,10 @@ vi.mock('next/link', () => ({
     createElement('a', props, children),
 }));
 vi.mock('@/components/access-code-guard', () => ({ useAccessCodeGateOpen: () => true }));
+vi.mock('@/components/poetry/auth-menu', () => ({
+  ShijingAuthMenu: ({ triggerLabel }: { triggerLabel?: string }) =>
+    createElement('button', { type: 'button' }, triggerLabel ?? '登录'),
+}));
 vi.mock('@/components/poetry/motuan-companion', () => ({ MotuanCompanion: () => null }));
 vi.mock('@/components/poetry/sample-classroom-button', () => ({
   SampleClassroomButton: ({ label }: { label: string }) => createElement('button', null, label),
@@ -27,6 +31,7 @@ vi.mock('@/lib/generation-run-client/api', () => ({
 }));
 
 import { PoetryPicker } from '@/app/poems/poetry-picker';
+import { useShijingAuth } from '@/lib/store/shijing-auth';
 
 const libraryPoem = {
   id: 'cp-111111111111111111111111',
@@ -110,9 +115,45 @@ describe('poem selection before generation', () => {
   });
 
   afterEach(async () => {
+    useShijingAuth.setState({ loaded: false, mode: 'guest', user: null, ownerId: null });
     await act(async () => root.unmount());
     host.remove();
     vi.unstubAllGlobals();
+  });
+
+  it('keeps the create button visible for guests and prompts login + Fengqiao sample on click', async () => {
+    useShijingAuth.setState({ loaded: true, mode: 'guest', user: null, ownerId: 'anon:guest' });
+    await mount();
+    expect(button('用此版本生成课堂')).toBeDefined();
+    await click('用此版本生成课堂');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('请先登录账号');
+    expect(button('立即登录 / 注册')).toBeDefined();
+    expect(button('体验《枫桥夜泊》样课')).toBeDefined();
+    expect(mocks.start).not.toHaveBeenCalled();
+  });
+
+  it('renders SSR-hydrated initialResult and initialPoem on first paint without refetching', async () => {
+    const initialResult = {
+      poems: [libraryPoem],
+      total: 1,
+      libraryTotal: 805199,
+      page: 1,
+      pageSize: 12,
+      collections: [{ name: '唐诗', count: 57603 }],
+    };
+    await act(async () =>
+      root.render(
+        createElement(PoetryPicker, {
+          initial,
+          facets,
+          initialResult,
+          initialPoem: libraryPoem,
+        }),
+      ),
+    );
+    expect(host.querySelector('#picker-reading h3')?.textContent).toBe('静夜思');
+    expect(host.querySelector('#picker-reading')?.textContent).toContain('床前明月光');
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
   });
 
   it('starts only after confirmation and prevents duplicate submissions', async () => {

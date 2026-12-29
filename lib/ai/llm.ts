@@ -308,6 +308,117 @@ function buildUsageMeta(params: GenerateTextParams | StreamTextParams, source: s
   return { source, providerId, modelId, modelString: `${providerId}:${modelId}` };
 }
 
+/** Extract tool calls and decision summary from an AI SDK generateText/streamText result or step. */
+function extractLlmObservabilityDetails(raw: unknown): {
+  toolCalls: Array<{ name: string; argsPreview?: string; ok?: boolean }>;
+  decisionSummary: string;
+} {
+  if (!raw || typeof raw !== 'object') return { toolCalls: [], decisionSummary: '' };
+  const obj = raw as {
+    finishReason?: unknown;
+    steps?: Array<{
+      finishReason?: unknown;
+      toolCalls?: Array<{ toolName?: unknown; input?: unknown; args?: unknown }>;
+    }>;
+    toolCalls?: Array<{ toolName?: unknown; input?: unknown; args?: unknown }>;
+    text?: unknown;
+  };
+  const toolCalls: Array<{ name: string; argsPreview?: string; ok?: boolean }> = [];
+  const pushCall = (tc: { toolName?: unknown; input?: unknown; args?: unknown }) => {
+    const name = typeof tc?.toolName === 'string' ? tc.toolName : '';
+    if (!name) return;
+    const payload = tc.input !== undefined ? tc.input : tc.args;
+    let argsPreview = '';
+    if (payload !== undefined) {
+      try {
+        argsPreview = JSON.stringify(payload).slice(0, 180);
+      } catch {
+        argsPreview = String(payload).slice(0, 180);
+      }
+    }
+    toolCalls.push({ name, ...(argsPreview ? { argsPreview } : {}), ok: true });
+  };
+  if (Array.isArray(obj.steps) && obj.steps.length > 0) {
+    for (const step of obj.steps) {
+      if (Array.isArray(step?.toolCalls)) {
+        for (const tc of step.toolCalls) pushCall(tc);
+      }
+    }
+  } else if (Array.isArray(obj.toolCalls)) {
+    for (const tc of obj.toolCalls) pushCall(tc);
+  }
+  const parts: string[] = [];
+  if (typeof obj.finishReason === 'string' && obj.finishReason) {
+    parts.push(`finish=${obj.finishReason}`);
+  }
+  if (Array.isArray(obj.steps) && obj.steps.length > 1) {
+    parts.push(`steps=${obj.steps.length}`);
+  }
+  if (toolCalls.length > 0) {
+    const uniqueNames = [...new Set(toolCalls.map((t) => t.name))];
+    parts.push(`tools=[${uniqueNames.join(', ')}]`);
+  }
+  if (typeof obj.text === 'string' && obj.text.trim()) {
+    parts.push(`chars=${obj.text.trim().length}`);
+  }
+  return { toolCalls, decisionSummary: parts.join(' · ') };
+}
+
+function recordLlmSpanSafe(input: {
+  meta: { source: string; providerId: string; modelId: string; modelString: string };
+  status: 'ok' | 'error';
+  latencyMs: number;
+  rawUsage?: unknown;
+  result?: unknown;
+  error?: unknown;
+  attemptLabel?: string;
+}): void {
+  void (async () => {
+    try {
+      const [{ normalizeUsage }, { recordObservabilitySpan }] = await Promise.all([
+        import('@/lib/usage/normalize'),
+        import('@/lib/server/observability'),
+      ]);
+      const usage = input.rawUsage ? normalizeUsage(input.rawUsage as never) : undefined;
+      const details = extractLlmObservabilityDetails(input.result);
+      let errorCode = '';
+      let errorMessage = '';
+      if (input.status === 'error' && input.error !== undefined) {
+        if (APICallError.isInstance(input.error)) {
+          errorCode = `HTTP_${input.error.statusCode ?? 'API'}`;
+          errorMessage = input.error.message || input.error.responseBody || 'API call failed';
+        } else if (input.error instanceof Error) {
+          errorCode = input.error.name || 'Error';
+          errorMessage = input.error.message;
+        } else {
+          errorCode = 'UnknownError';
+          errorMessage = String(input.error);
+        }
+      }
+      const decisionParts = [details.decisionSummary, input.attemptLabel].filter(Boolean);
+      await recordObservabilitySpan({
+        kind: 'llm',
+        source: input.meta.source,
+        name: input.meta.source,
+        provider: input.meta.providerId,
+        model: input.meta.modelId,
+        status: input.status,
+        latencyMs: input.latencyMs,
+        inputTokens: usage?.inputTokens ?? 0,
+        outputTokens: usage?.outputTokens ?? 0,
+        cacheReadTokens: usage?.cacheReadTokens ?? 0,
+        reasoningTokens: usage?.reasoningTokens ?? 0,
+        toolCalls: details.toolCalls,
+        decisionSummary: decisionParts.join(' · '),
+        errorCode,
+        errorMessage,
+      });
+    } catch {
+      // Never impact model execution
+    }
+  })();
+}
+
 /** Record one call's usage. Never throws. */
 function recordUsageSafe(
   rawUsage: unknown,
@@ -388,16 +499,18 @@ export async function callLLM<T extends GenerateTextParams>(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     | { ok: false; error: unknown; result?: GenerateTextResult<any, any>; finishReason?: string }
   > {
+    const roundStart = Date.now();
+    const effectiveThinking = thinking ?? getGlobalThinkingConfig();
+    const injectedParams = injectProviderOptions(roundParams, effectiveThinking);
+    const roundMeta = buildUsageMeta(injectedParams, source);
     try {
-      const effectiveThinking = thinking ?? getGlobalThinkingConfig();
-      const injectedParams = injectProviderOptions(roundParams, effectiveThinking);
-
       // Wrap in thinkingContext so the custom fetch wrapper in providers.ts
       // can read the config and inject vendor-specific body params for
       // OpenAI-compatible providers.
       const result = await thinkingContext.run(effectiveThinking, () =>
         generateText(withRetryGate(injectedParams)),
       );
+      const latencyMs = Date.now() - roundStart;
 
       // Record before validating: every attempt that got this far was billed,
       // including one that fails validation below and one that is handed back
@@ -408,7 +521,15 @@ export async function callLLM<T extends GenerateTextParams>(
       // every earlier step would go unaccounted. `totalUsage` aggregates across
       // steps and equals `usage` for a single-step call. Mirrors streamLLM,
       // which already prefers the aggregate.
-      recordUsageSafe(result.totalUsage ?? result.usage, buildUsageMeta(injectedParams, source));
+      recordUsageSafe(result.totalUsage ?? result.usage, roundMeta);
+      recordLlmSpanSafe({
+        meta: roundMeta,
+        status: 'ok',
+        latencyMs,
+        rawUsage: result.totalUsage ?? result.usage,
+        result,
+        attemptLabel,
+      });
 
       // A content-filter finish (e.g. a Gemini SAFETY block) is a refusal, not
       // a transient failure: retrying it on another model reproduces the
@@ -434,6 +555,13 @@ export async function callLLM<T extends GenerateTextParams>(
       }
       return { ok: true, result };
     } catch (error) {
+      recordLlmSpanSafe({
+        meta: roundMeta,
+        status: 'error',
+        latencyMs: Date.now() - roundStart,
+        error,
+        attemptLabel,
+      });
       return { ok: false, error };
     }
   }
@@ -859,12 +987,16 @@ export function streamLLM<T extends StreamTextParams>(
 
   // Wrap onFinish to capture usage when the stream completes, preserving any
   // caller-supplied onFinish. totalUsage aggregates across steps.
+  const streamStart = Date.now();
   const usageMeta = buildUsageMeta(params, source);
   const callerOnFinish = (params as Record<string, unknown>).onFinish as
     | ((event: { totalUsage?: unknown; usage?: unknown }) => void | Promise<void>)
     | undefined;
   const callerOnStepFinish = (params as Record<string, unknown>).onStepFinish as
     | ((event: { usage?: unknown }) => void | Promise<void>)
+    | undefined;
+  const callerOnError = (params as Record<string, unknown>).onError as
+    | ((event: { error: unknown }) => void | Promise<void>)
     | undefined;
 
   // A model resolved through a slot streams with its slot's fallback (see
@@ -895,11 +1027,25 @@ export function streamLLM<T extends StreamTextParams>(
       }),
       onStepFinish: async (event: { usage?: unknown }) => {
         const served = state.servedBy.shift();
-        recordUsageSafe(
-          event.usage,
-          served ? buildUsageMeta({ ...original, model: served }, source) : usageMeta,
-        );
+        const stepMeta = served ? buildUsageMeta({ ...original, model: served }, source) : usageMeta;
+        recordUsageSafe(event.usage, stepMeta);
+        recordLlmSpanSafe({
+          meta: stepMeta,
+          status: 'ok',
+          latencyMs: Date.now() - streamStart,
+          rawUsage: event.usage,
+          result: event,
+        });
         if (callerOnStepFinish) await callerOnStepFinish(event);
+      },
+      onError: async (event: { error: unknown }) => {
+        recordLlmSpanSafe({
+          meta: usageMeta,
+          status: 'error',
+          latencyMs: Date.now() - streamStart,
+          error: event.error,
+        });
+        if (callerOnError) await callerOnError(event);
       },
     } as T;
   } else {
@@ -907,7 +1053,23 @@ export function streamLLM<T extends StreamTextParams>(
       ...params,
       onFinish: async (event: { totalUsage?: unknown; usage?: unknown }) => {
         recordUsageSafe(event.totalUsage ?? event.usage, usageMeta);
+        recordLlmSpanSafe({
+          meta: usageMeta,
+          status: 'ok',
+          latencyMs: Date.now() - streamStart,
+          rawUsage: event.totalUsage ?? event.usage,
+          result: event,
+        });
         if (callerOnFinish) await callerOnFinish(event);
+      },
+      onError: async (event: { error: unknown }) => {
+        recordLlmSpanSafe({
+          meta: usageMeta,
+          status: 'error',
+          latencyMs: Date.now() - streamStart,
+          error: event.error,
+        });
+        if (callerOnError) await callerOnError(event);
       },
     } as T;
   }

@@ -526,6 +526,14 @@ function GenerationPreviewContent() {
               fallbackNotes={canonical?.notes}
               data={companion.data}
               loading={companion.loading}
+              readMoreHref={
+                title
+                  ? '/seek?' +
+                    new URLSearchParams({
+                      q: displayAuthor ? `${displayAuthor} ${title}` : title,
+                    })
+                  : undefined
+              }
             />
           )}
           <p className={styles.contextNote}>{t('poetryGeneration.backgroundHint')}</p>

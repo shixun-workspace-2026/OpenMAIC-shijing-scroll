@@ -71,6 +71,8 @@ export interface PoetryCompanionPanelProps {
   readonly author?: string;
   readonly fallbackNotes?: readonly string[];
   readonly compact?: boolean;
+  readonly large?: boolean;
+  readonly readMoreHref?: string;
   readonly variant?: 'drawer' | 'reading';
   readonly data?: PoetryCompanionData | null;
   readonly loading?: boolean;
@@ -82,6 +84,8 @@ export function PoetryCompanionPanel({
   author,
   fallbackNotes,
   compact = false,
+  large = false,
+  readMoreHref,
   variant = 'drawer',
   data: suppliedData,
   loading: suppliedLoading,
@@ -130,7 +134,7 @@ export function PoetryCompanionPanel({
   }, [availableTabs, selectedTab]);
 
   const isReading = variant === 'reading';
-  const panelClass = `${styles.panel} ${compact ? styles.compact : ''} ${isReading ? styles.reading : ''}`;
+  const panelClass = `${styles.panel} ${compact ? styles.compact : ''} ${large ? styles.large : ''} ${isReading ? styles.reading : ''}`;
 
   if (loading && availableTabs.length === 0) {
     return (
@@ -195,6 +199,18 @@ export function PoetryCompanionPanel({
             </button>
           );
         })}
+        {readMoreHref && !isReading && (
+          <a
+            href={readMoreHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={styles.expandLink}
+            title="在新标签页以独立书页精读"
+          >
+            精读
+            <ExternalLink size={12} aria-hidden="true" />
+          </a>
+        )}
       </div>
 
       <div className={styles.body} role="tabpanel">

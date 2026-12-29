@@ -44,6 +44,14 @@ export async function POST(req: NextRequest) {
   // every response, including a 400, carries its cookies (see
   // `withRequestOwner`).
   return withRequestOwner(req, async (principal, responseHeaders) => {
+    if (principal.kind === 'anonymous') {
+      return ownerApiError(
+        'UNAUTHENTICATED',
+        401,
+        '请先登录账号后再创作诗境作品；未登录时可先体验《枫桥夜泊》样课。',
+        responseHeaders,
+      );
+    }
     const { ownerId } = principal;
     const body = await readJsonBody(req, MAX_START_BODY_BYTES);
     if (!body.ok) {

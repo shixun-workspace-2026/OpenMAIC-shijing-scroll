@@ -1,3 +1,5 @@
+import { SHIJING_SUPPORT_EMAIL, SHIJING_PASSWORD_RESET_MAILTO } from './support';
+
 export type GuideSectionId = 'start' | 'map' | 'classroom' | 'study' | 'notes' | 'chat';
 
 interface GuideChapter {
@@ -30,6 +32,10 @@ export const SHIJING_GUIDE: readonly GuideChapter[] = [
         title: '留住自己的读诗时刻',
         text: '登录后，在「我的书斋」查看作品、整理札记，也可以到「作品广场」欣赏诗友的创作。',
       },
+      {
+        title: '忘记密码怎么办',
+        text: `请联系管理员协助重置，邮箱：${SHIJING_SUPPORT_EMAIL}。请提供用户名或诗号，管理员核实账号归属后协助处理。请勿发送密码或验证码。`,
+      },
     ],
     tip: '列传首页的「寻人」入口藏在画面中上方，移入鼠标或用键盘聚焦即可发现；展开后可搜索，也可点「全部诗人」。',
     links: [
@@ -37,6 +43,7 @@ export const SHIJING_GUIDE: readonly GuideChapter[] = [
       { label: '浏览诗人列传', href: '/poets' },
       { label: '玩一局飞花令', href: '/feihualing' },
       { label: '与诗人对话', href: '/poets/chat' },
+      { label: '联系管理员（密码重置）', href: SHIJING_PASSWORD_RESET_MAILTO },
     ],
   },
   {
@@ -104,11 +111,16 @@ export const SHIJING_GUIDE: readonly GuideChapter[] = [
         title: '管理个人信息',
         text: '在书斋名片处编辑头像与个人资料，也可以修改密码、切换账号或退出登录。',
       },
+      {
+        title: '忘记密码怎么办',
+        text: `请联系管理员协助重置，邮箱：${SHIJING_SUPPORT_EMAIL}。请提供用户名或诗号，管理员核实账号归属后协助处理。请勿发送密码或验证码。`,
+      },
     ],
     tip: '公开版是发布时保存的一份作品。修改自己的课堂后，记得更新公开版本，诗友才会看到新的内容。',
     links: [
       { label: '打开我的作品', href: '/mine?tab=works' },
       { label: '逛作品广场', href: '/plaza' },
+      { label: '联系管理员（密码重置）', href: SHIJING_PASSWORD_RESET_MAILTO },
     ],
   },
   {

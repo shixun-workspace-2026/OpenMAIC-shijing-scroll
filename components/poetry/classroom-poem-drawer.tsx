@@ -667,6 +667,15 @@ export function ClassroomPoemDrawer({
             author={poem.author}
             fallbackNotes={poem.notes}
             compact
+            large={largeFont}
+            readMoreHref={
+              poem.title
+                ? '/seek?' +
+                  new URLSearchParams({
+                    q: poem.author ? `${poem.author} ${poem.title}` : poem.title,
+                  })
+                : undefined
+            }
             onExcerpt={
               studyNotes
                 ? (kind: ExcerptKind, text: string) =>

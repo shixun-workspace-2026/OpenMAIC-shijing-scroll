@@ -51,26 +51,21 @@ import {
   type ShelfPoem,
 } from '@/lib/poetry/reading-shelf';
 import type { NotebookPage } from '@/lib/poetry/notebook-types';
+import {
+  invalidatePersonalStudyCache,
+  loadPersonalStudy,
+  readCachedPersonalStudy,
+  readCachedStudyShelf,
+  writeCachedPersonalStudy,
+  writeCachedStudyShelf,
+  type StudyData,
+} from '@/lib/poetry/study-cache';
 import { useShijingAuth } from '@/lib/store/shijing-auth';
 import type { StageListItem } from '@/lib/utils/stage-storage';
 import { STAGE_NAME_MAX_LENGTH } from '@/lib/server/agent-runtime/stage-limits';
 import { PersonalStudyNotes } from '@/components/poetry/study-notes/personal-notes';
 import { useNotesResource } from '@/components/poetry/study-notes/use-study-notes';
 import styles from './personal-study.module.css';
-
-interface StageMediaSummary {
-  runId: string;
-  failedCount: number;
-  pendingCount: number;
-  totalCount: number;
-}
-
-interface StudyData {
-  stages: StageListItem[];
-  runs: RunSnapshot[];
-  stageRuns?: Record<string, StageMediaSummary>;
-  stageCovers?: Record<string, string>;
-}
 
 function stageCoverUrl(ref: string): string {
   return /^https?:\/\//i.test(ref) || /^\/poetry\//.test(ref) || /^data:image\//i.test(ref)
@@ -192,7 +187,11 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
     }
   };
 
-  const [library, setLibrary] = useState<(StudyData & { ownerKey: string }) | null>(null);
+  const [library, setLibrary] = useState<(StudyData & { ownerKey: string }) | null>(() => {
+    if (!loaded || !ownerId) return null;
+    const cached = readCachedPersonalStudy(ownerKey);
+    return cached ? { ...cached, ownerKey } : null;
+  });
   const [loadError, setLoadError] = useState<{ ownerKey: string; message: string } | null>(null);
   const [shelfSnapshot, setShelfSnapshot] = useState<{
     ownerKey: string;
@@ -228,8 +227,20 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
     `${useShijingAuth.getState().authVersion}:${useShijingAuth.getState().ownerId}` === ownerKey;
 
   // Owner-scoped view data: never display a previous owner's cards, shelf, or dialogs.
-  const data = library?.ownerKey === ownerKey ? library : null;
-  const shelf = shelfSnapshot?.ownerKey === ownerKey ? shelfSnapshot : null;
+  const cachedLibrary = loaded && ownerId ? readCachedPersonalStudy(ownerKey) : null;
+  const data =
+    library?.ownerKey === ownerKey
+      ? library
+      : cachedLibrary
+        ? { ...cachedLibrary, ownerKey }
+        : null;
+  const cachedShelfSaved = loaded && ownerId ? readCachedStudyShelf(ownerKey) : null;
+  const shelf =
+    shelfSnapshot?.ownerKey === ownerKey
+      ? shelfSnapshot
+      : cachedShelfSaved && readerKey
+        ? { ownerKey, saved: cachedShelfSaved, recent: recentPoems(readerKey) }
+        : null;
   const error = loadError?.ownerKey === ownerKey ? loadError.message : '';
   const query = queryState.ownerKey === ownerKey ? queryState.value : '';
   const dialog = dialogState?.ownerKey === ownerKey ? dialogState.value : null;
@@ -239,29 +250,28 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
     if (!loaded && gateOpen) void refresh();
   }, [loaded, gateOpen, refresh]);
 
-  // Load owner-scoped works & active generation runs
+  // Load owner-scoped works & active generation runs (SWR: show cached snapshot immediately, silently revalidate)
   useEffect(() => {
     if (!gateOpen || !loaded) return;
     let active = true;
     let inflight = false;
-    const controller = new AbortController();
-    async function load() {
+    async function load(force: boolean) {
       if (inflight || !active) return;
       inflight = true;
       try {
-        const result = await studyRequest<StudyData>('/api/poetry/mine', {
-          signal: controller.signal,
+        const result = await loadPersonalStudy(ownerKey, {
+          force,
+          isStillCurrent: currentIdentity,
         });
         if (active && currentIdentity()) {
           setLibrary({
             ...result,
-            stages: [...result.stages].sort((a, b) => b.updatedAt - a.updatedAt),
             ownerKey,
           });
           setLoadError(null);
         }
       } catch (cause) {
-        if (active && currentIdentity())
+        if (active && currentIdentity() && !readCachedPersonalStudy(ownerKey))
           setLoadError({
             ownerKey,
             message: cause instanceof Error ? cause.message : '书斋加载失败。',
@@ -270,9 +280,9 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
         inflight = false;
       }
     }
-    void load();
+    void load(revision > 0);
     const onVisible = () => {
-      if (document.visibilityState === 'visible') void load();
+      if (document.visibilityState === 'visible') void load(true);
     };
     const interval = window.setInterval(onVisible, 10000);
     const unsubscribe = subscribeRunsChanged(onVisible);
@@ -280,7 +290,6 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       active = false;
-      controller.abort();
       clearInterval(interval);
       unsubscribe();
       window.removeEventListener('focus', onVisible);
@@ -300,6 +309,7 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
       try {
         const saved = await readShelf(identity);
         if (active && currentIdentity()) {
+          writeCachedStudyShelf(ownerKey, saved);
           setShelfSnapshot({ ownerKey, saved, recent });
         }
       } catch {
@@ -307,7 +317,7 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
           setShelfSnapshot((prev) =>
             prev?.ownerKey === ownerKey
               ? { ...prev, recent }
-              : { ownerKey, saved: [], recent },
+              : { ownerKey, saved: readCachedStudyShelf(ownerKey) ?? [], recent },
           );
         }
       }
@@ -464,26 +474,30 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
       }
       if (!currentIdentity()) return;
       if (dialog.kind === 'delete') {
-        setLibrary((previous) =>
-          previous?.ownerKey === ownerKey
-            ? {
-                ...previous,
-                stages: previous.stages.filter((stage) => stage.id !== dialog.stage.id),
-              }
-            : previous,
-        );
+        setLibrary((previous) => {
+          const base = previous?.ownerKey === ownerKey ? previous : readCachedPersonalStudy(ownerKey);
+          if (!base) return previous;
+          const next = writeCachedPersonalStudy(ownerKey, {
+            ...base,
+            stages: base.stages.filter((stage) => stage.id !== dialog.stage.id),
+          });
+          return { ...next, ownerKey };
+        });
       } else if (dialog.kind === 'delete-run') {
-        setLibrary((previous) =>
-          previous?.ownerKey === ownerKey
-            ? {
-                ...previous,
-                runs: previous.runs.filter((item) => item.id !== dialog.run.id),
-                stages: dialog.run.stageId
-                  ? previous.stages.filter((stage) => stage.id !== dialog.run.stageId)
-                  : previous.stages,
-              }
-            : previous,
-        );
+        setLibrary((previous) => {
+          const base = previous?.ownerKey === ownerKey ? previous : readCachedPersonalStudy(ownerKey);
+          if (!base) return previous;
+          const next = writeCachedPersonalStudy(ownerKey, {
+            ...base,
+            runs: base.runs.filter((item) => item.id !== dialog.run.id),
+            stages: dialog.run.stageId
+              ? base.stages.filter((stage) => stage.id !== dialog.run.stageId)
+              : base.stages,
+          });
+          return { ...next, ownerKey };
+        });
+      } else if (dialog.kind === 'rename') {
+        invalidatePersonalStudyCache(ownerKey);
       }
       setDialogState(null);
       toast.success(
@@ -509,6 +523,7 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
     if (claiming) return;
     setClaiming(true);
     try {
+      invalidatePersonalStudyCache();
       await claimGuestWork();
       toast.success('游客创作已并入我的账号');
     } catch (cause) {
@@ -522,6 +537,7 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
     if (loggingOut) return;
     setLoggingOut(true);
     try {
+      invalidatePersonalStudyCache();
       await logout();
       toast.success('已切换为游客模式');
     } catch {
@@ -1286,9 +1302,19 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
               {data && !visibleWorks.length && (
                 <ShijingState
                   kind="empty"
-                  title={query.trim() ? '没有找到相关作品' : '还没有完成的作品'}
+                  title={
+                    query.trim()
+                      ? '没有找到相关作品'
+                      : loaded && !signedIn
+                        ? '登录后开启专属诗境创作'
+                        : '还没有完成的作品'
+                  }
                   detail={
-                    query.trim() ? '换个关键词，或查看全部作品。' : '挑一首喜欢的诗，开始创作。'
+                    query.trim()
+                      ? '换个关键词，或查看全部作品。'
+                      : loaded && !signedIn
+                        ? '未登录账号暂不能创作新作品，可先体验《枫桥夜泊》样课，或登录 / 注册后创作并永久保存你的诗课。'
+                        : '挑一首喜欢的诗，开始创作。'
                   }
                   action={
                     query.trim() ? (
@@ -1299,6 +1325,19 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
                       >
                         查看全部作品
                       </button>
+                    ) : loaded && !signedIn ? (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem', justifyContent: 'center' }}>
+                        <ShijingAuthMenu
+                          compact
+                          hideAvatar
+                          triggerLabel="登录 / 注册后创作"
+                          triggerClassName={styles.primary}
+                        />
+                        <SampleClassroomButton
+                          label="体验《枫桥夜泊》样课"
+                          className={styles.secondary}
+                        />
+                      </div>
                     ) : (
                       <ShijingLink className={styles.primary} href="/poems">
                         选一首诗 <ArrowRight size={16} />

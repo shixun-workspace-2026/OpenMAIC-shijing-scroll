@@ -55,7 +55,6 @@
   animation: labelReveal var(--era-intro-duration) cubic-bezier(.22, .68, .28, 1)
     calc(var(--era-intro-delay) + var(--order, 0) * var(--era-intro-step)) backwards;
 }
-.mural .label:is(:hover, :focus-visible),
 .mural[data-transitioning='true'] :is(.label, .muralArt),
 .mural[data-transitioning='true']::after { animation: none }
 .mural .label:is(:hover, :focus-visible) { opacity: 1 }

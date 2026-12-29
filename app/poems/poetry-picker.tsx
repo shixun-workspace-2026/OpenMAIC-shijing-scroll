@@ -14,11 +14,13 @@ import {
   X,
 } from 'lucide-react';
 import { useAccessCodeGateOpen } from '@/components/access-code-guard';
+import { ShijingAuthMenu } from '@/components/poetry/auth-menu';
 import { MotuanCompanion } from '@/components/poetry/motuan-companion';
 import { SampleClassroomButton } from '@/components/poetry/sample-classroom-button';
 import { RunApiError, runApiErrorText } from '@/lib/generation-run-client/api';
 import { startClassicRun } from '@/lib/generation-run-client/start';
 import { useI18n } from '@/lib/hooks/use-i18n';
+import { useShijingAuth } from '@/lib/store/shijing-auth';
 import {
   courseGenerationUsable,
   requireModelCapabilities,
@@ -44,7 +46,27 @@ type Props = {
     filters: LibraryFilters;
   };
   facets: { dynasties: string[]; genres: string[] };
+  initialResult?: PoetrySearchResult | null;
+  initialPoem?: LibraryPoem | null;
 };
+
+function buildSearchTerms(
+  query: string,
+  followups: string[],
+  collection: string,
+  page: number,
+  filters: LibraryFilters,
+): URLSearchParams {
+  const params = new URLSearchParams();
+  if (query) params.set('q', query);
+  for (const item of followups) params.append('followup', item);
+  if (collection) params.set('collection', collection);
+  if (page > 1) params.set('page', String(page));
+  for (const [key, value] of Object.entries(filters)) {
+    if (value && (key !== 'field' || value !== 'all')) params.set(key, value);
+  }
+  return params;
+}
 
 function Options({ values, current, all }: { values: string[]; current: string; all: string }) {
   return (
@@ -59,10 +81,15 @@ function Options({ values, current, all }: { values: string[]; current: string; 
   );
 }
 
-export function PoetryPicker({ initial, facets }: Props) {
+export function PoetryPicker({ initial, facets, initialResult, initialPoem }: Props) {
   const router = useRouter();
   const { t } = useI18n();
   const gateOpen = useAccessCodeGateOpen();
+  const authLoaded = useShijingAuth((state) => state.loaded);
+  const authMode = useShijingAuth((state) => state.mode);
+  const authUser = useShijingAuth((state) => state.user);
+  const signedIn = authMode === 'user' && Boolean(authUser);
+  const guestCannotCreate = authLoaded && !signedIn;
   const starting = useRef(false);
   const titleInput = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(initial.query);
@@ -92,6 +119,30 @@ export function PoetryPicker({ initial, facets }: Props) {
   const [excerpt, setExcerpt] = useState('');
   const [retry, setRetry] = useState(0);
   const [detailRetry, setDetailRetry] = useState(0);
+  const [searchCache] = useState(() => {
+    const map = new Map<string, PoetrySearchResult>();
+    if (initialResult) {
+      const initialTerms = buildSearchTerms(
+        initial.query,
+        initial.followups ?? [],
+        initial.collection,
+        initial.page,
+        initial.filters,
+      ).toString();
+      map.set(initialTerms, initialResult);
+    }
+    return map;
+  });
+  const [detailCache] = useState(() => {
+    const map = new Map<string, LibraryPoem>();
+    const initialSelectedId = initial.manual
+      ? ''
+      : initial.poemId || initialResult?.poems[0]?.id || '';
+    if (initialPoem && initialSelectedId && initialPoem.id === initialSelectedId) {
+      map.set(initialSelectedId, initialPoem);
+    }
+    return map;
+  });
   const [searchState, setSearchState] = useState<{
     key: string;
     result: PoetrySearchResult | null;
@@ -101,25 +152,23 @@ export function PoetryPicker({ initial, facets }: Props) {
   const [pendingLabel, setPendingLabel] = useState('正在准备课堂…');
   const [error, setError] = useState('');
   const [generationUnavailable, setGenerationUnavailable] = useState(false);
+  const [loginPrompted, setLoginPrompted] = useState(false);
 
-  const params = new URLSearchParams();
-  if (query) params.set('q', query);
-  for (const item of followups) params.append('followup', item);
-  if (collection) params.set('collection', collection);
-  if (page > 1) params.set('page', String(page));
-  for (const [key, value] of Object.entries(filters)) {
-    if (value && (key !== 'field' || value !== 'all')) params.set(key, value);
-  }
+  const params = buildSearchTerms(query, followups, collection, page, filters);
   const terms = params.toString();
   const requestKey = terms + '|' + retry;
-  const result = searchState?.key === requestKey ? searchState.result : undefined;
+  const cachedSearch = retry === 0 ? searchCache.get(terms) : undefined;
+  const result = searchState?.key === requestKey ? searchState.result : cachedSearch;
   const searching = result === undefined;
   const selectedId = manual ? '' : chosenId || result?.poems[0]?.id || '';
   const detailKey = selectedId + '|' + detailRetry;
-  const selected = selectedId && detailState?.id === detailKey ? detailState.poem : undefined;
+  const cachedDetail = detailRetry === 0 && selectedId ? detailCache.get(selectedId) : undefined;
+  const selected =
+    selectedId && detailState?.id === detailKey ? detailState.poem : cachedDetail;
   const detailLoading = Boolean(selectedId && selected === undefined);
 
   useEffect(() => {
+    if (retry === 0 && searchCache.has(terms)) return;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 30000);
     let active = true;
@@ -129,7 +178,9 @@ export function PoetryPicker({ initial, facets }: Props) {
         return (await response.json()) as PoetrySearchResult;
       })
       .then((data) => {
-        if (active) setSearchState({ key: requestKey, result: data });
+        if (!active) return;
+        searchCache.set(terms, data);
+        setSearchState({ key: requestKey, result: data });
       })
       .catch(() => {
         if (!active) return;
@@ -141,10 +192,11 @@ export function PoetryPicker({ initial, facets }: Props) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [requestKey, terms]);
+  }, [requestKey, terms, retry, searchCache]);
 
   useEffect(() => {
     if (!selectedId) return;
+    if (detailRetry === 0 && detailCache.has(selectedId)) return;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 30000);
     let active = true;
@@ -157,7 +209,9 @@ export function PoetryPicker({ initial, facets }: Props) {
         return poem;
       })
       .then((poem) => {
-        if (active) setDetailState({ id: detailKey, poem });
+        if (!active) return;
+        detailCache.set(selectedId, poem);
+        setDetailState({ id: detailKey, poem });
       })
       .catch(() => {
         if (!active) return;
@@ -169,7 +223,7 @@ export function PoetryPicker({ initial, facets }: Props) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [selectedId, detailKey]);
+  }, [selectedId, detailKey, detailRetry, detailCache]);
 
   const reading = selected ? (sourceText ? selected.original : selected) : null;
   if (selectedId) params.set('poemId', selectedId);
@@ -295,11 +349,18 @@ export function PoetryPicker({ initial, facets }: Props) {
 
   async function confirmPoem() {
     if (!source || starting.current) return;
+    if (guestCannotCreate) {
+      setLoginPrompted(true);
+      setGenerationUnavailable(true);
+      setError('请先登录账号后再生成专属课堂；未登录时可先体验《枫桥夜泊》样课。');
+      return;
+    }
     starting.current = true;
     setPending(true);
     setPendingLabel('正在检查生成服务…');
     setError('');
     setGenerationUnavailable(false);
+    setLoginPrompted(false);
     try {
       const capabilities = await requireModelCapabilities();
       if (!capabilities || !courseGenerationUsable(capabilities)) {
@@ -317,6 +378,10 @@ export function PoetryPicker({ initial, facets }: Props) {
       setPendingLabel('正在进入生成页面…');
       router.push('/generation-preview?' + new URLSearchParams({ run: run.id }));
     } catch (cause) {
+      if (cause instanceof RunApiError && cause.status === 401) {
+        setLoginPrompted(true);
+        setGenerationUnavailable(true);
+      }
       setError(
         cause instanceof RunApiError
           ? runApiErrorText(cause, t)
@@ -864,8 +929,12 @@ export function PoetryPicker({ initial, facets }: Props) {
                   className={styles.primary}
                   disabled={!gateOpen || !source || pending}
                   aria-busy={pending}
-                  onMouseEnter={() => router.prefetch('/generation-preview')}
-                  onFocus={() => router.prefetch('/generation-preview')}
+                  onMouseEnter={() => {
+                    if (!guestCannotCreate) router.prefetch('/generation-preview');
+                  }}
+                  onFocus={() => {
+                    if (!guestCannotCreate) router.prefetch('/generation-preview');
+                  }}
                   onClick={() => void confirmPoem()}
                 >
                   {pending
@@ -907,9 +976,17 @@ export function PoetryPicker({ initial, facets }: Props) {
                   </Link>
                 </nav>
               )}
-              {error && (
+              {error && !(loginPrompted && signedIn) && (
                 <div className={styles.error} role="alert">
-                  {error}
+                  <span>{error}</span>
+                  {loginPrompted && !signedIn && (
+                    <ShijingAuthMenu
+                      compact
+                      hideAvatar
+                      triggerLabel="立即登录 / 注册"
+                      triggerClassName={styles.primary}
+                    />
+                  )}
                   {generationUnavailable && !isSample && (
                     <SampleClassroomButton label="体验《枫桥夜泊》样课" className={styles.secondary} />
                   )}

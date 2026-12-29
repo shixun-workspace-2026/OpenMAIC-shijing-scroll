@@ -143,6 +143,8 @@ export interface GenerationUsageInput {
   /** The client-requested model id; falls back to providerId when absent. */
   modelId?: string;
   quantity: number;
+  latencyMs?: number;
+  source?: string;
 }
 
 /**
@@ -153,10 +155,25 @@ export interface GenerationUsageInput {
  */
 export function recordGenerationUsage(input: GenerationUsageInput): Promise<void> {
   const modelId = input.modelId || input.providerId;
+  void import('@/lib/server/observability')
+    .then(({ recordObservabilitySpan }) =>
+      recordObservabilitySpan({
+        kind: input.kind,
+        source: input.source ?? input.kind,
+        name: `${input.kind}:${modelId}`,
+        provider: input.providerId,
+        model: modelId,
+        status: 'ok',
+        latencyMs: input.latencyMs ?? 0,
+        quantity: input.quantity,
+        unit: input.unit,
+      }),
+    )
+    .catch(() => {});
   return recordUsage({
     kind: input.kind,
     unit: input.unit,
-    source: input.kind,
+    source: input.source ?? input.kind,
     providerId: input.providerId,
     modelId,
     modelString: `${input.providerId}:${modelId}`,

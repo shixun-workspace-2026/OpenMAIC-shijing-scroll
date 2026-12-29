@@ -81,21 +81,19 @@ export function galleryPhotos(
     state.selected ??
     (catalog.length ? catalog : state.expiresAt > Date.now() ? state.reviewed : []);
   const seen = new Set(state.blocked);
-  return selected
-    .filter((p) => {
-      if (seen.has(p.id)) return false;
-      seen.add(p.id);
-      return true;
-    })
-    .slice(0, 4);
+  return selected.filter((p) => {
+    if (seen.has(p.id)) return false;
+    seen.add(p.id);
+    return true;
+  });
 }
 export function validateGallerySelection(
   candidates: readonly GeoPhoto[],
   ids: readonly string[],
   blocked: readonly string[],
 ): GeoPhoto[] {
-  if (ids.length > 4 || new Set(ids).size !== ids.length)
-    throw new AccountRequestError(400, '精选图片最多四张且不能重复。');
+  if (new Set(ids).size !== ids.length)
+    throw new AccountRequestError(400, '精选图片不能重复。');
   const available = new Map(candidates.map((p) => [p.id, p]));
   return ids.map((id) => {
     const p = available.get(id);

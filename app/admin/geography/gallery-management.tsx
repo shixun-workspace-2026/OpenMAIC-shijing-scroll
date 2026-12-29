@@ -376,11 +376,12 @@ function GalleryContent() {
 
   function toggle(id: string) {
     setMessage('');
+    setError('');
     if (selected.includes(id)) setSelected(selected.filter((x) => x !== id));
-    else if (selected.length < 4) {
+    else {
       setSelected([...selected, id]);
       setBlocked(blocked.filter((x) => x !== id));
-    } else setError('最多精选四张图片，请先取消一张。');
+    }
   }
   function move(id: string, delta: number) {
     const next = [...selected],
@@ -475,7 +476,7 @@ function GalleryContent() {
       <div className={styles.intro}>
         <h1>舆图配图与地点管理</h1>
         <p>
-          支持新增自定义舆图地点并精准落点到 3D 地图，同时核对真实地点实景图。第一张为封面，最多四张；未选图片不会随精选发布。
+          支持新增自定义舆图地点并精准落点到 3D 地图，同时核对真实地点实景图。第一张为封面；未选图片不会随精选发布。
         </p>
       </div>
       {!loaded ? (

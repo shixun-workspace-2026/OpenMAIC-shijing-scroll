@@ -41,31 +41,6 @@ export function PoetChat({ poet }: { poet: Poet }) {
   const authVersion = useShijingAuth((state) => state.authVersion);
   return (
     <main className={styles.page} lang="zh-CN">
-      <header className={styles.header}>
-        <div className={styles.identity}>
-          <Link
-            href="/poets/chat"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              marginRight: '10px',
-              padding: '4px 10px',
-              borderRadius: '999px',
-              border: '1px solid rgba(116, 94, 68, 0.25)',
-              background: '#fcfaf4',
-              color: '#203f39',
-              fontSize: '0.82rem',
-              textDecoration: 'none',
-            }}
-          >
-            <ArrowLeft size={14} aria-hidden="true" />
-            全部诗人
-          </Link>
-          <h1>{poet.name}</h1>
-          <span>{poet.dynasty} · AI 对谈</span>
-        </div>
-      </header>
       <PoetChatSurface key={`${poet.slug}:${authVersion}`} poet={poet} />
     </main>
   );
@@ -219,6 +194,16 @@ function PoetChatSurface({ poet }: { poet: Poet }) {
           if (event.key === 'Escape' && drawerOpen) closeDrawer();
         }}
       >
+        <div className={styles.sidebarPoet}>
+          <Link href="/poets/chat" className={styles.backPill}>
+            <ArrowLeft size={14} aria-hidden="true" />
+            全部诗人
+          </Link>
+          <div className={styles.identity}>
+            <h1>{poet.name}</h1>
+            <span>{poet.dynasty} · AI 对谈</span>
+          </div>
+        </div>
         <div className={styles.sidebarTitle}>
           <h2>对话历史</h2>
           <button
@@ -267,6 +252,11 @@ function PoetChatSurface({ poet }: { poet: Poet }) {
 
       <section className={styles.chat} aria-label={`与${poet.name}对谈`}>
         <div className={styles.mobileToolbar}>
+          <Link href="/poets/chat" className={styles.backPill}>
+            <ArrowLeft size={14} aria-hidden="true" />
+            全部诗人
+          </Link>
+          <strong className={styles.mobilePoetName}>{poet.name}</strong>
           <button
             type="button"
             ref={historyButton}

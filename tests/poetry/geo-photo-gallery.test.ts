@@ -107,11 +107,22 @@ describe('reviewed atlas gallery', () => {
     expect([a, b].find((p) => p.id === b.id)).toEqual([b, a].find((p) => p.id === b.id));
     expect(photoId(a.imageUrl)).not.toBe(photoId(b.imageUrl));
   });
-  it('refuses unknown IDs, duplicate selections, and selection/block conflicts', () => {
+  it('refuses unknown IDs, duplicate selections, and selection/block conflicts while allowing more than four selections', () => {
     const a = p('a');
     expect(() => validateGallerySelection([a], ['unknown'], [])).toThrow();
     expect(() => validateGallerySelection([a], [a.id, a.id], [])).toThrow();
     expect(() => validateGallerySelection([a], [a.id], [a.id])).toThrow();
     expect(validateGallerySelection([a], [a.id], [])).toEqual([a]);
+
+    const six = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'].map(p);
+    const validated = validateGallerySelection(
+      six,
+      six.map((item) => item.id),
+      [],
+    );
+    expect(validated).toHaveLength(6);
+    expect(
+      galleryPhotos({ selected: validated, reviewed: [], blocked: [], expiresAt: 0 }, []),
+    ).toHaveLength(6);
   });
 });

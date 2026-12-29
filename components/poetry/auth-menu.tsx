@@ -20,6 +20,7 @@ import { AccountSecurity } from './account-security';
 import { toast } from 'sonner';
 import { normalizeLearnerAvatar, SCHOLAR_USER_AVATAR } from '@/lib/poetry/yunjian';
 import { useShijingAuth } from '@/lib/store/shijing-auth';
+import { SHIJING_SUPPORT_EMAIL, SHIJING_PASSWORD_RESET_MAILTO } from '@/lib/poetry/support';
 import styles from './auth-menu.module.css';
 
 export interface ShijingAuthMenuProps {
@@ -314,6 +315,16 @@ export function ShijingAuthMenu({
               </Link>
             )}
             {user.role === 'admin' && (
+              <Link
+                href="/admin/observability"
+                className={styles.menuItem}
+                onClick={() => setMenuOpen(false)}
+              >
+                <ShieldCheck size={14} />
+                系统监控与告警
+              </Link>
+            )}
+            {user.role === 'admin' && (
               <Link href="/admin/social" className={styles.menuItem} onClick={() => setMenuOpen(false)}>
                 <ShieldCheck size={14} />
                 聊天与举报管理
@@ -553,6 +564,30 @@ export function ShijingAuthMenu({
                           {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                         </button>
                       </div>
+
+                      {tab === 'login' && (
+                        <details className={styles.passwordHelp}>
+                          <summary>忘记密码？</summary>
+                          <p>忘记密码后，请联系管理员协助重置。</p>
+                          <a href={SHIJING_PASSWORD_RESET_MAILTO}>{SHIJING_SUPPORT_EMAIL}</a>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await navigator.clipboard.writeText(SHIJING_SUPPORT_EMAIL);
+                                toast.success('管理员邮箱已复制');
+                              } catch {
+                                toast.error('复制未成功，请选中上方邮箱手动复制。');
+                              }
+                            }}
+                          >
+                            复制邮箱
+                          </button>
+                          <p className={styles.passwordHelpHint}>
+                            请提供用户名或诗号，管理员核实账号归属后协助处理。请勿发送密码或验证码。
+                          </p>
+                        </details>
+                      )}
 
                       {error && <p role="alert" className={styles.errorBox}>{error}</p>}
 

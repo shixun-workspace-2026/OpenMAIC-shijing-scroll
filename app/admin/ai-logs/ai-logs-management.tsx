@@ -442,6 +442,14 @@ export function AiLogsManagement({
                               查看该用户全部日志
                             </Link>
                           )}
+                          {item.traceId && (
+                            <Link
+                              className={logStyles.ownerLink}
+                              href={`/admin/observability?${new URLSearchParams({ traceId: item.traceId })}`}
+                            >
+                              查看链路与 Token 详情 ↗
+                            </Link>
+                          )}
                         </div>
                         <div>
                           <div className={logStyles.blockHeader}>

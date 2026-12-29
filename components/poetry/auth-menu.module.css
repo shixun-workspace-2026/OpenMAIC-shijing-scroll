@@ -527,6 +527,36 @@
 }
 .reveal:hover { color: var(--shijing-moss); background: #203f3909; }
 .errorBox { font-size: .875rem; line-height: 1.6; overflow-wrap: anywhere; }
+.passwordHelp {
+  color: var(--au-ink);
+  font-size: .875rem;
+  line-height: 1.7;
+}
+.passwordHelp summary {
+  width: fit-content;
+  color: var(--au-green);
+  cursor: pointer;
+}
+.passwordHelp summary:focus-visible {
+  outline: 2px solid var(--au-accent);
+  outline-offset: 3px;
+}
+.passwordHelp[open] {
+  padding: .75rem;
+  border: 1px solid var(--au-rule);
+  border-radius: var(--shijing-radius);
+  background: var(--au-selected);
+}
+.passwordHelp p { margin: .5rem 0; }
+.passwordHelp a { color: var(--au-green); text-decoration: underline; overflow-wrap: anywhere; }
+.passwordHelp button {
+  margin-inline-start: .65rem;
+  color: var(--au-green);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.passwordHelp .passwordHelpHint { margin-bottom: 0; font-size: .8rem; color: var(--au-muted); }
 @media (max-width: 495px) {
   .pill[data-compact='true'] .guestTag { display: none; }
   .modalHeader { padding: .95rem .75rem .95rem 1rem; }

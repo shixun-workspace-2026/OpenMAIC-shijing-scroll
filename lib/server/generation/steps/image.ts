@@ -142,40 +142,60 @@ export async function generateImageStep(
       `prompt="${sizedOptions.prompt.slice(0, 80)}...", size=${sizedOptions.width ?? 'auto'}x${sizedOptions.height ?? 'auto'}`,
   );
 
+  const startedAt = Date.now();
   let result: ImageGenerationResult;
   try {
-    result = await generateImage(providerConfig, sizedOptions);
-  } catch (firstError) {
-    if (!isContentSafetyRejection(firstError)) {
-      throw firstError;
-    }
-    // Upstream moderation false positive on classical poetry: automatically soften
-    // trigger wording (and omit reference images in case they tripped moderation)
-    // and retry, falling back to a pure ink-wash landscape prompt if needed.
-    const level1Prompt = softenImagePromptForSafety(sizedOptions.prompt, 1);
-    ctx.log.warn(
-      `Image prompt rejected by content safety policy; retrying with softened artistic prompt (level 1)`,
-    );
     try {
-      result = await generateImage(providerConfig, {
-        ...sizedOptions,
-        prompt: level1Prompt,
-        referenceImages: undefined,
-      });
-    } catch (secondError) {
-      if (!isContentSafetyRejection(secondError)) {
-        throw secondError;
+      result = await generateImage(providerConfig, sizedOptions);
+    } catch (firstError) {
+      if (!isContentSafetyRejection(firstError)) {
+        throw firstError;
       }
-      const level2Prompt = softenImagePromptForSafety(sizedOptions.prompt, 2);
+      // Upstream moderation false positive on classical poetry: automatically soften
+      // trigger wording (and omit reference images in case they tripped moderation)
+      // and retry, falling back to a pure ink-wash landscape prompt if needed.
+      const level1Prompt = softenImagePromptForSafety(sizedOptions.prompt, 1);
       ctx.log.warn(
-        `Softened image prompt (level 1) still rejected by content safety policy; retrying with pure landscape fallback (level 2)`,
+        `Image prompt rejected by content safety policy; retrying with softened artistic prompt (level 1)`,
       );
-      result = await generateImage(providerConfig, {
-        ...sizedOptions,
-        prompt: level2Prompt,
-        referenceImages: undefined,
-      });
+      try {
+        result = await generateImage(providerConfig, {
+          ...sizedOptions,
+          prompt: level1Prompt,
+          referenceImages: undefined,
+        });
+      } catch (secondError) {
+        if (!isContentSafetyRejection(secondError)) {
+          throw secondError;
+        }
+        const level2Prompt = softenImagePromptForSafety(sizedOptions.prompt, 2);
+        ctx.log.warn(
+          `Softened image prompt (level 1) still rejected by content safety policy; retrying with pure landscape fallback (level 2)`,
+        );
+        result = await generateImage(providerConfig, {
+          ...sizedOptions,
+          prompt: level2Prompt,
+          referenceImages: undefined,
+        });
+      }
     }
+  } catch (error) {
+    void import('@/lib/server/observability')
+      .then(({ recordObservabilitySpan }) =>
+        recordObservabilitySpan({
+          kind: 'image',
+          source: 'image-step',
+          name: `image:${model || providerId}`,
+          provider: providerId,
+          model: model || providerId,
+          status: 'error',
+          latencyMs: Date.now() - startedAt,
+          errorCode: error instanceof Error ? error.name : 'ImageError',
+          errorMessage: error instanceof Error ? error.message : String(error),
+        }),
+      )
+      .catch(() => {});
+    throw error;
   }
 
   void recordGenerationUsage({
@@ -184,6 +204,8 @@ export async function generateImageStep(
     providerId,
     modelId: model,
     quantity: 1,
+    latencyMs: Date.now() - startedAt,
+    source: 'image-step',
   });
 
   return result;

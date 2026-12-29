@@ -5,6 +5,7 @@ import { isProviderKeyRequired } from '@/lib/ai/providers';
 import { createLogger } from '@/lib/logger';
 import type { AiChatEvidenceItem } from '@/lib/poetry/ai-chat-logs';
 import { createAiTraceId, inferAiReplyStatus, recordAiChatLog } from '@/lib/server/ai-chat-logs';
+import { runWithObservabilityContext } from '@/lib/server/observability-context';
 import { apiError, apiSuccess } from '@/lib/server/api-response';
 import { resolveRequestOwner } from '@/lib/server/identity/resolve';
 import { resolveModelFromRequest } from '@/lib/server/resolve-model';
@@ -119,21 +120,25 @@ export async function answerYunjianChat(req: NextRequest, input: unknown) {
       return apiError('MISSING_API_KEY', 401, '先生此刻暂歇，请稍后再来请教。');
     }
 
-    const result = await callLLM(
-      {
-        model,
-        system: [YUNJIAN_PERSONA, SCENE_ADDENDUM[scene], knowledge.promptText]
-          .filter(Boolean)
-          .join('\n'),
-        messages: [...messages.slice(0, -1), { role: 'user', content }],
-        maxOutputTokens: 650,
-        maxRetries: 0,
-        abortSignal: AbortSignal.any([req.signal, AbortSignal.timeout(25000)]),
-      },
-      'yunjian-chat',
-      undefined,
-      thinkingConfig ?? { mode: 'disabled', enabled: false },
-      { serverManaged },
+    const result = await runWithObservabilityContext(
+      { traceId, ownerId, route: 'yunjian-chat', agent: 'yunjian' },
+      () =>
+        callLLM(
+          {
+            model,
+            system: [YUNJIAN_PERSONA, SCENE_ADDENDUM[scene], knowledge.promptText]
+              .filter(Boolean)
+              .join('\n'),
+            messages: [...messages.slice(0, -1), { role: 'user', content }],
+            maxOutputTokens: 650,
+            maxRetries: 0,
+            abortSignal: AbortSignal.any([req.signal, AbortSignal.timeout(25000)]),
+          },
+          'yunjian-chat',
+          undefined,
+          thinkingConfig ?? { mode: 'disabled', enabled: false },
+          { serverManaged },
+        ),
     );
 
     const text = result.text.trim();

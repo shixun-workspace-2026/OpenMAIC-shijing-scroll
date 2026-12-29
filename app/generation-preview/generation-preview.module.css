@@ -155,7 +155,7 @@
   text-decoration: underline;
 }
 .verses {
-  font: 400 1rem/2.05 var(--font-display);
+  font: 400 1.12rem/2.05 var(--font-display);
   overflow-wrap: anywhere;
 }
 .verses p {
@@ -907,7 +907,7 @@
     padding-inline: max(72px, calc((100% - 1440px) / 2));
   }
   .layout.production {
-    grid-template-columns: minmax(240px, 0.85fr) minmax(0, 1.85fr) minmax(276px, 0.9fr);
+    grid-template-columns: minmax(290px, 0.98fr) minmax(0, 1.75fr) minmax(276px, 0.88fr);
     align-items: start;
   }
   .production > .context {

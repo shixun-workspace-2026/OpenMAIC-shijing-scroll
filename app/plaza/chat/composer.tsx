@@ -19,12 +19,10 @@ import {
   ImagePlus,
   LoaderCircle,
   Mic,
-  Phone,
   RefreshCw,
   Send,
   Smile,
   Square,
-  Video,
   X,
 } from 'lucide-react';
 import { CHAT_FUNCTIONS, chatMentionAt, readChatShare, writeChatShare, type ChatShareCard, type ChatShareKind } from '@/lib/poetry/chat-share';
@@ -61,8 +59,6 @@ export function Composer({
   quote = null,
   onClearQuote = () => {},
   onError = () => {},
-  canCall,
-  onDial,
 }: {
   delivery: ReturnType<typeof useRoomDelivery>;
   editor: RefObject<HTMLTextAreaElement | null>;
@@ -74,8 +70,6 @@ export function Composer({
   quote?: ActiveQuote | null;
   onClearQuote?: () => void;
   onError?: (msg: string) => void;
-  canCall?: boolean;
-  onDial?: (mode: 'audio' | 'video') => void;
 }) {
   const [panel, setPanel] = useState<'none' | 'stickers'>('none');
   const [uploadingMedia, setUploadingMedia] = useState(false);
@@ -513,31 +507,6 @@ export function Composer({
             <BookOpen size={18} />
           </button>
         </div>
-
-        {canCall && onDial && (
-          <div className={styles.composeCallTools}>
-            <button
-              type="button"
-              className={styles.toolIconBtn}
-              title="语音通话"
-              aria-label="工具栏语音通话"
-              disabled={locked || muted || recording}
-              onClick={() => onDial('audio')}
-            >
-              <Phone size={17} />
-            </button>
-            <button
-              type="button"
-              className={styles.toolIconBtn}
-              title="视频通话"
-              aria-label="工具栏视频通话"
-              disabled={locked || muted || recording}
-              onClick={() => onDial('video')}
-            >
-              <Video size={17} />
-            </button>
-          </div>
-        )}
       </div>
 
       {/* Active Quote Preview Banner (WeChat-style) */}

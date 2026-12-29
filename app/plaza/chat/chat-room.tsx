@@ -8,7 +8,6 @@ import {
   MessageCircle,
   MoreHorizontal,
   Pencil,
-  Phone,
   Pin,
   PinOff,
   Search,
@@ -16,7 +15,6 @@ import {
   UserPen,
   UserPlus,
   Users,
-  Video,
   X,
 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
@@ -39,9 +37,7 @@ import { buildProfileTraits } from '@/lib/poetry/user-profile';
 import { normalizeLearnerAvatar } from '@/lib/poetry/yunjian';
 import { useShijingAuth } from '@/lib/store/shijing-auth';
 import type { ChatContact, ChatMessage, ChatPerson, SocialSnapshot } from '@/lib/poetry/social-types';
-import { CallCard } from './call-card';
 import { socialPost, socialRequest } from './social-client';
-import { usePeerCall } from './use-peer-call';
 import styles from './chat.module.css';
 
 function clock(date: string) {
@@ -87,7 +83,7 @@ export function ChatRoom() {
         <section className={styles.signedOut}>
           <div>
             <h2>海内存知己，天涯若比邻。</h2>
-            <p>在群聊中共赏一首诗，或凭诗号结识同好，支持私聊、发图、语音条与实时音视频通话。</p>
+            <p>在群聊中共赏一首诗，或凭诗号结识同好，支持私聊、发图、语音条与古诗卡片。</p>
             <div className={styles.guestSampleBox} aria-label="旁听雅集示例">
               <span className={styles.guestSampleTag}>旁听雅集 · 广场群聊一瞥</span>
               <p>
@@ -347,15 +343,6 @@ function ChatWorkspace({ id }: { id: string }) {
     };
   }, [markRead]);
 
-  const previousCall = useRef<SocialSnapshot['call']>(null);
-  useEffect(() => {
-    const previous = previousCall.current;
-    previousCall.current = snapshot.call;
-    if (previous && !snapshot.call)
-      setNotice(previous.status === 'accepted' ? '通话已结束。' : '通话未接通。');
-  }, [snapshot.call]);
-  const call = usePeerCall(snapshot.call, refresh, setError);
-
   async function change(data: Record<string, unknown>, success?: string) {
     if (busy.current) return false;
     busy.current = true;
@@ -490,28 +477,6 @@ function ChatWorkspace({ id }: { id: string }) {
               )}
               <button
                 type="button"
-                disabled={call.busy || !!snapshot.call || !!snapshot.mutedUntil}
-                onClick={() => {
-                  const targetId = target.id;
-                  choose(targetId);
-                  void call.dial(targetId, 'audio');
-                }}
-              >
-                <Phone size={14} /> 语音
-              </button>
-              <button
-                type="button"
-                disabled={call.busy || !!snapshot.call || !!snapshot.mutedUntil}
-                onClick={() => {
-                  const targetId = target.id;
-                  choose(targetId);
-                  void call.dial(targetId, 'video');
-                }}
-              >
-                <Video size={14} /> 视频
-              </button>
-              <button
-                type="button"
                 title={isPinned ? '取消置顶' : '置顶聊天'}
                 onClick={() =>
                   void change(
@@ -638,7 +603,7 @@ function ChatWorkspace({ id }: { id: string }) {
   }
 
   return (
-    <div className={styles.workspace} data-directory={directory && !snapshot.call && !call.busy}>
+    <div className={styles.workspace} data-directory={directory}>
       <aside className={styles.contacts} aria-label="会话与通讯录">
         {/* Logged-in user mini card with immutable poetryCode */}
         {currentUser && (
@@ -911,7 +876,7 @@ function ChatWorkspace({ id }: { id: string }) {
 
             {filteredChats.length === 0 && acceptedContacts.length === 0 && (
               <p className={styles.empty}>
-                输入诗号、昵称或用户名添加诗友，互为好友后即可私聊、发图、发语音条和音视频通话。
+                输入诗号、昵称或用户名添加诗友，互为好友后即可私聊、发图、发语音条与分享古诗。
               </p>
             )}
             {filteredChats.map((item) => {
@@ -1083,7 +1048,7 @@ function ChatWorkspace({ id }: { id: string }) {
             </button>
             <h2>
               诗友资料
-              <small>通讯录详情 · 支持设置备注、置顶与音视频通话</small>
+              <small>通讯录详情 · 支持设置备注与置顶会话</small>
             </h2>
           </div>
           <div className={styles.profileDetailBody}>
@@ -1169,7 +1134,6 @@ function ChatWorkspace({ id }: { id: string }) {
                 setReporting(null);
                 setDirectory(true);
               }}
-              disabled={!!snapshot.call || call.busy}
             >
               <ArrowLeft size={16} />
               会话
@@ -1220,24 +1184,6 @@ function ChatWorkspace({ id }: { id: string }) {
               <div className={styles.actions}>
                 <button
                   type="button"
-                  aria-label="语音通话"
-                  disabled={call.busy || !!snapshot.call || !!snapshot.mutedUntil}
-                  onClick={() => void call.dial(contact.id, 'audio')}
-                >
-                  <Phone size={16} />
-                  语音通话
-                </button>
-                <button
-                  type="button"
-                  aria-label="视频通话"
-                  disabled={call.busy || !!snapshot.call || !!snapshot.mutedUntil}
-                  onClick={() => void call.dial(contact.id, 'video')}
-                >
-                  <Video size={16} />
-                  视频通话
-                </button>
-                <button
-                  type="button"
                   aria-label="聊天设置与名片"
                   title="聊天设置与诗友名片"
                   onClick={() => {
@@ -1252,13 +1198,7 @@ function ChatWorkspace({ id }: { id: string }) {
             )}
           </div>
 
-          {call.busy && !snapshot.call && (
-            <p className={styles.notice} role="status">
-              正在准备设备，请允许访问麦克风或摄像头…
-            </p>
-          )}
           {connectionWarning}
-          {snapshot.call && <CallCard call={snapshot.call} controls={call} />}
           {error && (
             <p className={styles.error} role="alert">
               {error}
@@ -1411,8 +1351,6 @@ function ChatWorkspace({ id }: { id: string }) {
             quote={activeQuote}
             onClearQuote={() => setActiveQuote(null)}
             onError={setError}
-            canCall={Boolean(contact) && !call.busy && !snapshot.call}
-            onDial={contact ? (m) => void call.dial(contact.id, m) : undefined}
             locked={(!!snapshot.viewerId && snapshot.viewerId !== id) || (!!room && !contact)}
             onSent={(sticker) => {
               pin.current = true;

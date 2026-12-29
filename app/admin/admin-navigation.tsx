@@ -11,6 +11,7 @@ const links = [
   { href: '/admin/social', label: '聊天管理' },
   { href: '/admin/geography', label: '舆图配图管理' },
   { href: '/admin/ai-logs', label: 'AI 对话日志' },
+  { href: '/admin/observability', label: '系统监控' },
 ] as const;
 
 export function AdminNavigation() {

@@ -2,16 +2,17 @@
   margin-top: 16px;
   padding-top: 14px;
   border-top: 1px solid rgba(139, 118, 92, 0.22);
+  font-family: var(--shijing-serif, 'Noto Serif SC', 'Songti SC', serif);
 }
 
 .compact {
-  margin-top: 12px;
+  margin-top: 14px;
   padding-top: 12px;
 }
 
 .loadingHint {
   margin: 0;
-  font-size: 12px;
+  font-size: 13.5px;
   color: #6e6357;
 }
 
@@ -19,27 +20,28 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 
 .tag {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: 999px;
   border: 1px solid rgba(47, 94, 71, 0.22);
   background: rgba(47, 94, 71, 0.06);
   color: #2f5e47;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
 }
 
 .tabBar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
   border-bottom: 1px solid rgba(139, 118, 92, 0.22);
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 
 .tabBtn {
@@ -47,9 +49,9 @@
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
-  padding: 5px 10px 7px;
+  padding: 6px 9px 8px;
   margin-bottom: -1px;
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 500;
   color: #6b6156;
   cursor: pointer;
@@ -67,9 +69,28 @@
   font-weight: 600;
 }
 
+.expandLink {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 2px 6px;
+  font-size: 12px;
+  color: #2f5e47;
+  text-decoration: none;
+  white-space: nowrap;
+  opacity: 0.88;
+}
+
+.expandLink:hover {
+  opacity: 1;
+  text-decoration: underline;
+}
+
 .body {
-  font-size: 12.5px;
-  line-height: 1.72;
+  font-size: 14.5px;
+  line-height: 1.85;
+  letter-spacing: 0.02em;
   color: #2c2720;
 }
 
@@ -123,11 +144,11 @@
   align-items: center;
   gap: 4px;
   align-self: flex-start;
-  padding: 3px 0;
+  padding: 4px 0;
   border: 0;
   background: transparent;
   color: #2f5e47;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   cursor: pointer;
 }
@@ -139,7 +160,7 @@
 .poetWrap {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 9px;
 }
 
 .poetHeader {
@@ -151,12 +172,12 @@
 
 .poetName {
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: 15px;
   color: #23201b;
 }
 
 .poetCount {
-  font-size: 11px;
+  font-size: 12px;
   color: #6e6357;
 }
 
@@ -165,12 +186,12 @@
   align-items: center;
   gap: 5px;
   align-self: flex-start;
-  padding: 4px 10px;
+  padding: 5px 11px;
   border-radius: 999px;
   border: 1px solid rgba(47, 94, 71, 0.28);
   background: rgba(47, 94, 71, 0.06);
   color: #2f5e47;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
@@ -179,6 +200,29 @@
 .poetLink:hover {
   background: rgba(47, 94, 71, 0.12);
   text-decoration: none;
+}
+
+/* Large font mode synced with classroom drawer A+ toggle */
+.panel.large .tag {
+  font-size: 13px;
+}
+
+.panel.large .tabBtn {
+  font-size: 15.5px;
+}
+
+.panel.large .body {
+  font-size: 16.5px;
+  line-height: 1.92;
+}
+
+.panel.large .poetName {
+  font-size: 16.5px;
+}
+
+.panel.large .moreBtn,
+.panel.large .poetLink {
+  font-size: 14px;
 }
 
 /* Standalone poem reading leaf variant: seamless Song-edition Xuan paper typography. */

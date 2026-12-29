@@ -135,16 +135,37 @@ export async function generateVideoStep(
       `aspect=${options.aspectRatio ?? 'auto'}, resolution=${options.resolution ?? 'auto'}`,
   );
 
+  const startedAt = Date.now();
   const config = withVideoProviderFetch({ providerId, apiKey, baseUrl, model }, managed);
-  const result =
-    onProviderTask || resume
-      ? await generateVideo(config, options, {
-          onSubmitted: onProviderTask
-            ? (taskId) => onProviderTask({ taskId, providerId, model, endpoint })
-            : undefined,
-          resumeTaskId: resume?.taskId,
-        })
-      : await generateVideo(config, options);
+  let result;
+  try {
+    result =
+      onProviderTask || resume
+        ? await generateVideo(config, options, {
+            onSubmitted: onProviderTask
+              ? (taskId) => onProviderTask({ taskId, providerId, model, endpoint })
+              : undefined,
+            resumeTaskId: resume?.taskId,
+          })
+        : await generateVideo(config, options);
+  } catch (error) {
+    void import('@/lib/server/observability')
+      .then(({ recordObservabilitySpan }) =>
+        recordObservabilitySpan({
+          kind: 'video',
+          source: 'video-step',
+          name: `video:${model || providerId}`,
+          provider: providerId,
+          model: model || providerId,
+          status: 'error',
+          latencyMs: Date.now() - startedAt,
+          errorCode: error instanceof Error ? error.name : 'VideoError',
+          errorMessage: error instanceof Error ? error.message : String(error),
+        }),
+      )
+      .catch(() => {});
+    throw error;
+  }
 
   ctx.log.info(
     `Video generated: url=${result.url ? 'yes' : 'no'}, ${result.width}x${result.height}, ${result.duration}s`,
@@ -156,6 +177,8 @@ export async function generateVideoStep(
     providerId,
     modelId: model,
     quantity: result.duration,
+    latencyMs: Date.now() - startedAt,
+    source: 'video-step',
   });
 
   return result;

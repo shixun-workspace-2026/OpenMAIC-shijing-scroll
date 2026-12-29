@@ -5,6 +5,7 @@ import { isProviderKeyRequired } from '@/lib/ai/providers';
 import { createLogger } from '@/lib/logger';
 import type { AiChatEvidenceItem } from '@/lib/poetry/ai-chat-logs';
 import { createAiTraceId, inferAiReplyStatus, recordAiChatLog } from '@/lib/server/ai-chat-logs';
+import { runWithObservabilityContext } from '@/lib/server/observability-context';
 import { apiError, apiSuccess } from '@/lib/server/api-response';
 import { resolveRequestOwner } from '@/lib/server/identity/resolve';
 import { resolveModelFromRequest } from '@/lib/server/resolve-model';
@@ -109,19 +110,23 @@ export async function answerMotuanChat(req: NextRequest, input: unknown) {
       hasYunjianHandoff: parsed.data.hasYunjianHandoff,
     });
 
-    const result = await callLLM(
-      {
-        model,
-        system: systemPrompt,
-        messages: parsed.data.messages,
-        maxOutputTokens: 280,
-        maxRetries: 0,
-        abortSignal: AbortSignal.any([req.signal, AbortSignal.timeout(20000)]),
-      },
-      'motuan-chat',
-      undefined,
-      thinkingConfig ?? { mode: 'disabled', enabled: false },
-      { serverManaged },
+    const result = await runWithObservabilityContext(
+      { traceId, ownerId, route: 'motuan-chat', agent: 'motuan' },
+      () =>
+        callLLM(
+          {
+            model,
+            system: systemPrompt,
+            messages: parsed.data.messages,
+            maxOutputTokens: 280,
+            maxRetries: 0,
+            abortSignal: AbortSignal.any([req.signal, AbortSignal.timeout(20000)]),
+          },
+          'motuan-chat',
+          undefined,
+          thinkingConfig ?? { mode: 'disabled', enabled: false },
+          { serverManaged },
+        ),
     );
 
     const text = result.text.trim();

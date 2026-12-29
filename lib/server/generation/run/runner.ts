@@ -10,6 +10,7 @@
  * its own count.
  */
 import { ModelAuthorizationError } from '@/lib/server/model-config/model-authorization';
+import { runWithObservabilityContext } from '@/lib/server/observability-context';
 import { randomUUID } from 'node:crypto';
 
 import { createLogger } from '@/lib/logger';
@@ -89,13 +90,22 @@ export async function runClaimedGenerationRun(
   }, heartbeatIntervalMs);
   heartbeat.unref?.();
   try {
-    return await executeGenerationRun(claim, {
-      services,
-      signal: abort.signal,
-      onLeaseReleased: () => {
-        released = true;
+    return await runWithObservabilityContext(
+      {
+        traceId: claim.run.id,
+        runId: claim.run.id,
+        ownerId: claim.run.ownerId,
+        route: 'generation-runner',
       },
-    });
+      () =>
+        executeGenerationRun(claim, {
+          services,
+          signal: abort.signal,
+          onLeaseReleased: () => {
+            released = true;
+          },
+        }),
+    );
   } catch (error) {
     if (!(error instanceof ModelAuthorizationError)) throw error;
     return await refuseGenerationRunExecution(claim.lease, {

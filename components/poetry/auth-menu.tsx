@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { AccountSecurity } from './account-security';
 import { toast } from 'sonner';
+import { safeCopyText } from '@/lib/utils/clipboard';
 import { normalizeLearnerAvatar, SCHOLAR_USER_AVATAR } from '@/lib/poetry/yunjian';
 import { useShijingAuth } from '@/lib/store/shijing-auth';
 import { SHIJING_SUPPORT_EMAIL, SHIJING_PASSWORD_RESET_MAILTO } from '@/lib/poetry/support';
@@ -573,10 +574,9 @@ export function ShijingAuthMenu({
                           <button
                             type="button"
                             onClick={async () => {
-                              try {
-                                await navigator.clipboard.writeText(SHIJING_SUPPORT_EMAIL);
+                              if (await safeCopyText(SHIJING_SUPPORT_EMAIL)) {
                                 toast.success('管理员邮箱已复制');
-                              } catch {
+                              } else {
                                 toast.error('复制未成功，请选中上方邮箱手动复制。');
                               }
                             }}

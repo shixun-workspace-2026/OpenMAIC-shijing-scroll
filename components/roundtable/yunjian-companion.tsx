@@ -4,7 +4,7 @@ import { AiEvidenceDrawer } from '@/components/poetry/ai-evidence-drawer';
 import type { AiChatEvidenceItem } from '@/lib/poetry/ai-chat-logs';
 
 import Link from 'next/link';
-import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { ChevronLeft, ChevronRight, Compass, Repeat2, X } from 'lucide-react';
 import { nanoid } from 'nanoid';
 import remarkCjkFriendly from 'remark-cjk-friendly';
@@ -30,11 +30,28 @@ import type { ChatSession } from '@/lib/types/chat';
 import styles from './yunjian-companion.module.css';
 
 const DOCK_KEY = 'openmaic.yunjian.docked';
+const EDGE_DOCK_KEY = 'openmaic.yunjian.edgeDock';
+const EDGE_THRESHOLD = 32;
+type EdgeDock = { side: 'left' | 'right'; vertical: number };
+
+function readEdgeDock(): EdgeDock | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(EDGE_DOCK_KEY) ?? 'null');
+    if ((value?.side === 'left' || value?.side === 'right') && Number.isFinite(value.vertical)) {
+      return { side: value.side, vertical: Math.max(0, Math.min(1, value.vertical)) };
+    }
+  } catch {
+    // Position storage is optional.
+  }
+  return null;
+}
 const WIDE_BREAKPOINT = 1100;
 const QUESTION_LIMIT = 1200;
 const REMARK_PLUGINS = [remarkCjkFriendly, ...Object.values(defaultRemarkPlugins)];
 const TEXT_ONLY_EXCLUSIONS = ['img'];
 const VIDEO_STATES: YunjianVideoState[] = ['idle', 'lecturing', 'annotating'];
+/** Track personas whose secondary action loops have already been warmed in this tab. */
+const warmedPersonaVideos = new Set<YunjianPersona>();
 
 type Message = ChatSession['messages'][number];
 
@@ -153,7 +170,9 @@ export function YunjianCompanion({
   const [isWide, setIsWide] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [userDocked, setUserDocked] = useState(false);
+  const [edgeDock, setEdgeDock] = useState<EdgeDock | null>(null);
   const [persona, setPersona] = useState<YunjianPersona>('female');
+  const [secondaryVideosWarmed, setSecondaryVideosWarmed] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [question, setQuestion] = useState('');
   const [pending, setPending] = useState<string | null>(null);
@@ -166,6 +185,7 @@ export function YunjianCompanion({
   const standeeRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const edgeRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const messagesRef = useRef<HTMLDivElement>(null);
   const requestRef = useRef<AbortController | null>(null);
@@ -174,18 +194,44 @@ export function YunjianCompanion({
   const onOpenRef = useRef(onOpen);
   onOpenRef.current = onOpen;
 
+  const changeEdgeDock = (next: EdgeDock | null) => {
+    setEdgeDock(next);
+    try {
+      if (next) localStorage.setItem(EDGE_DOCK_KEY, JSON.stringify(next));
+      else localStorage.removeItem(EDGE_DOCK_KEY);
+    } catch {
+      // Keep the in-memory preference when storage is unavailable.
+    }
+  };
+
   const standeeDrag = useDraggableOffset({
     containerRef: rootRef,
     targetRef: standeeRef,
     storageKey: 'openmaic.yunjian.standee.offset',
     margin: 12,
     ignoreSelector: 'a, [data-no-drag="true"]',
+    onDragRelease: (event) => {
+      const rect = rootRef.current?.getBoundingClientRect();
+      if (!rect || rect.width <= 0 || rect.height <= 0) return;
+      const left = event.clientX - rect.left;
+      const right = rect.right - event.clientX;
+      if (Math.min(left, right) > EDGE_THRESHOLD) return;
+      changeEdgeDock({
+        side: left <= right ? 'left' : 'right',
+        vertical: Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height)),
+      });
+      setPanelOpen(false);
+      window.requestAnimationFrame(() => edgeRef.current?.focus({ preventScroll: true }));
+    },
   });
 
   useEffect(() => {
     setMounted(true);
     setUserDocked(readDockedPreference());
-    setPersona(readYunjianPersona());
+    setEdgeDock(readEdgeDock());
+    const initialPersona = readYunjianPersona();
+    setPersona(initialPersona);
+    setSecondaryVideosWarmed(warmedPersonaVideos.has(initialPersona));
     const updateWidth = () => setIsWide(window.innerWidth >= WIDE_BREAKPOINT);
     updateWidth();
     window.addEventListener('resize', updateWidth);
@@ -254,13 +300,31 @@ export function YunjianCompanion({
         el.pause();
       }
     }
-  }, [mounted, compact, reducedMotion, activeState, persona, personaProfile.idleLoopStartSec]);
+  }, [mounted, compact, reducedMotion, activeState, persona, personaProfile.idleLoopStartSec, edgeDock]);
+
+  // Warm inactive pose videos (lecturing / annotating) only after the active pose is ready
+  // or the page becomes idle, so first paint does not contend for ~11.8 MB at once.
+  useEffect(() => {
+    if (!mounted || compact || reducedMotion) return;
+    if (warmedPersonaVideos.has(persona)) {
+      setSecondaryVideosWarmed(true);
+      return;
+    }
+    setSecondaryVideosWarmed(false);
+    const warm = () => {
+      warmedPersonaVideos.add(persona);
+      setSecondaryVideosWarmed(true);
+    };
+    const timer = window.setTimeout(warm, 1800);
+    return () => window.clearTimeout(timer);
+  }, [mounted, compact, reducedMotion, persona]);
 
   const activeVideo = personaProfile.videos[activeState];
   const togglePersona = () => {
     const next: YunjianPersona = persona === 'female' ? 'male' : 'female';
     idleIntroPlayedRef.current = false;
     setPersona(next);
+    setSecondaryVideosWarmed(warmedPersonaVideos.has(next));
     writeYunjianPersona(next);
   };
   const subtitle = pending
@@ -278,7 +342,7 @@ export function YunjianCompanion({
 
   const closePanel = () => {
     setPanelOpen(false);
-    triggerRef.current?.focus();
+    (edgeDock ? edgeRef.current : triggerRef.current)?.focus();
   };
 
   const togglePanel = () => {
@@ -334,7 +398,7 @@ export function YunjianCompanion({
 
     const updatePanelPosition = () => {
       const container = rootRef.current?.getBoundingClientRect();
-      const anchor = standeeRef.current?.getBoundingClientRect();
+      const anchor = (edgeDock ? edgeRef.current : standeeRef.current)?.getBoundingClientRect();
       const panel = panelRef.current?.getBoundingClientRect();
       if (!container || !anchor || !panel || container.width <= 0 || container.height <= 0) return;
 
@@ -346,9 +410,9 @@ export function YunjianCompanion({
           anchor,
           panel,
           preferSide,
-          compact,
+          compact: !edgeDock && compact,
           gap: 12,
-          margin: 12,
+          margin: 0,
         }),
       );
     };
@@ -359,13 +423,14 @@ export function YunjianCompanion({
     if (observer) {
       if (rootRef.current) observer.observe(rootRef.current);
       if (standeeRef.current) observer.observe(standeeRef.current);
+      if (edgeRef.current) observer.observe(edgeRef.current);
       if (panelRef.current) observer.observe(panelRef.current);
     }
     return () => {
       window.removeEventListener('resize', updatePanelPosition);
       observer?.disconnect();
     };
-  }, [panelOpen, mounted, compact, standeeDrag.offset.x, standeeDrag.offset.y]);
+  }, [panelOpen, mounted, compact, edgeDock, standeeDrag.offset.x, standeeDrag.offset.y]);
 
   const sendQuestion = async (overrideText?: string) => {
     const text = (overrideText ?? question).trim();
@@ -445,12 +510,31 @@ export function YunjianCompanion({
 
   return (
     <div ref={rootRef} className={styles.root} lang="zh-CN" data-yunjian-present="true">
-      {!compact ? (
+      {edgeDock ? (
+        <button
+          ref={edgeRef}
+          type="button"
+          className={styles.edgeTab}
+          data-edge={edgeDock.side}
+          style={{ '--yj-edge-y': `${edgeDock.vertical * 100}%` } as CSSProperties}
+          aria-label={`恢复${YUNJIAN_NAME}`}
+          title={`恢复${YUNJIAN_NAME}`}
+          onClick={() => {
+            standeeDrag.consumeDragClick();
+            standeeDrag.reset();
+            changeEdgeDock(null);
+            window.requestAnimationFrame(() => triggerRef.current?.focus({ preventScroll: true }));
+          }}
+        >
+          {edgeDock.side === 'left' ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+        </button>
+      ) : !compact ? (
         <div
           ref={standeeRef}
           className={styles.standee}
           data-dragging={standeeDrag.dragging ? 'true' : 'false'}
           onPointerDown={standeeDrag.onPointerDown}
+          onDragStart={(event) => event.preventDefault()}
           onDoubleClick={standeeDrag.reset}
           style={{
             right: `${16 - standeeDrag.offset.x}px`,
@@ -464,7 +548,7 @@ export function YunjianCompanion({
             aria-label={`向${YUNJIAN_NAME}问诗：${activeVideo.alt}`}
             aria-expanded={panelOpen}
             aria-controls={panelOpen ? dialogId : undefined}
-            title={panelOpen ? '收起问诗笺' : '点击向云间先生问诗'}
+            title={panelOpen ? '收起问诗笺；拖到左右边缘隐藏' : '点击向云间先生问诗；拖到左右边缘隐藏'}
             onClick={() => {
               if (standeeDrag.consumeDragClick()) return;
               togglePanel();
@@ -491,8 +575,16 @@ export function YunjianCompanion({
                     loop={useNativeLoop}
                     muted
                     playsInline
-                    preload="auto"
+                    preload={isActive || secondaryVideosWarmed ? 'auto' : 'none'}
                     disablePictureInPicture
+                    onCanPlay={
+                      isActive && !secondaryVideosWarmed
+                        ? () => {
+                            warmedPersonaVideos.add(persona);
+                            setSecondaryVideosWarmed(true);
+                          }
+                        : undefined
+                    }
                     onTimeUpdate={
                       isIdle && loopStart > 0
                         ? (e) => {
@@ -573,6 +665,7 @@ export function YunjianCompanion({
           className={styles.dockedWrap}
           data-dragging={standeeDrag.dragging ? 'true' : 'false'}
           onPointerDown={standeeDrag.onPointerDown}
+          onDragStart={(event) => event.preventDefault()}
           onDoubleClick={standeeDrag.reset}
           style={{
             right: `${16 - standeeDrag.offset.x}px`,
@@ -595,6 +688,7 @@ export function YunjianCompanion({
             ref={triggerRef}
             type="button"
             className={styles.dockedButton}
+            title="点击问诗；拖到左右边缘隐藏"
             aria-label={`向${YUNJIAN_NAME}问诗`}
             aria-expanded={panelOpen}
             aria-controls={panelOpen ? dialogId : undefined}
@@ -605,6 +699,7 @@ export function YunjianCompanion({
           >
             <img
               src={personaProfile.avatar}
+              draggable={false}
               alt=""
               aria-hidden="true"
               className={styles.dockedAvatar}

@@ -21,6 +21,7 @@ import {
 import styles from './study-notes.module.css';
 import { notebookExcerptPresentation } from '@/lib/poetry/notebook-excerpt-presentation';
 import { createGeographySectionHeading } from '../geography-section-heading';
+import { safeRandomUUID } from '@/lib/utils/random-uuid';
 
 /** ProseMirror splits the current paragraph so the source lands at the cursor. */
 export function insertNotebookExcerpt(state: EditorState, source: NotebookSource) {
@@ -338,7 +339,7 @@ export function NotebookEditor({
           setUploadError('请使用 5MB 以内的 PNG、JPG、WebP 或 GIF 图片。');
           continue;
         }
-        const token = crypto.randomUUID(),
+        const token = safeRandomUUID(),
           controller = new AbortController();
         uploads.add(controller);
         setUploadCount(uploads.size);

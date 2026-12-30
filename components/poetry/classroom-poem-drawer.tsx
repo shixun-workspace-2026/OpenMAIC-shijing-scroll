@@ -5,10 +5,21 @@ import { ChevronLeft, ChevronRight, Compass, ExternalLink } from 'lucide-react';
 import type { PPTTextElement } from '@openmaic/dsl';
 import type { Scene } from '@/lib/types/stage';
 import { poems as catalogPoems } from '@/lib/poetry/catalog';
-import { buildPoetryMapHref } from '@/lib/poetry/geo-gazetteer';
-import { currentClassroomVerses, verseHasGeography } from '@/lib/poetry/classroom-geography';
+import {
+  FEATURED_GEO_POEMS,
+  buildPoetryMapHref,
+  type PoetryGeographyAnalysis,
+} from '@/lib/poetry/geo-gazetteer';
+import { currentClassroomVerses, resolveMapVerse } from '@/lib/poetry/classroom-geography';
+import {
+  preparePoemGeography,
+  resolveVerseGeographyAction,
+  type VerseGeographyAction,
+} from '@/lib/poetry/poem-geography';
+import { WENGUANJUN_GEOGRAPHY } from '@/lib/poetry/poem-geography-curated';
+import { canonicalPoemNoteKey } from '@/lib/poetry/poem-note-key';
 import { poetBioHref } from '@/lib/poetry/author-types';
-import type { PoetryFilmManifest } from '@/lib/poetry/film';
+import { isPlaceholderAuthorSubtitle, type PoetryFilmManifest } from '@/lib/poetry/film';
 import type { LibraryPoem, PoetrySearchResult } from '@/lib/poetry/library-types';
 import { PoetryCompanionPanel } from './poetry-companion-panel';
 import styles from './classroom-poem-drawer.module.css';
@@ -23,8 +34,43 @@ import actionStyles from './study-notes/sentence-actions.module.css';
 
 const DRAWER_OPEN_KEY = 'shijing_classroom_poem_drawer_open_v1';
 const DRAWER_LARGE_KEY = 'shijing_classroom_poem_drawer_large_v1';
+const POEM_GEOGRAPHY_CACHE_MAX = 64;
+const POEM_GEOGRAPHY_CACHE = new Map<string, PoetryGeographyAnalysis | null>();
+const POEM_GEOGRAPHY_INFLIGHT = new Map<string, Promise<PoetryGeographyAnalysis | null>>();
+
+const LOCAL_CURATED_GEO_POEMS: readonly PoetryGeographyAnalysis[] = [
+  WENGUANJUN_GEOGRAPHY,
+  ...FEATURED_GEO_POEMS,
+];
+
+function matchLocalPoemGeographyEdition(
+  poem: ResolvedClassroomPoem,
+): PoetryGeographyAnalysis | null {
+  const normTitle = normalizeForMatch(poem.title);
+  if (!normTitle || normTitle === '当前诗词') return null;
+  const normAuthor = normalizeForMatch(poem.author);
+  for (const candidate of LOCAL_CURATED_GEO_POEMS) {
+    if (normalizeForMatch(candidate.poem.title) !== normTitle) continue;
+    const candAuthor = normalizeForMatch(candidate.poem.author);
+    if (normAuthor && candAuthor && normAuthor !== candAuthor) continue;
+    if (poem.verses.length >= 2 && !matchesManifestEdition(candidate.poem.verses, poem.verses)) {
+      continue;
+    }
+    return preparePoemGeography(candidate);
+  }
+  return null;
+}
+
+function writePoemGeographyCache(key: string, analysis: PoetryGeographyAnalysis | null): void {
+  if (POEM_GEOGRAPHY_CACHE.size >= POEM_GEOGRAPHY_CACHE_MAX) {
+    const oldest = POEM_GEOGRAPHY_CACHE.keys().next().value;
+    if (oldest !== undefined) POEM_GEOGRAPHY_CACHE.delete(oldest);
+  }
+  POEM_GEOGRAPHY_CACHE.set(key, analysis);
+}
 
 export interface ResolvedClassroomPoem {
+  readonly poemId?: string;
   readonly title: string;
   readonly author: string;
   readonly dynasty: string;
@@ -160,8 +206,8 @@ function extractLocalPoem(
   const rawSub = (manifest?.subtitle || '').trim();
   let author = '';
   let dynasty = '';
-  if (rawSub && rawSub !== '诗境声画成片') {
-    const dynastyMatch = rawSub.match(/^(唐|宋|元|明|清|五代|先秦|汉末|晋)\s*[·•\s]+(.+)$/);
+  if (rawSub && !isPlaceholderAuthorSubtitle(rawSub, cleanTitle)) {
+    const dynastyMatch = rawSub.match(/^(先秦|两汉|汉末|汉|魏晋|晋|南北朝|隋|唐|五代|宋|北宋|南宋|金|元|明|清)\s*[·•\s]+(.+)$/);
     if (dynastyMatch) {
       dynasty = dynastyMatch[1];
       author = dynastyMatch[2].trim();
@@ -234,6 +280,11 @@ export function ClassroomPoemDrawer({
     readonly forTitle: string;
     readonly poem: ResolvedClassroomPoem;
   } | null>(null);
+  const [enrichmentDoneFor, setEnrichmentDoneFor] = useState<string>('');
+  const [fetchedGeo, setFetchedGeo] = useState<{
+    readonly key: string;
+    readonly analysis: PoetryGeographyAnalysis | null;
+  } | null>(null);
 
   const localPoem = useMemo(
     () => extractLocalPoem(stageTitle, scenes, poetryFilmManifest),
@@ -270,22 +321,37 @@ export function ClassroomPoemDrawer({
     if (isAlreadyCurated) return;
 
     const controller = new AbortController();
+    const fetchSearch = async (q: string): Promise<PoetrySearchResult | null> => {
+      const res = await fetch(`/api/poetry?q=${encodeURIComponent(q)}&page=1`, {
+        signal: controller.signal,
+      });
+      if (!res.ok) return null;
+      return (await res.json()) as PoetrySearchResult;
+    };
+
     const query = localPoem.author ? `${title} ${localPoem.author}` : title;
 
-    void fetch(`/api/poetry?q=${encodeURIComponent(query)}&page=1`, {
-      signal: controller.signal,
-    })
-      .then(async (res) => {
-        if (!res.ok) return null;
-        return (await res.json()) as PoetrySearchResult;
-      })
-      .then(async (search) => {
-        if (!search || controller.signal.aborted) return;
+    void fetchSearch(query)
+      .then(async (firstSearch) => {
+        if (controller.signal.aborted) return;
         const normTitle = normalizeForMatch(title);
+        let search = firstSearch;
+        let candidates = (search?.poems ?? []).filter(
+          (p) => normalizeForMatch(p.title) === normTitle,
+        );
+        // If author hint was noisy or mismatched, fall back to title-only search and disambiguate by verses.
+        if (candidates.length === 0 && localPoem.author) {
+          search = await fetchSearch(title);
+          if (controller.signal.aborted) return;
+          candidates = (search?.poems ?? []).filter(
+            (p) => normalizeForMatch(p.title) === normTitle,
+          );
+        }
+        if (candidates.length === 0) return;
+
         const localVerseNorms = localPoem.verses.map(normalizeForMatch).filter(Boolean);
 
         // Pick the exact title match, preferring one whose preview overlaps the classroom's verses
-        const candidates = search.poems.filter((p) => normalizeForMatch(p.title) === normTitle);
         const match =
           candidates.find((c) => {
             const normPreview = normalizeForMatch(c.preview);
@@ -316,6 +382,7 @@ export function ClassroomPoemDrawer({
         setEnriched({
           forTitle: title,
           poem: {
+            ...(shouldUseFullVerses ? { poemId: full.id } : {}),
             title: full.title,
             author: full.author || localPoem.author,
             dynasty: full.dynasty || localPoem.dynasty,
@@ -326,6 +393,11 @@ export function ClassroomPoemDrawer({
       })
       .catch(() => {
         // Keep local extracted poem on network failure
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setEnrichmentDoneFor(title);
+        }
       });
 
     return () => controller.abort();
@@ -340,8 +412,99 @@ export function ClassroomPoemDrawer({
 
   const poem = enriched && enriched.forTitle === localPoem.title ? enriched.poem : localPoem;
 
+  const editionKey = useMemo(
+    () =>
+      poem.poemId
+        ? `id:${poem.poemId}`
+        : canonicalPoemNoteKey({
+            title: poem.title,
+            author: poem.author,
+            verses: poem.verses,
+          }),
+    [poem.poemId, poem.title, poem.author, poem.verses],
+  );
+
+  const localGeoAnalysis = useMemo(() => matchLocalPoemGeographyEdition(poem), [poem]);
+
+  const trimmedLocalTitle = localPoem.title.trim();
+  const needsLibraryEnrichment = Boolean(
+    trimmedLocalTitle &&
+      trimmedLocalTitle !== '当前诗词' &&
+      !catalogPoems.some((p) => p.title === trimmedLocalTitle),
+  );
+  const readyForGeoFetch = !needsLibraryEnrichment || enrichmentDoneFor === trimmedLocalTitle;
+
+  const sharedGeoAnalysis: PoetryGeographyAnalysis | null =
+    localGeoAnalysis ??
+    (fetchedGeo?.key === editionKey
+      ? fetchedGeo.analysis
+      : (POEM_GEOGRAPHY_CACHE.get(editionKey) ?? null));
+
+  useEffect(() => {
+    if (localGeoAnalysis || !readyForGeoFetch) return;
+    const title = poem.title.trim();
+    if (!title || title === '当前诗词' || poem.verses.length === 0) return;
+    if (POEM_GEOGRAPHY_CACHE.has(editionKey)) return;
+
+    let active = true;
+    const existing = POEM_GEOGRAPHY_INFLIGHT.get(editionKey);
+    const request =
+      existing ??
+      (async (): Promise<PoetryGeographyAnalysis | null> => {
+        try {
+          const res = await fetch('/api/poetry/geography', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              ...(poem.poemId ? { poemId: poem.poemId } : {}),
+              query: poem.verses.join(''),
+              title,
+              ...(poem.author ? { author: poem.author } : {}),
+            }),
+          });
+          if (!res.ok) return null;
+          const payload = (await res.json()) as { analysis?: PoetryGeographyAnalysis };
+          if (!payload.analysis) return null;
+          const prepared = preparePoemGeography(payload.analysis);
+          // Guard against homonymous edition mismatch when poemId is absent.
+          if (
+            !poem.poemId &&
+            poem.verses.length >= 2 &&
+            prepared.poem.verses.length > 0 &&
+            !matchesManifestEdition(prepared.poem.verses, poem.verses)
+          ) {
+            return null;
+          }
+          writePoemGeographyCache(editionKey, prepared);
+          return prepared;
+        } catch {
+          return null;
+        } finally {
+          POEM_GEOGRAPHY_INFLIGHT.delete(editionKey);
+        }
+      })();
+
+    if (!existing) {
+      POEM_GEOGRAPHY_INFLIGHT.set(editionKey, request);
+    }
+
+    void request.then((analysis) => {
+      if (active) {
+        setFetchedGeo({ key: editionKey, analysis });
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [editionKey, localGeoAnalysis, poem.author, poem.poemId, poem.title, poem.verses, readyForGeoFetch]);
+
+  const lastReportedPoemKeyRef = useRef<string>('');
   useEffect(() => {
     if (poem === enriched?.poem || catalogPoems.some((entry) => entry.title === poem.title)) {
+      const reportKey = `${poem.poemId ?? ''}|${poem.title}|${poem.author}|${poem.dynasty}|${poem.verses.join('\n')}`;
+      if (lastReportedPoemKeyRef.current === reportKey) return;
+      lastReportedPoemKeyRef.current = reportKey;
       onPoemResolved?.(poem);
     }
   }, [poem, enriched, onPoemResolved]);
@@ -417,6 +580,7 @@ export function ClassroomPoemDrawer({
   };
 
   const authorHref = poetBioHref(poem.author, poem.dynasty);
+  const classroomFromPath = returnPath || '/classroom/' + encodeURIComponent(stageId);
   const currentMapVerses = currentClassroomVerses(
     poem.verses,
     mode === 'recitation' ? activeRecitationVerse : activeLectureText,
@@ -424,14 +588,44 @@ export function ClassroomPoemDrawer({
   );
   const mapHrefForVerse = (verse?: string) =>
     buildPoetryMapHref({
+      poemId: poem.poemId,
       query: poem.title,
       title: poem.title,
       author: poem.author,
       verse,
       source: 'poem',
-      from: returnPath || '/classroom/' + encodeURIComponent(stageId),
+      from: classroomFromPath,
     });
-  const mapHref = mapHrefForVerse(currentMapVerses.length === 1 ? currentMapVerses[0] : undefined);
+  const verseActionForLine = (verse: string, indexHint?: number): VerseGeographyAction => {
+    if (!sharedGeoAnalysis) return { kind: 'none' };
+    const resolvedIdx = resolveMapVerse(sharedGeoAnalysis.poem.verses, verse, indexHint);
+    return resolveVerseGeographyAction(sharedGeoAnalysis, resolvedIdx);
+  };
+  const geographyLinkForAction = (
+    action: VerseGeographyAction,
+    verse: string,
+  ): { href: string; label: string; onSelect?: () => void } | undefined => {
+    if (action.kind === 'none') return undefined;
+    if (action.kind === 'region') {
+      return {
+        href: buildPoetryMapHref({
+          placeId: action.regionId,
+          from: classroomFromPath,
+        }),
+        label: action.label,
+        onSelect: onOpenMap,
+      };
+    }
+    return {
+      href: mapHrefForVerse(verse),
+      label: action.label,
+      onSelect: onOpenMap,
+    };
+  };
+  const singleCurrentVerse = currentMapVerses.length === 1 ? currentMapVerses[0] : undefined;
+  const singleCurrentVerseHasGeo =
+    Boolean(singleCurrentVerse) && verseActionForLine(singleCurrentVerse!).kind !== 'none';
+  const mapHref = mapHrefForVerse(singleCurrentVerseHasGeo ? singleCurrentVerse : undefined);
 
   return (
     <aside ref={resizeAnchorRef} style={resizeLayout} className={styles.anchor} data-open={open} aria-label="当前所学诗词原文" lang="zh-CN">
@@ -573,6 +767,7 @@ export function ClassroomPoemDrawer({
                   else if (jumpTarget?.kind === 'scene') onJumpToScene?.(jumpTarget.sceneId);
                 };
                 const className = `${styles.verseLine} ${studyNotes || jumpTarget ? styles.verseClickable : ''} ${active ? styles.verseActive : ''}`;
+                const geoLink = geographyLinkForAction(verseActionForLine(line, idx), line);
                 if (!studyNotes)
                   return (
                     <div key={`${idx}-${line}`}>
@@ -596,15 +791,15 @@ export function ClassroomPoemDrawer({
                           {line}
                         </p>
                       )}
-                      {verseHasGeography(line) && (
+                      {geoLink && (
                         <a
-                          href={mapHrefForVerse(line)}
+                          href={geoLink.href}
                           target="_blank"
                           rel="noopener noreferrer"
-                          onClick={onOpenMap}
+                          onClick={geoLink.onSelect}
                           className={styles.mapLink}
                         >
-                          查看本句地理 ↗
+                          {geoLink.label} ↗
                         </a>
                       )}
                     </div>
@@ -613,11 +808,7 @@ export function ClassroomPoemDrawer({
                   <SentenceActions
                     key={`${idx}-${line}`}
                     label="诗句操作"
-                    geography={
-                      verseHasGeography(line)
-                        ? { href: mapHrefForVerse(line), onSelect: onOpenMap }
-                        : undefined
-                    }
+                    geography={geoLink}
                     count={count}
                     onExcerpt={() =>
                       verseIndex === null
@@ -715,7 +906,7 @@ export function ClassroomPoemDrawer({
               title={`在诗境舆图寻迹《${poem.title}》`}
             >
               <Compass size={11} aria-hidden="true" />
-              {currentMapVerses.length === 1 ? '本句舆图' : '全诗舆图'}
+              {singleCurrentVerseHasGeo ? '本句舆图' : '全诗舆图'}
             </a>
           </div>
         </div>

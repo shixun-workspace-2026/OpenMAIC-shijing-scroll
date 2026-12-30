@@ -52,6 +52,7 @@ function stripToCanonicalChars(text: string): string {
 function cleanSnippet(value: string | undefined, maxLength: number): string {
   if (!value) return '';
   const collapsed = value
+    .replace(/([\p{Script=Han}])[\/／|｜]+(?=[\p{Script=Han}])/gu, '$1')
     .replace(/\s+/g, ' ')
     .replace(/[“”"]/g, '')
     .trim();
@@ -60,76 +61,11 @@ function cleanSnippet(value: string | undefined, maxLength: number): string {
 }
 
 /**
- * Extract explicit slash-marked rhythm hints from `recitationCue` (for example
- * `轻舟／已过／万重山` or `空山/新雨后`) ONLY if the stripped characters match
- * a clause of the canonical poem verbatim.
- */
-function findMatchingSlashRhythm(clause: string, recitationCue: string | undefined): string | null {
-  if (!recitationCue || !/[\/／|｜]/.test(recitationCue)) return null;
-  const targetChars = stripToCanonicalChars(clause);
-  if (targetChars.length < 3) return null;
-
-  const candidates = recitationCue.match(/[\p{Script=Han}]+[\/／|｜][\p{Script=Han}\/／|｜]+/gu);
-  if (!candidates) return null;
-
-  for (const candidate of candidates) {
-    if (stripToCanonicalChars(candidate) === targetChars) {
-      return candidate
-        .replace(/[\/／|｜]+/g, '、')
-        .replace(/^、+|、+$/g, '');
-    }
-  }
-  return null;
-}
-
-/**
- * Apply classical Chinese poetic caesura (顿挫停连) to a single clause.
- * Only inserts `、` at canonical metrical boundaries (五言 2/3, 七言 2/2/3 or 4/3,
- * 四言 2/2, 六言 4/2) when the video shot has room to breathe.
- */
-function applyClauseCaesura(
-  clause: string,
-  msPerChar: number,
-  recitationCue: string | undefined,
-): string {
-  const trimmed = clause.trim();
-  if (!trimmed) return trimmed;
-
-  // Prefer explicit slash rhythm authored in the plan if it matches verbatim.
-  const explicit = findMatchingSlashRhythm(trimmed, recitationCue);
-  if (explicit) return explicit;
-
-  // Only split pure Han-character clauses without existing internal punctuation.
-  if (!/^[\p{Script=Han}]+$/u.test(trimmed)) return trimmed;
-
-  const len = trimmed.length;
-  if (len === 5 && msPerChar >= 310) {
-    // 五言：二三拍（空山、新雨后）
-    return `${trimmed.slice(0, 2)}、${trimmed.slice(2)}`;
-  }
-  if (len === 7 && msPerChar >= 300) {
-    // 七言：宽裕用二二三拍（轻舟、已过、万重山），稍快用四三拍
-    return msPerChar >= 355
-      ? `${trimmed.slice(0, 2)}、${trimmed.slice(2, 4)}、${trimmed.slice(4)}`
-      : `${trimmed.slice(0, 4)}、${trimmed.slice(4)}`;
-  }
-  if (len === 4 && msPerChar >= 410) {
-    // 四言：二二拍
-    return `${trimmed.slice(0, 2)}、${trimmed.slice(2)}`;
-  }
-  if (len === 6 && msPerChar >= 380) {
-    // 六言：四二拍
-    return `${trimmed.slice(0, 4)}、${trimmed.slice(4)}`;
-  }
-  return trimmed;
-}
-
-/**
  * Build the TTS input text from the canonical verse.
  *
- * Invariant: stripping punctuation and whitespace from the output ALWAYS equals
- * stripping punctuation and whitespace from `verseText`, guaranteeing no
- * guidance words can ever leak into spoken output.
+ * Preserves the exact classical poem wording and natural punctuation without
+ * injecting mechanical enumeration pauses (`、` / `……`) that break poetic flow
+ * into staccato word-by-word beats (e.g. unnatural 2/1/2 chops in 5-char lines).
  */
 export function buildRecitationSpokenText(input: {
   readonly verseText: string;
@@ -142,25 +78,13 @@ export function buildRecitationSpokenText(input: {
   const hanCount = countHanChars(canonical);
   if (hanCount === 0) return canonical;
 
-  const targetMs = input.targetDurationMs && input.targetDurationMs > 0 ? input.targetDurationMs : 5000;
-  const msPerChar = targetMs / hanCount;
+  // Collapse extra spacing around CJK punctuation so adjacent couplets flow smoothly.
+  const result = canonical
+    .replace(/\s*([，。！？；：、])\s*/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
 
-  // Split into alternating [clause, delimiter] tokens so original punctuation is preserved.
-  const tokens = canonical.split(/([，。！？；：、,\.!?;:\s]+)/);
-  const transformed = tokens.map((token, idx) => {
-    if (idx % 2 === 1) {
-      // For very spacious shots (e.g. single 5-7 char line over 5s+), soften an internal
-      // comma into an ellipsis breath pause between halves.
-      if (msPerChar >= 560 && token === '，' && idx < tokens.length - 2) {
-        return '……';
-      }
-      return token;
-    }
-    return applyClauseCaesura(token, msPerChar, input.shotRecitationCue);
-  });
-
-  const result = transformed.join('');
-  // Hard safety guard: never allow any character mutation beyond pause punctuation.
+  // Hard safety guard: never allow any character mutation beyond whitespace normalization.
   if (stripToCanonicalChars(result) !== stripToCanonicalChars(canonical)) {
     return canonical;
   }
@@ -197,7 +121,8 @@ function resolveArcDirection(
 }
 
 /**
- * Compute a natural speech rate multiplier in [0.80, 0.96] — avoiding robotic slow-motion.
+ * Compute a natural speech rate multiplier in [0.88, 1.00] — preserving natural
+ * vocal inflection and warmth instead of robotic slow-motion flattening.
  */
 export function computeRecitationSpeed(input: {
   readonly verseText: string;
@@ -213,15 +138,15 @@ export function computeRecitationSpeed(input: {
   const targetMs = input.targetDurationMs && input.targetDurationMs > 0 ? input.targetDurationMs : 5000;
   const msPerChar = targetMs / hanCount;
 
-  let speed = 0.88;
-  if (msPerChar >= 520) speed = 0.83;
-  else if (msPerChar >= 380) speed = 0.86;
-  else if (msPerChar <= 260) speed = 0.94;
+  let speed = 0.94;
+  if (msPerChar >= 520) speed = 0.91;
+  else if (msPerChar >= 380) speed = 0.93;
+  else if (msPerChar <= 260) speed = 0.97;
 
-  if (isBrisk && !isSlow) speed += 0.05;
+  if (isBrisk && !isSlow) speed += 0.04;
   else if (isSlow && !isBrisk) speed -= 0.03;
 
-  return Math.round(Math.min(0.96, Math.max(0.8, speed)) * 100) / 100;
+  return Math.round(Math.min(1.0, Math.max(0.88, speed)) * 100) / 100;
 }
 
 /**
@@ -229,7 +154,7 @@ export function computeRecitationSpeed(input: {
  * that support instruction-driven prosody (e.g. Qwen3-TTS `input.instructions`).
  */
 export function buildRecitationInstructions(input: RecitationDirectionInput): string {
-  const parts: string[] = ['古诗意境朗诵，不要机械播报'];
+  const parts: string[] = ['古诗抒情朗诵，声断气连、语流自然连贯，切忌按字数机械断拍或平淡播报'];
 
   const wholeTone = cleanSnippet(input.poemRecitationDirection, 48);
   if (wholeTone) {
@@ -254,11 +179,11 @@ export function buildRecitationInstructions(input: RecitationDirectionInput): st
   const moodSource = `${input.poemRecitationDirection ?? ''} ${input.shotRecitationCue ?? ''}`;
 
   if (BRISK_MOOD_RE.test(moodSource) && !SLOW_MOOD_RE.test(moodSource)) {
-    parts.push('停连清脆利落，重音轻快明亮，句尾自然上扬留韵');
+    parts.push('音色明亮饱满，轻重起伏灵动，句尾自然扬起留韵');
   } else if (msPerChar >= 420) {
-    parts.push('语速从容舒展，在停顿处留出自然气口，韵脚字略微拉长收音');
+    parts.push('从容深情、气息连贯，按诗意语义自然停连，韵脚字温润轻拖');
   } else {
-    parts.push('注意句内轻重对比与自然气口停连，尾字温润收束');
+    parts.push('句内抑扬轻重层次分明，真挚入画，尾字柔和收束');
   }
 
   return `${parts.join('；')}。`;
@@ -361,7 +286,7 @@ export function buildTitleRecitationPlan(
   return {
     spokenText,
     instructions: `${parts.join('；')}。`,
-    speed: 0.86,
+    speed: 0.92,
   };
 }
 

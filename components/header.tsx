@@ -8,6 +8,7 @@ import { classroomExitLabelKey, exitClassroom } from '@/lib/workbench/classroom-
 import { HeaderControls } from './stage/header-controls';
 import { ClassroomFullHeader } from '@/components/workbench/ClassroomFullHeader';
 import { useStageStore } from '@/lib/store';
+import { ClassroomLectureHeader } from '@/components/poetry/classroom-lecture-header';
 
 export type ClassroomStageViewMode = 'recitation' | 'lecture';
 
@@ -32,6 +33,8 @@ interface HeaderProps {
   readonly headerBadge?: string;
   /** Hide owner-oriented course export/edit actions in shared read-only views. */
   readonly hideCourseActions?: boolean;
+  /** Merge site navigation into the standalone poetry lecture toolbar. */
+  readonly compactLecture?: boolean;
 }
 
 /**
@@ -62,6 +65,7 @@ export function Header({
   backLabel,
   headerBadge,
   hideCourseActions = false,
+  compactLecture = false,
 }: HeaderProps) {
   const { t } = useI18n();
   const router = useRouter();
@@ -88,6 +92,7 @@ export function Header({
         role="tab"
         aria-selected={stageViewMode === 'recitation'}
         data-testid="stage-mode-recitation"
+        aria-label="完整朗诵"
         onClick={() => onStageViewModeChange?.('recitation')}
         className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition-all cursor-pointer ${
           stageViewMode === 'recitation'
@@ -103,6 +108,7 @@ export function Header({
         role="tab"
         aria-selected={stageViewMode === 'lecture'}
         data-testid="stage-mode-lecture"
+        aria-label="课件讲解"
         onClick={() => onStageViewModeChange?.('lecture')}
         className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12.5px] font-medium transition-all cursor-pointer ${
           stageViewMode === 'lecture'
@@ -117,6 +123,34 @@ export function Header({
   ) : null;
 
   const petAnchor = motuanAnchor && <span className="shrink-0 empty:hidden" ref={motuanAnchor} />;
+
+  if (compactLecture && mode === 'playback' && stageViewMode !== 'recitation') {
+    return (
+      <ClassroomLectureHeader
+        courseName={filmTitle || courseName}
+        sceneTitle={currentSceneTitle}
+        exitLabel={exitLabel}
+        onExit={handleExit}
+        modeSwitch={dualStageSwitch}
+        petAnchor={petAnchor}
+        attribution={headerBadge}
+        courseActions={
+          <HeaderControls
+            variant="compact"
+            showGlobalControls={false}
+            showCourseActions={!hideCourseActions}
+            hidePoetryFilmPill={hasDualStageSwitch}
+            mode={mode}
+            canEdit={canEdit}
+            onToggleEditMode={onToggleEditMode}
+            workbenchControls={workbenchControls}
+            onOpenInWorkspace={onOpenInWorkspace}
+            makeOwnCourseHref={makeOwnCourseHref}
+          />
+        }
+      />
+    );
+  }
 
   if (workbenchControls) {
     return (

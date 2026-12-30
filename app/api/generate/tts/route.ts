@@ -142,6 +142,7 @@ export async function POST(req: NextRequest) {
         ...(sanitizedInstructions ? { instructions: sanitizedInstructions } : {}),
         providerOptions: ttsProviderOptions,
         trace,
+        skipServerCache: Boolean(body.previewProvider),
       },
       { log },
     );

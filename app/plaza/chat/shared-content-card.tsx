@@ -39,7 +39,7 @@ export function SharedContentCard({ card, preview = false }: { card: ChatShareCa
   const unavailable = card.kind === 'work' && current?.status === 'unavailable';
   const failed = card.kind === 'work' && current?.status === 'error';
   const cover = current?.data?.coverRef && !imageFailed
-    ? publicMediaUrl(current.data.id, current.data.coverRef, current.data.revision) : '';
+    ? publicMediaUrl(current.data.id, current.data.coverRef, current.data.revision, { thumb: true }) : '';
   const body = <>
     <span className={styles.cardType}><meta.Icon size={16} aria-hidden="true" />{meta.name}</span>
     {cover && <img className={styles.cover} src={cover} alt="" loading="lazy" onError={() => setImageFailed(true)} />}

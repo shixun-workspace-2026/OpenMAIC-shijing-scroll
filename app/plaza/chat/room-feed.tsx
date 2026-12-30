@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { ArrowDown, Copy, Flag, Quote, RotateCcw, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { safeCopyText } from '@/lib/utils/clipboard';
 import type { ChatMessage, ChatPerson } from '@/lib/poetry/social-types';
 import {
   parseImageToken,
@@ -168,10 +169,9 @@ export function RoomFeed({
   async function copyMessageText(message: ChatMessage) {
     const parsedQuote = parseQuoteMessage(message.text);
     const plain = parsedQuote ? parsedQuote.body : message.text;
-    try {
-      await navigator.clipboard.writeText(plain);
+    if (await safeCopyText(plain)) {
       toast.success('已复制消息内容');
-    } catch {
+    } else {
       toast.error('当前环境不支持一键复制');
     }
   }

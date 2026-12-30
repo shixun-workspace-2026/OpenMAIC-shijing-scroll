@@ -12,6 +12,21 @@ import type {
   PoetrySemanticMeta,
 } from '@/lib/poetry/library-types';
 import { normalizePoetryQuery } from '@/lib/poetry/normalize-query';
+import {
+  extractFollowupConstraints,
+  formatScopeRuleLabel,
+  normalizeDynastyName,
+  resolveEffectiveSearchScope,
+  rowMatchesExcludedScope,
+} from '@/lib/poetry/search-constraints';
+
+export {
+  extractFollowupConstraints,
+  resolveEffectiveSearchScope,
+  rowMatchesExcludedScope,
+  type FollowupConstraints,
+  type ScopeRule,
+} from '@/lib/poetry/search-constraints';
 import { resolveModelFromRequest } from '@/lib/server/resolve-model';
 import { simplifyLookup } from './poetry-lookup';
 
@@ -154,76 +169,6 @@ function extractJsonObject(raw: string): unknown {
   return JSON.parse(cleaned.slice(start, end + 1));
 }
 
-function normalizeDynastyName(raw: string): string {
-  const trimmed = raw.trim().replace(/(?:朝|代)$/u, '');
-  if (!trimmed) return '';
-  if (trimmed === '北宋' || trimmed === '南宋') return '宋';
-  if (trimmed === '盛唐' || trimmed === '初唐' || trimmed === '中唐' || trimmed === '晚唐') {
-    return '唐';
-  }
-  if (trimmed === '西汉' || trimmed === '东汉' || trimmed === '两汉') return '汉';
-  return trimmed;
-}
-
-/**
- * Deterministically parse explicit dynasty/genre overrides from follow-up turns
- * (e.g. "换成宋词" -> { dynasty: '宋', genre: '词' }, "只要唐诗" -> { dynasty: '唐', genre: '诗' })
- * so later turns always override earlier ones and PostgreSQL strictly enforces them.
- */
-export function extractFollowupConstraints(followups: readonly string[]): {
-  dynasty: string;
-  genre: string;
-} {
-  let dynasty = '';
-  let genre = '';
-  for (const raw of followups) {
-    const text = raw.trim();
-    if (!text) continue;
-    if (/宋词/u.test(text)) {
-      dynasty = '宋';
-      genre = '词';
-      continue;
-    }
-    if (/唐诗/u.test(text)) {
-      dynasty = '唐';
-      genre = '诗';
-      continue;
-    }
-    if (/宋诗/u.test(text)) {
-      dynasty = '宋';
-      genre = '诗';
-      continue;
-    }
-    if (/元曲/u.test(text)) {
-      dynasty = '元';
-      genre = '曲';
-      continue;
-    }
-    if (/诗经/u.test(text)) {
-      dynasty = '先秦';
-      genre = '诗';
-      continue;
-    }
-    if (/楚辞/u.test(text)) {
-      dynasty = '先秦';
-      genre = '';
-      continue;
-    }
-    const dMatch = text.match(/(先秦|两汉|西汉|东汉|汉代|汉朝|魏晋|南北朝|五代|初唐|盛唐|中唐|晚唐|唐代|唐朝|北宋|南宋|宋代|宋朝|元代|元朝|明代|明朝|清代|清朝)/u);
-    if (dMatch?.[1]) {
-      dynasty = normalizeDynastyName(dMatch[1]);
-    }
-    if (/(?:换成|只要|改为|只看|选)[^，。]*词/u.test(text) || /词作|词牌/u.test(text)) {
-      genre = '词';
-    } else if (/(?:换成|只要|改为|只看|选)[^，。]*曲/u.test(text)) {
-      genre = '曲';
-    } else if (/(?:换成|只要|改为|只看|选)[^，。]*诗/u.test(text)) {
-      genre = '诗';
-    }
-  }
-  return { dynasty, genre };
-}
-
 function buildPlanCacheKey(
   query: string,
   followups: string[],
@@ -264,6 +209,7 @@ export async function planSemanticPoetrySearch(options: {
     }
 
     const followupConstraints = extractFollowupConstraints(followups);
+    const effectivePromptScope = resolveEffectiveSearchScope(filters, followupConstraints);
     const userParts = [`初始寻诗需求：${query}`];
     if (followups.length > 0) {
       userParts.push(
@@ -271,12 +217,16 @@ export async function planSemanticPoetrySearch(options: {
           followups.map((item, idx) => `${idx + 1}. ${item}`).join('\n'),
       );
     }
+    const excludeLabels = effectivePromptScope.exclude
+      .map(formatScopeRuleLabel)
+      .filter(Boolean);
     const explicitConstraints = [
-      filters.collection && `诗集限定：${filters.collection}`,
-      (filters.dynasty || followupConstraints.dynasty) &&
-        `朝代必须为：${filters.dynasty || followupConstraints.dynasty}`,
-      (filters.genre || followupConstraints.genre) &&
-        `体裁必须为：${filters.genre || followupConstraints.genre}`,
+      effectivePromptScope.collection && `诗集限定：${effectivePromptScope.collection}`,
+      effectivePromptScope.dynasty && `朝代必须为：${effectivePromptScope.dynasty}`,
+      effectivePromptScope.genre && `体裁必须为：${effectivePromptScope.genre}`,
+      followupConstraints.clearDynasty && '不限朝代（取消此前朝代限定）',
+      followupConstraints.clearGenre && '不限体裁（取消此前体裁限定）',
+      excludeLabels.length > 0 && `必须严格排除：${excludeLabels.join('、')}`,
       filters.author && `作者限定：${filters.author}`,
     ].filter(Boolean);
     if (explicitConstraints.length > 0) {
@@ -304,10 +254,16 @@ export async function planSemanticPoetrySearch(options: {
     );
 
     const parsed = semanticPlanSchema.parse(extractJsonObject(llmResult.text));
+    const parsedDynasty = followupConstraints.clearDynasty
+      ? ''
+      : followupConstraints.include.dynasty || normalizeDynastyName(parsed.dynasty);
+    const parsedGenre = followupConstraints.clearGenre
+      ? ''
+      : followupConstraints.include.genre || parsed.genre;
     const normalizedPlan: SemanticSearchPlan = {
       ...parsed,
-      dynasty: followupConstraints.dynasty || normalizeDynastyName(parsed.dynasty),
-      genre: followupConstraints.genre || parsed.genre,
+      dynasty: parsedDynasty,
+      genre: parsedGenre,
       suggestedFollowups: [...new Set(parsed.suggestedFollowups)]
         .filter((chip) => !followups.includes(chip))
         .slice(0, 3),
@@ -350,25 +306,32 @@ export async function groundSemanticPlanInLibrary(
   },
 ): Promise<PoetrySearchResult> {
   const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL ?? '');
-  const collection = options.collection ?? '';
-  const explicitDynasty = options.filters?.dynasty ?? '';
-  const explicitGenre = options.filters?.genre ?? '';
   const explicitAuthor = normalizePoetryQuery(simplifyLookup(options.filters?.author ?? ''));
   const followupConstraints = extractFollowupConstraints(options.followups ?? []);
   const enforcePlanScope =
     plan.intent === 'theme' ||
     plan.intent === 'question' ||
-    Boolean(followupConstraints.dynasty || followupConstraints.genre);
-  const effectiveDynasty =
-    explicitDynasty || followupConstraints.dynasty || (enforcePlanScope ? plan.dynasty : '');
-  const effectiveGenre =
-    explicitGenre || followupConstraints.genre || (enforcePlanScope ? plan.genre : '');
+    Boolean(followupConstraints.include.dynasty || followupConstraints.include.genre);
+  const resolvedScope = resolveEffectiveSearchScope(
+    {
+      collection: options.collection ?? '',
+      dynasty: options.filters?.dynasty ?? '',
+      genre: options.filters?.genre ?? '',
+    },
+    followupConstraints,
+    { dynasty: plan.dynasty, genre: plan.genre, enforce: enforcePlanScope },
+  );
+  const collection = resolvedScope.collection;
+  const effectiveDynasty = resolvedScope.dynasty;
+  const effectiveGenre = resolvedScope.genre;
+  const effectiveExcludes = resolvedScope.exclude;
   const poems: LibraryPoemSummary[] = [];
   const seenIds = new Set<string>();
   const seenFingerprints = new Set<string>();
 
   const pushUnique = (row: GroundedRow, reason?: string) => {
     if (!row?.id || !row.title || seenIds.has(row.id)) return false;
+    if (rowMatchesExcludedScope(row, effectiveExcludes)) return false;
     const fp = `${normalizePoetryQuery(row.title)}|${normalizePoetryQuery(row.author ?? '')}|${normalizePoetryQuery(row.preview ?? '').slice(0, 14)}`;
     if (seenFingerprints.has(fp)) return false;
     seenIds.add(row.id);
@@ -387,49 +350,50 @@ export async function groundSemanticPlanInLibrary(
     return true;
   };
 
-  for (const candidate of plan.candidates) {
-    if (poems.length >= 12) break;
-    const normTitle = normalizePoetryQuery(simplifyLookup(candidate.title));
-    const normAuthor = normalizePoetryQuery(simplifyLookup(candidate.author));
-    const normVerse = normalizePoetryQuery(simplifyLookup(candidate.verseHint));
-    if (!normTitle && !normVerse) continue;
+  const candidateSelect = `
+    SELECT id, title, author, dynasty, genre, collection,
+      CASE WHEN $3 <> '' THEN (
+        SELECT line FROM jsonb_array_elements_text(paragraphs) AS l(line)
+        WHERE strpos(regexp_replace(line, '[[:space:]，。！？；、,.!?；：:]', '', 'g'), $3) > 0
+        LIMIT 1
+      ) END AS "matchedLine",
+      left(coalesce(paragraphs->>0,'') || coalesce(paragraphs->>1,''), 180) AS preview
+    FROM poetry_library
+  `;
+  const candidateOrder = `
+    ORDER BY
+      CASE WHEN $3 <> '' AND strpos(search_text, $3) > 0 THEN 0 ELSE 1 END,
+      CASE WHEN $1 <> '' AND normalized_title = $1 THEN 0 ELSE 1 END,
+      CASE WHEN $2 <> '' AND normalized_author = $2 THEN 0 ELSE 1 END,
+      CASE WHEN strpos(title, '□') > 0 OR strpos(author, '□') > 0 THEN 1 ELSE 0 END,
+      CASE WHEN $6 = '词' THEN (CASE collection WHEN '宋词' THEN 0 ELSE 1 END)
+           ELSE (CASE collection WHEN '唐诗' THEN 0 WHEN '宋词' THEN 1 WHEN '诗经' THEN 2 ELSE 3 END) END,
+      length(title),
+      id
+    LIMIT 3
+  `;
+  const scopeFilter = `
+    ($4 = '' OR collection = $4)
+    AND ($5 = '' OR dynasty = $5)
+    AND ($6 = '' OR genre = $6)
+    AND ($7 = '' OR normalized_author = $7)
+    AND normalized_title <> ''
+    AND char_length(coalesce(paragraphs->>0, '')) >= 4
+  `;
 
-    // Respect explicit author filter if user set one in advanced filters
-    if (explicitAuthor && normAuthor && normAuthor !== explicitAuthor) continue;
+  // Ground all LLM candidates in parallel using indexed B-Tree lookups first
+  // (`poetry_library_title_idx` / `poetry_library_author_idx`) instead of 12 sequential
+  // 806k-row full-table scans.
+  const eligibleCandidates = plan.candidates.slice(0, 16);
+  const groundedCandidates = await Promise.all(
+    eligibleCandidates.map(async (candidate) => {
+      const normTitle = normalizePoetryQuery(simplifyLookup(candidate.title));
+      const normAuthor = normalizePoetryQuery(simplifyLookup(candidate.author));
+      const normVerse = normalizePoetryQuery(simplifyLookup(candidate.verseHint));
+      if (!normTitle && !normVerse) return null;
+      if (explicitAuthor && normAuthor && normAuthor !== explicitAuthor) return null;
 
-    const { rows } = await pool.query<GroundedRow>(
-      `
-      SELECT id, title, author, dynasty, genre, collection,
-        CASE WHEN $3 <> '' THEN (
-          SELECT line FROM jsonb_array_elements_text(paragraphs) AS l(line)
-          WHERE strpos(regexp_replace(line, '[[:space:]，。！？；、,.!?；：:]', '', 'g'), $3) > 0
-          LIMIT 1
-        ) END AS "matchedLine",
-        left(coalesce(paragraphs->>0,'') || coalesce(paragraphs->>1,''), 180) AS preview
-      FROM poetry_library
-      WHERE ($4 = '' OR collection = $4)
-        AND ($5 = '' OR dynasty = $5)
-        AND ($6 = '' OR genre = $6)
-        AND ($7 = '' OR normalized_author = $7)
-        AND normalized_title <> ''
-        AND char_length(coalesce(paragraphs->>0, '')) >= 4
-        AND (
-          ($1 <> '' AND normalized_title = $1 AND ($2 = '' OR normalized_author = $2 OR strpos(normalized_author, $2) > 0))
-          OR ($1 <> '' AND strpos(normalized_title, $1) > 0 AND $2 <> '' AND (normalized_author = $2 OR strpos(normalized_author, $2) > 0))
-          OR ($2 <> '' AND $3 <> '' AND char_length($3) >= 4 AND (normalized_author = $2 OR strpos(normalized_author, $2) > 0) AND strpos(search_text, $3) > 0)
-        )
-      ORDER BY
-        CASE WHEN $3 <> '' AND strpos(search_text, $3) > 0 THEN 0 ELSE 1 END,
-        CASE WHEN $1 <> '' AND normalized_title = $1 THEN 0 ELSE 1 END,
-        CASE WHEN $2 <> '' AND normalized_author = $2 THEN 0 ELSE 1 END,
-        CASE WHEN strpos(title, '□') > 0 OR strpos(author, '□') > 0 THEN 1 ELSE 0 END,
-        CASE WHEN $6 = '词' THEN (CASE collection WHEN '宋词' THEN 0 ELSE 1 END)
-             ELSE (CASE collection WHEN '唐诗' THEN 0 WHEN '宋词' THEN 1 WHEN '诗经' THEN 2 ELSE 3 END) END,
-        length(title),
-        id
-      LIMIT 3
-      `,
-      [
+      const queryParams = [
         normTitle,
         normAuthor,
         normVerse,
@@ -437,11 +401,53 @@ export async function groundSemanticPlanInLibrary(
         effectiveDynasty,
         effectiveGenre,
         explicitAuthor,
-      ],
-    );
+      ];
 
-    if (rows[0]) {
-      pushUnique(rows[0], candidate.reason);
+      // Pass 1: Indexed exact title lookup (uses poetry_library_title_idx, ~1-2 ms),
+      // or indexed exact author + verse lookup when title is absent.
+      if (normTitle) {
+        const exactRes = await pool.query<GroundedRow>(
+          `${candidateSelect}
+           WHERE normalized_title = $1
+             AND ($2 = '' OR normalized_author = $2 OR strpos(normalized_author, $2) > 0)
+             AND ${scopeFilter}
+           ${candidateOrder}`,
+          queryParams,
+        );
+        if (exactRes?.rows?.length) {
+          const validRow = exactRes.rows.find((row) => !rowMatchesExcludedScope(row, effectiveExcludes));
+          if (validRow) return { row: validRow, reason: candidate.reason };
+        }
+      }
+
+      // Pass 2: Author-scoped fuzzy title or verse fallback (uses poetry_library_author_idx, ~2-5 ms).
+      // Covers subtitled ci-pai / yuefu variants like "念奴娇" -> "念奴娇·赤壁怀古" without full scan.
+      if (normAuthor) {
+        const authorRes = await pool.query<GroundedRow>(
+          `${candidateSelect}
+           WHERE normalized_author = $2
+             AND (
+               ($1 <> '' AND strpos(normalized_title, $1) > 0)
+               OR ($3 <> '' AND char_length($3) >= 4 AND strpos(search_text, $3) > 0)
+             )
+             AND ${scopeFilter}
+           ${candidateOrder}`,
+          queryParams,
+        );
+        if (authorRes?.rows?.length) {
+          const validRow = authorRes.rows.find((row) => !rowMatchesExcludedScope(row, effectiveExcludes));
+          if (validRow) return { row: validRow, reason: candidate.reason };
+        }
+      }
+
+      return null;
+    }),
+  );
+
+  for (const item of groundedCandidates) {
+    if (poems.length >= 12) break;
+    if (item) {
+      pushUnique(item.row, item.reason);
     }
   }
 
@@ -452,8 +458,8 @@ export async function groundSemanticPlanInLibrary(
     (plan.intent === 'theme' || plan.intent === 'question') &&
     plan.fallbackKeywords.length > 0
   ) {
-    const fallbackDynasty = effectiveDynasty || plan.dynasty;
-    const fallbackGenre = effectiveGenre || plan.genre;
+    const fallbackDynasty = effectiveDynasty || (followupConstraints.clearDynasty ? '' : plan.dynasty);
+    const fallbackGenre = effectiveGenre || (followupConstraints.clearGenre ? '' : plan.genre);
     const normKeywords = plan.fallbackKeywords
       .map((kw) => normalizePoetryQuery(simplifyLookup(kw)))
       .filter((kw) => kw.length >= 2);

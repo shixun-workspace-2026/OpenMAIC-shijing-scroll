@@ -55,6 +55,7 @@
   flex: 0 0 var(--scroll-panel-share);
   width: var(--scroll-panel-share);
   height: 100%;
+  overflow: visible;
 }
 
 .panel img {
@@ -63,6 +64,10 @@
   height: 100%;
   max-width: none;
   object-fit: fill;
+}
+
+.panel:not(:last-child) img {
+  width: calc(100% + 2px);
 }
 
 .scene {
@@ -77,6 +82,7 @@
   display: block;
   width: 100%;
   height: 100%;
+  transition: opacity 160ms ease-out;
 }
 .nameplate {
   position: absolute;

@@ -23,6 +23,7 @@
  */
 import { createHash } from 'node:crypto';
 import { extractVideoFirstFrame } from '@/lib/server/video-first-frame';
+import { optimizeGeneratedVideoBytes } from '@/lib/server/video-optimize';
 import { ModelAuthorizationError } from '@/lib/server/model-config/model-authorization';
 import { isAbortError } from '@openmaic/generation';
 import { toAssetId } from '@openmaic/storage';
@@ -444,6 +445,18 @@ async function generateItem(
         { log, signal: ctx.signal },
       );
       media = video.video;
+      // Re-encode bloated raw provider MP4s (often 8–21 MB for 5s) into faststart H.264 (~1 MB)
+      // before storing so cloud playback starts rapidly without stalling low-bandwidth links.
+      const optimized = await optimizeGeneratedVideoBytes(media.bytes, {
+        mimeType: media.mimeType,
+        signal: ctx.signal,
+      });
+      if (optimized.compressed) {
+        log.info(
+          `run ${ctx.runId}: compressed video ${elementId} ${(optimized.originalBytes / 1024 / 1024).toFixed(2)} MB -> ${(optimized.bytes.byteLength / 1024 / 1024).toFixed(2)} MB`,
+        );
+        media = { bytes: optimized.bytes, mimeType: optimized.mimeType };
+      }
     }
 
     if (mediaType === 'video') {

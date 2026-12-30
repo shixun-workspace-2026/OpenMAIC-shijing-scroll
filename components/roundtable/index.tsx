@@ -238,7 +238,9 @@ export function Roundtable({
   // The workspace's tts and asr slots decide whether narration and speech
   // input are available.
   const ttsEnabled = !!useModelCapabilities().tts;
-  const asrEnabled = useASRAvailable();
+  const hideClassroomMic = process.env.NEXT_PUBLIC_SHIJING_USER_MODE === '1';
+  const asrAvailable = useASRAvailable();
+  const asrEnabled = !hideClassroomMic && asrAvailable;
   const chatAreaWidth = useSettingsStore((s) => s.chatAreaWidth);
   const ttsVolume = useSettingsStore((s) => s.ttsVolume);
   const setTTSVolume = useSettingsStore((s) => s.setTTSVolume);
@@ -1211,28 +1213,30 @@ export function Roundtable({
                     </div>
                   ) : (
                     <>
-                      <button
-                        aria-label={
-                          asrEnabled
-                            ? t('roundtable.voiceInput')
-                            : t('roundtable.voiceInputDisabled')
-                        }
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          if (asrEnabled) handleToggleVoice();
-                        }}
-                        disabled={!asrEnabled}
-                        className={cn(
-                          'w-8 h-8 rounded-full flex items-center justify-center transition-all active:scale-95',
-                          !asrEnabled
-                            ? 'text-gray-500 cursor-not-allowed'
-                            : isVoiceOpen
-                              ? 'bg-purple-600 text-white'
-                              : 'text-gray-500 dark:text-gray-300 hover:text-gray-700 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-white/10',
-                        )}
-                      >
-                        {asrEnabled ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
-                      </button>
+                      {!hideClassroomMic && (
+                        <button
+                          aria-label={
+                            asrEnabled
+                              ? t('roundtable.voiceInput')
+                              : t('roundtable.voiceInputDisabled')
+                          }
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (asrEnabled) handleToggleVoice();
+                          }}
+                          disabled={!asrEnabled}
+                          className={cn(
+                            'w-8 h-8 rounded-full flex items-center justify-center transition-all active:scale-95',
+                            !asrEnabled
+                              ? 'text-gray-500 cursor-not-allowed'
+                              : isVoiceOpen
+                                ? 'bg-purple-600 text-white'
+                                : 'text-gray-500 dark:text-gray-300 hover:text-gray-700 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-white/10',
+                          )}
+                        >
+                          {asrEnabled ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+                        </button>
+                      )}
                       <button
                         aria-label={t('roundtable.textInput')}
                         onClick={(e) => {
@@ -2368,27 +2372,29 @@ export function Roundtable({
                   </div>
                 ) : (
                   <>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (asrEnabled) handleToggleVoice();
-                      }}
-                      disabled={!asrEnabled}
-                      className={cn(
-                        'w-8 h-8 rounded-full border flex items-center justify-center transition-all active:scale-95 shadow-sm',
-                        !asrEnabled
-                          ? 'bg-[#f6f4ef] dark:bg-gray-800/50 text-[#a5aea9] dark:text-gray-600 border-[#dedfd7] dark:border-gray-700 cursor-not-allowed'
-                          : isVoiceOpen
-                            ? 'bg-[#315246] dark:bg-emerald-600 border-[#315246] dark:border-emerald-500 text-[#fffdf8] shadow-[#315246]/20'
-                            : 'bg-[#fffdf8] dark:bg-gray-800 border-[#dedfd7] dark:border-gray-700 text-[#69746e] dark:text-gray-400 hover:bg-[#edf1ea] dark:hover:bg-emerald-900/20 hover:text-[#315246] dark:hover:text-emerald-300 hover:border-[#315246]/40',
-                      )}
-                    >
-                      {asrEnabled ? (
-                        <Mic className="w-3.5 h-3.5" />
-                      ) : (
-                        <MicOff className="w-3.5 h-3.5" />
-                      )}
-                    </button>
+                    {!hideClassroomMic && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (asrEnabled) handleToggleVoice();
+                        }}
+                        disabled={!asrEnabled}
+                        className={cn(
+                          'w-8 h-8 rounded-full border flex items-center justify-center transition-all active:scale-95 shadow-sm',
+                          !asrEnabled
+                            ? 'bg-[#f6f4ef] dark:bg-gray-800/50 text-[#a5aea9] dark:text-gray-600 border-[#dedfd7] dark:border-gray-700 cursor-not-allowed'
+                            : isVoiceOpen
+                              ? 'bg-[#315246] dark:bg-emerald-600 border-[#315246] dark:border-emerald-500 text-[#fffdf8] shadow-[#315246]/20'
+                              : 'bg-[#fffdf8] dark:bg-gray-800 border-[#dedfd7] dark:border-gray-700 text-[#69746e] dark:text-gray-400 hover:bg-[#edf1ea] dark:hover:bg-emerald-900/20 hover:text-[#315246] dark:hover:text-emerald-300 hover:border-[#315246]/40',
+                        )}
+                      >
+                        {asrEnabled ? (
+                          <Mic className="w-3.5 h-3.5" />
+                        ) : (
+                          <MicOff className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    )}
                     <button
                       onClick={(e) => {
                         e.stopPropagation();

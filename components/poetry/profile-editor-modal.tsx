@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { safeCopyText } from '@/lib/utils/clipboard';
 import {
   CHINA_REGION_TREE,
   composeBirthdayString,
@@ -195,12 +196,11 @@ export function ProfileEditorModal({ user, onClose, onSaved }: ProfileEditorModa
 
   async function handleCopyPoetryCode() {
     if (!user.poetryCode) return;
-    try {
-      await navigator.clipboard.writeText(user.poetryCode);
+    if (await safeCopyText(user.poetryCode)) {
       setCopiedCode(true);
       toast.success(`已复制唯一诗号 ${user.poetryCode}`);
       window.setTimeout(() => setCopiedCode(false), 1800);
-    } catch {
+    } else {
       toast.info(`你的唯一诗号：${user.poetryCode}`);
     }
   }

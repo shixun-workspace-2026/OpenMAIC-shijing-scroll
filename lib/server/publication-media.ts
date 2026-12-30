@@ -1,14 +1,27 @@
 import { DEFAULT_RENDERABLE_TYPES, type AssetBytes } from '@openmaic/storage';
 import { AccountRequestError } from './shijing-account-route';
 
-export function publicationMediaResponse(asset: AssetBytes, request: Request): Response {
+export interface PublicationMediaResponseOptions {
+  /**
+   * Public plaza media URLs include a revision query parameter (`?v=<rev>`), making
+   * the served snapshot bytes immutable for that revision so browsers can cache them
+   * cleanly without breaking unversioned or admin preview `no-store` semantics.
+   */
+  readonly cacheable?: boolean;
+}
+
+export function publicationMediaResponse(
+  asset: AssetBytes,
+  request: Request,
+  options?: PublicationMediaResponseOptions,
+): Response {
   if (!DEFAULT_RENDERABLE_TYPES.includes(asset.mime))
     throw new AccountRequestError(415, '此媒体格式暂不支持播放。');
   const length = asset.bytes.byteLength;
   const headers = new Headers({
     'content-type': asset.mime,
     'accept-ranges': 'bytes',
-    'cache-control': 'no-store',
+    'cache-control': options?.cacheable ? 'public, max-age=604800, immutable' : 'no-store',
     'x-content-type-options': 'nosniff',
     'content-security-policy': "default-src 'none'; sandbox",
   });

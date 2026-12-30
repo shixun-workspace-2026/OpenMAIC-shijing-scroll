@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Clapperboard, ImageIcon, Film, CheckCircle2, Loader2 } from 'lucide-react';
 import { useAssetUrl, useAssetUrlLease } from '@/lib/media/use-asset-url';
 import type { RunView } from '@/lib/generation-run-client/types';
@@ -12,15 +12,99 @@ import {
   type StoryboardMediaSlot,
 } from '@/lib/generation-run-client/media-storyboard';
 import { extractPoetryFilmFromRun } from '@/lib/poetry/film';
+import {
+  getCachedFilmClip,
+  peekCachedFilmClip,
+  putCachedFilmClip,
+} from '@/lib/poetry/film-clip-cache';
 import { PoetryFilmModal } from '@/components/poetry/poetry-film-modal';
 import styles from './generation-preview.module.css';
+
+function directPoolAssetUrl(assetId: string | undefined): string | null {
+  if (!assetId || !/^ast_[A-Za-z0-9_-]+$/u.test(assetId)) return null;
+  return `/api/persistence/assets/${encodeURIComponent(assetId)}/content`;
+}
+
+function cachedImagePreviewUrl(assetId: string | undefined): string | null {
+  if (!assetId || !/^ast_[A-Za-z0-9_-]+$/u.test(assetId)) return null;
+  return `/api/poetry/cover/${encodeURIComponent(assetId)}`;
+}
 
 function MediaItem({ slot, view }: { slot: StoryboardMediaSlot; view: RunView }) {
   const item = view.media[slot.id],
     generated = isMediaGenerated(item);
-  const lease = useAssetUrlLease(generated ? item?.assetId : undefined);
-  const poster = useAssetUrl(item?.posterAssetId);
-  const url = lease.status === 'resolved' ? lease.url : null;
+  const directUrl = generated ? directPoolAssetUrl(item?.assetId) : null;
+  const cachedImageUrl =
+    generated && slot.mediaType === 'image' ? cachedImagePreviewUrl(item?.assetId) : null;
+  const cachedPosterUrl = cachedImagePreviewUrl(item?.posterAssetId);
+  // Only fall back to JS blob leasing for non-pool refs (e.g. legacy ids in tests);
+  // pool assets stream directly via same-origin cookie URLs so large MP4s never
+  // download eagerly in the background and starve image/SSE connections.
+  const lease = useAssetUrlLease(generated && !directUrl ? item?.assetId : undefined);
+  const leasedPoster = useAssetUrl(!cachedPosterUrl ? item?.posterAssetId : undefined);
+  const url = directUrl ?? (lease.status === 'resolved' ? lease.url : null);
+  const previewImageUrl = cachedImageUrl ?? url;
+  const poster = cachedPosterUrl ?? leasedPoster;
+  const cacheStageId = view.stageId || view.runId;
+  const videoAssetId = slot.mediaType === 'video' && generated ? item?.assetId : undefined;
+  const [cachedVideoUrl, setCachedVideoUrl] = useState<string | null>(null);
+  const warmingCacheRef = useRef(false);
+
+  // Reuse classroom two-tier video cache (memory LRU + IndexedDB) whenever
+  // this shot has already been downloaded, so revisiting avoids re-fetching.
+  useEffect(() => {
+    if (!videoAssetId || !cacheStageId) {
+      setCachedVideoUrl(null);
+      return;
+    }
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    const applyBlob = (blob: Blob) => {
+      objectUrl = URL.createObjectURL(blob);
+      setCachedVideoUrl(objectUrl);
+    };
+    const memHit = peekCachedFilmClip(cacheStageId, videoAssetId);
+    if (memHit) {
+      applyBlob(memHit.blob);
+    } else {
+      void getCachedFilmClip(cacheStageId, videoAssetId).then((idbHit) => {
+        if (!cancelled && idbHit) applyBlob(idbHit.blob);
+      });
+    }
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [cacheStageId, videoAssetId]);
+
+  const warmVideoCacheOnce = (durationSec: number) => {
+    if (
+      cachedVideoUrl ||
+      warmingCacheRef.current ||
+      !directUrl ||
+      !videoAssetId ||
+      !cacheStageId
+    ) {
+      return;
+    }
+    warmingCacheRef.current = true;
+    const durationMs =
+      Number.isFinite(durationSec) && durationSec > 0 ? Math.round(durationSec * 1000) : 5000;
+    void fetch(directUrl)
+      .then((res) => (res.ok ? res.blob() : null))
+      .then((blob) => {
+        if (blob && blob.size > 0) {
+          void putCachedFilmClip(cacheStageId, videoAssetId, {
+            blob,
+            mediaKind: 'video',
+            durationMs,
+          });
+        }
+      })
+      .catch(() => {
+        warmingCacheRef.current = false;
+      });
+  };
   const [retrying, setRetrying] = useState(false),
     [error, setError] = useState<string | null>(null);
   const status = mediaSlotStatus(slot, view.media);
@@ -67,16 +151,22 @@ function MediaItem({ slot, view }: { slot: StoryboardMediaSlot; view: RunView })
       {url ? (
         slot.mediaType === 'image' ? (
           <a href={url} target="_blank" rel="noreferrer" aria-label={`查看${slot.title}`}>
-            <img className={styles.mediaPreview} src={url} alt={slot.title} loading="lazy" />
+            <img
+              className={styles.mediaPreview}
+              src={previewImageUrl ?? url}
+              alt={slot.title}
+              loading="lazy"
+            />
           </a>
         ) : (
           <video
             className={styles.mediaPreview}
-            src={url}
+            src={cachedVideoUrl ?? url}
             poster={poster ?? undefined}
             controls
-            preload="metadata"
+            preload="none"
             aria-label={slot.title}
+            onCanPlayThrough={(event) => warmVideoCacheOnce(event.currentTarget.duration)}
           />
         )
       ) : (
@@ -128,21 +218,30 @@ function MediaItem({ slot, view }: { slot: StoryboardMediaSlot; view: RunView })
   );
 }
 
-export function LiveMedia({ view }: { view: RunView }) {
+export function LiveMedia({ view, visible = true }: { view: RunView; visible?: boolean }) {
   const [filmOpen, setFilmOpen] = useState(false),
     [referencesOpen, setReferencesOpen] = useState(false);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (visible) return;
+    sectionRef.current?.querySelectorAll('video').forEach((video) => {
+      if (!video.paused) video.pause();
+    });
+  }, [visible]);
   const board = useMemo(() => mediaStoryboard(view), [view]);
   const filmManifest = useMemo(() => extractPoetryFilmFromRun(view), [view]);
   const { shots, references, other, totals, unscheduled } = board;
-  if (!shots.length && !references.length && !other.length) return null;
+  const visibleReferences =
+    view.state === 'completed' ? references.filter((slot) => Boolean(slot.state)) : references;
+  if (!shots.length && !visibleReferences.length && !other.length) return null;
   const filmReady = filmManifest.shots.length;
   const totalVideos = shots.length
     ? totals.videos
-    : [...references, ...other].filter((s) => s.mediaType === 'video').length;
+    : [...visibleReferences, ...other].filter((s) => s.mediaType === 'video').length;
   const hasStatic = shots.some((s) => s.method === 'still');
   const partial = filmReady < totalVideos || hasStatic;
   return (
-    <section className={styles.resultSection} aria-label="分镜制作进度">
+    <section ref={sectionRef} className={styles.resultSection} aria-label="分镜制作进度">
       <div className={styles.mediaSectionHeading}>
         <div>
           <h3>{shots.length ? '分镜制作进度' : '生成素材'}</h3>
@@ -210,19 +309,21 @@ export function LiveMedia({ view }: { view: RunView }) {
           </div>
         </section>
       ))}
-      {references.length > 0 && (
+      {visibleReferences.length > 0 && (
         <details
           className={styles.mediaReferences}
           onToggle={(e) => setReferencesOpen(e.currentTarget.open)}
         >
           <summary>
-            角色与参考素材（{references.length} 张）
-            <span>{references.filter((s) => isMediaGenerated(s.state)).length} 张已生成</span>
+            角色与参考素材（{visibleReferences.length} 张）
+            <span>
+              {visibleReferences.filter((s) => isMediaGenerated(s.state)).length} 张已生成
+            </span>
           </summary>
           <p className={styles.contextNote}>用于统一人物外形和画风；共享素材只生成一次。</p>
           {referencesOpen && (
             <div className={styles.assetGrid}>
-              {references.map((slot) => (
+              {visibleReferences.map((slot) => (
                 <MediaItem key={slot.id} slot={slot} view={view} />
               ))}
             </div>

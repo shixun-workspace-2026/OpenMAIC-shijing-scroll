@@ -1,5 +1,9 @@
 import { poems, type Poem } from './catalog';
-import { extractPoetryFilmFromScenes, type PoetryFilmManifest } from './film';
+import {
+  extractPoetryFilmFromScenes,
+  isPlaceholderAuthorSubtitle,
+  type PoetryFilmManifest,
+} from './film';
 import type { PublicPublication, PublicScene } from './publication-types';
 import { publicMediaUrl } from './publication-client';
 import type { PoetryPlan } from './plan';
@@ -125,10 +129,13 @@ export function buildPublishedFilmManifest(work: PublicPublication): PoetryFilmM
       index: index + 1,
       videoRef: publicMediaUrl(work.id, shot.videoRef, work.revision),
       ...(shot.posterRef && media.has(shot.posterRef)
-        ? { posterRef: publicMediaUrl(work.id, shot.posterRef, work.revision) }
+        ? { posterRef: publicMediaUrl(work.id, shot.posterRef, work.revision, { thumb: true }) }
         : { posterRef: undefined }),
       audioIds: [],
       narrationText: '',
     }));
-  return shots.length ? { ...snapshot, stageId: work.id, shots } : null;
+  const safeSubtitle = isPlaceholderAuthorSubtitle(snapshot.subtitle, snapshot.title)
+    ? (poem?.author || '诗境声画成片')
+    : snapshot.subtitle;
+  return shots.length ? { ...snapshot, subtitle: safeSubtitle, stageId: work.id, shots } : null;
 }

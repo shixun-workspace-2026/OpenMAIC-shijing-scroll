@@ -11,6 +11,7 @@ const nextConfig: NextConfig = {
   env: {
     INTERACTIVE_ASSET_BASE_URL:
       process.env.INTERACTIVE_ASSET_BASE_URL?.trim() || '/vendor/interactive',
+    NEXT_PUBLIC_SHIJING_USER_MODE: process.env.SHIJING_USER_MODE === '1' ? '1' : '0',
   },
   outputFileTracingIncludes: {
     '/*': [
@@ -111,6 +112,15 @@ const nextConfig: NextConfig = {
         source: '/logos/:path*',
         headers: [
           { key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' },
+        ],
+      },
+      {
+        // Static poetry media (Yunjian videos/posters, Motuan sprites, scroll layers,
+        // poet portraits) are remounted on route transitions such as /map -> /classroom.
+        // Long browser caching avoids re-fetching megabytes of MP4s on every return.
+        source: '/poetry/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=604800, stale-while-revalidate=2592000' },
         ],
       },
     ];

@@ -129,7 +129,7 @@ it('shows global mute accurately and lets the recitation track unmute playback',
 it('reuses an existing old-key poem recording instead of generating it again', async () => {
   const stored = { blob: new Blob(['recorded']), duration: 5, stageId: 's', text: '朝辞白帝彩云间，' };
   cache.get.mockImplementation(async (id: string) =>
-    id.startsWith('poetry-recite:v3:s:-1:') || id.startsWith('poetry-recite:s:0:female:') ? stored : undefined);
+    id.startsWith('poetry-recite:v4:s:-1:') || id.startsWith('poetry-recite:s:0:female:') ? stored : undefined);
   const fetcher = vi.fn(async () => ({ ok: true, json: async () => ({ available: false }) }));
   vi.stubGlobal('fetch', fetcher);
   await render(true, { active: true });

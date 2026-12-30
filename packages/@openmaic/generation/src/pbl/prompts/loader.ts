@@ -10,17 +10,26 @@
  * without need. The PBL v2 prompts live in their own loader.
  */
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { interpolateVariables } from '../../prompts/loader.js';
 
 const _cache = new Map<string, string>();
 
-// `src/pbl/prompts` and `dist/pbl/prompts` have the same depth below the package root.
-// Resolve from this module's URL via path operations so app bundlers do not
-// mistake the Markdown directory for a statically imported module asset.
-const PROMPTS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../../prompts-pbl');
+// Prefer runtime `process.cwd()` candidates before `import.meta.url` so webpack
+// bundles built on another machine still locate `prompts-pbl` on deployment hosts.
+function resolvePblPromptsDir(): string {
+  const candidates = [
+    resolve(process.cwd(), 'packages/@openmaic/generation/prompts-pbl'),
+    resolve(process.cwd(), 'node_modules/@openmaic/generation/prompts-pbl'),
+    resolve(process.cwd(), 'prompts-pbl'),
+    resolve(dirname(fileURLToPath(import.meta.url)), '../../../prompts-pbl'),
+  ];
+  return candidates.find((dir) => existsSync(dir)) ?? candidates[0];
+}
+
+const PROMPTS_DIR = resolvePblPromptsDir();
 
 /** Read a markdown prompt by file name (without extension), cached. */
 function readPromptFile(name: string): string {

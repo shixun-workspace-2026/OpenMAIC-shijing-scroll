@@ -7,6 +7,7 @@ import { saveAs } from 'file-saver';
 import {
   ArrowRight,
   BookOpen,
+  Clapperboard,
   Download,
   FileText,
   Loader2,
@@ -25,6 +26,7 @@ import {
   FILM_MAX_SHOT_MS,
   FILM_MIN_SHOT_MS,
   FILM_TITLE_CARD_MS,
+  isPlaceholderAuthorSubtitle,
   sanitizeFilmFilename,
   type PoetryFilmManifest,
   type PoetryFilmSegmentTiming,
@@ -40,9 +42,19 @@ import {
   type YunjianPersona,
 } from '@/lib/poetry/yunjian';
 import { FengqiaoBellExercise } from './fengqiao-bell-exercise';
+import { PoetryStoryboardModal } from './poetry-storyboard-modal';
 import { useShijingBgmDuck } from './shijing-bgm-provider';
+import type { PoetryPlan } from '@/lib/poetry/plan';
 import { resolveStoredBytes } from '@/lib/media/resolve-stored-bytes';
 import { isConcreteMediaAddress } from '@/lib/media/resolve-media-ref';
+import {
+  getCachedFilmBgm,
+  getCachedFilmClip,
+  peekCachedFilmBgm,
+  peekCachedFilmClip,
+  putCachedFilmBgm,
+  putCachedFilmClip,
+} from '@/lib/poetry/film-clip-cache';
 import {
   buildRecitationSynthesisPlan,
   buildTitleRecitationPlan,
@@ -68,6 +80,7 @@ export interface PoetryRecitationContext {
 
 export interface PoetryRecitationStageProps {
   readonly manifest: PoetryFilmManifest;
+  readonly poetryPlan?: PoetryPlan | null;
   readonly active: boolean;
   readonly ttsEnabled: boolean;
   readonly ttsProviderId?: string;
@@ -110,7 +123,7 @@ function recitationCacheKey(
   planKey: string,
   persona: YunjianPersona,
 ): string {
-  return `poetry-recite:v3:${stageId}:${shotIndex}:${persona}:${simpleTextHash(planKey)}`;
+  return `poetry-recite:v4:${stageId}:${shotIndex}:${persona}:${simpleTextHash(planKey)}`;
 }
 
 function base64ToBlob(base64: string, format: string): Blob {
@@ -204,6 +217,7 @@ function segmentOpacity(
 
 export function PoetryRecitationStage({
   manifest,
+  poetryPlan = null,
   active,
   ttsEnabled,
   ttsProviderId,
@@ -231,6 +245,12 @@ export function PoetryRecitationStage({
   const [synthesizingRecitation, setSynthesizingRecitation] = useState(false);
   const [recitationNotice, setRecitationNotice] = useState('');
   const [serverExportAvailable, setServerExportAvailable] = useState<boolean | null>(null);
+  const [filmBgm, setFilmBgm] = useState<{
+    readonly url: string;
+    readonly title: string;
+    readonly meanVolumeDb: number;
+  } | null>(null);
+  const [narrationSpeaking, setNarrationSpeaking] = useState(false);
 
   const [localAudioMode, setAudioMode] = useState<RecitationAudioMode>('recitation');
   const audioMode: RecitationAudioMode = muted === undefined ? localAudioMode : muted || volume <= 0 ? 'muted' : 'recitation';
@@ -241,9 +261,12 @@ export function PoetryRecitationStage({
   const [exportingMp4, setExportingMp4] = useState(false);
   const [exportStatus, setExportStatus] = useState('');
   const [exportError, setExportError] = useState('');
+  const [storyboardOpen, setStoryboardOpen] = useState(false);
 
   const videoRefs = useRef<Array<HTMLVideoElement | null>>([]);
   const narrationElementRef = useRef<HTMLAudioElement>(null);
+  const filmBgmElementRef = useRef<HTMLAudioElement | null>(null);
+  const filmBgmRequestedKeyRef = useRef<string>('');
   const audioRequestRef = useRef(0);
   const activeAudioRef = useRef<{
     shotIndex: number;
@@ -316,6 +339,7 @@ export function PoetryRecitationStage({
       current.audio.currentTime = 0;
       activeAudioRef.current = null;
     }
+    setNarrationSpeaking(false);
   }, []);
 
   const playRecording = useCallback((item: ResolvedAudioItem, shotIndex: number, seekMs: number, ended?: () => void) => {
@@ -329,9 +353,16 @@ export function PoetryRecitationStage({
     audio.volume = Math.max(0, Math.min(1, volume));
     audio.currentTime = Math.max(0, seekMs / 1000);
     activeAudioRef.current = { shotIndex, mode: audioMode, persona: yunjianPersona, audio };
-    audio.onended = () => { if (request === audioRequestRef.current) ended?.(); };
+    setNarrationSpeaking(true);
+    audio.onended = () => {
+      if (request === audioRequestRef.current) {
+        setNarrationSpeaking(false);
+        ended?.();
+      }
+    };
     const failed = (error: unknown) => {
       if (request !== audioRequestRef.current) return;
+      setNarrationSpeaking(false);
       console.warn('[Poetry recitation] Recording playback failed', error);
       const reason = error instanceof Error ? error.name : '';
       setRecitationNotice(reason === 'NotAllowedError'
@@ -355,11 +386,7 @@ export function PoetryRecitationStage({
     const currentManifest = manifestRef.current;
 
     const loadAll = async () => {
-      setLoadingMedia(true);
       setLoadError('');
-      setResolvedShots([]);
-      setRecitationAudioByShot({});
-      setRecitationNotice('');
       setPlayheadMs(0);
       setIsPlaying(false);
 
@@ -372,36 +399,128 @@ export function PoetryRecitationStage({
           if (!cancelled) setServerExportAvailable(false);
         });
 
-      const results: ResolvedShotMedia[] = [];
+      // Fast path: if every shot is already warm in Tier-1 memory LRU (e.g. re-entering
+      // a recently viewed poem), hydrate synchronously with zero spinner flash and zero network.
+      const memoryHits = currentManifest.shots.map((shot) =>
+        peekCachedFilmClip(currentManifest.stageId, shot.videoRef),
+      );
+      if (currentManifest.shots.length > 0 && memoryHits.every((hit) => hit !== null)) {
+        const instantResults: ResolvedShotMedia[] = [];
+        for (let i = 0; i < currentManifest.shots.length; i++) {
+          const hit = memoryHits[i]!;
+          const clipUrl = URL.createObjectURL(hit.blob);
+          createdUrls.push(clipUrl);
+          instantResults.push({
+            shotIndex: i,
+            mediaKind: hit.mediaKind,
+            clipBlob: hit.blob,
+            clipUrl,
+            clipDurationMs: hit.durationMs,
+          });
+        }
+        setResolvedShots(instantResults);
+        setLoadingMedia(false);
+        return;
+      }
 
-      for (let i = 0; i < currentManifest.shots.length; i++) {
-        const shot = currentManifest.shots[i];
-        const clipBlob = await resolveClipBlob(currentManifest.stageId, shot.videoRef);
+      setLoadingMedia(true);
+      setResolvedShots([]);
+
+      // Progressive parallel resolution:
+      // 1. Checks Tier-2 IndexedDB first (survives page refresh on HTTP);
+      // 2. Falls back to the shot's poster image if MP4 download fails/times out so
+      //    no poem verse is ever silently dropped;
+      // 3. Clears the loading overlay as soon as Shot 0 is ready instead of blocking
+      //    on all remaining shots.
+      const slotResults: Array<ResolvedShotMedia | null> = Array.from(
+        { length: currentManifest.shots.length },
+        () => null,
+      );
+      let revealed = false;
+
+      const publishAvailableShots = (forceReveal: boolean) => {
         if (cancelled) return;
-        if (!clipBlob) continue;
+        const ready = slotResults.filter((item): item is ResolvedShotMedia => item !== null);
+        if (ready.length === 0) return;
+        if (!revealed && (slotResults[0] !== null || forceReveal)) {
+          revealed = true;
+          setResolvedShots(ready);
+          setLoadingMedia(false);
+        } else if (revealed) {
+          setResolvedShots(ready);
+        }
+      };
+
+      const resolveOneShot = async (
+        shot: PoetryFilmManifest['shots'][number],
+        i: number,
+      ): Promise<ResolvedShotMedia | null> => {
+        const cached = await getCachedFilmClip(currentManifest.stageId, shot.videoRef);
+        if (cancelled) return null;
+        if (cached) {
+          const clipUrl = URL.createObjectURL(cached.blob);
+          createdUrls.push(clipUrl);
+          return {
+            shotIndex: i,
+            mediaKind: cached.mediaKind,
+            clipBlob: cached.blob,
+            clipUrl,
+            clipDurationMs: cached.durationMs,
+          };
+        }
+
+        let clipBlob = await resolveClipBlob(currentManifest.stageId, shot.videoRef);
+        let fallbackToPoster = false;
+        if (!cancelled && !clipBlob && shot.posterRef) {
+          clipBlob = await resolveClipBlob(currentManifest.stageId, shot.posterRef);
+          fallbackToPoster = Boolean(clipBlob);
+        }
+        if (cancelled || !clipBlob) return null;
 
         const clipUrl = URL.createObjectURL(clipBlob);
         createdUrls.push(clipUrl);
         const mediaKind: 'video' | 'image' =
-          shot.mediaKind === 'image' || clipBlob.type.startsWith('image/') ? 'image' : 'video';
+          fallbackToPoster || shot.mediaKind === 'image' || clipBlob.type.startsWith('image/')
+            ? 'image'
+            : 'video';
         const clipDurationMs =
           mediaKind === 'image'
             ? (shot.defaultDurationMs ?? FILM_DEFAULT_SHOT_MS)
             : ((await probeMediaElementDurationMs(clipUrl, 'video')) ??
               shot.defaultDurationMs ??
               FILM_DEFAULT_SHOT_MS);
-        if (cancelled) return;
+        if (cancelled) return null;
 
-        results.push({
+        if (!fallbackToPoster) {
+          void putCachedFilmClip(currentManifest.stageId, shot.videoRef, {
+            blob: clipBlob,
+            mediaKind,
+            durationMs: clipDurationMs,
+          });
+        }
+
+        return {
           shotIndex: i,
           mediaKind,
           clipBlob,
           clipUrl,
           clipDurationMs,
-        });
-      }
+        };
+      };
+
+      await Promise.all(
+        currentManifest.shots.map(async (shot, i) => {
+          const resolved = await resolveOneShot(shot, i);
+          if (cancelled) return;
+          slotResults[i] = resolved;
+          if (resolved) {
+            publishAvailableShots(false);
+          }
+        }),
+      );
 
       if (cancelled) return;
+      const results = slotResults.filter((item): item is ResolvedShotMedia => item !== null);
       if (results.length === 0) {
         setLoadError('当前课堂暂未读取到已生成的分镜视频。');
       }
@@ -418,13 +537,14 @@ export function PoetryRecitationStage({
   }, [mediaSignature, stopActiveAudio]);
 
   // Load cached recitation audio for the active Yunjian persona (female: Serena / male: Moon),
-  // and synthesize any missing shots once via server TTS (cached in IndexedDB per persona).
+  // and synthesize any missing shots once via server TTS in parallel with video download
+  // (indexed by manifest shot index so progressive shot arrival never resets audio).
   useEffect(() => {
-    if (loadingMedia || resolvedShots.length === 0) return;
+    const currentManifest = manifestRef.current;
+    if (currentManifest.shots.length === 0) return;
 
     let cancelled = false;
     const createdUrls: string[] = [];
-    const currentManifest = manifestRef.current;
     const activePersona = yunjianPersona;
     const activeVoice = ttsProviderId === 'qwen-tts' ? personaProfile.qwenVoice : undefined;
 
@@ -481,10 +601,9 @@ export function PoetryRecitationStage({
         }
       }
 
-      for (let idx = 0; idx < resolvedShots.length; idx += 1) {
+      for (let idx = 0; idx < currentManifest.shots.length; idx += 1) {
         if (cancelled) return;
-        const shot = resolvedShots[idx];
-        const shotMeta = currentManifest.shots[shot.shotIndex];
+        const shotMeta = currentManifest.shots[idx];
         const verse = shotMeta?.verseText.trim() ?? '';
         if (!verse) continue;
 
@@ -495,13 +614,13 @@ export function PoetryRecitationStage({
           narrativeRole: shotMeta?.narrativeRole,
           storyArcBeat: shotMeta?.storyArcBeat,
           shotIndex: idx,
-          shotCount: resolvedShots.length,
-          targetDurationMs: shot.clipDurationMs,
+          shotCount: currentManifest.shots.length,
+          targetDurationMs: shotMeta.defaultDurationMs ?? FILM_DEFAULT_SHOT_MS,
         });
         const planKey = `${plan.spokenText}|${plan.instructions}|${plan.speed}`;
         const cacheId = recitationCacheKey(
           currentManifest.stageId,
-          shot.shotIndex,
+          idx,
           planKey,
           activePersona,
         );
@@ -512,7 +631,7 @@ export function PoetryRecitationStage({
           // those exact course/shot/persona bytes before requesting new speech.
           let cached = await db.audioFiles.get(cacheId);
           if (!cached?.blob?.size) {
-            const previousId = `poetry-recite:${currentManifest.stageId}:${shot.shotIndex}:${activePersona}:${simpleTextHash(verse)}`;
+            const previousId = `poetry-recite:${currentManifest.stageId}:${idx}:${activePersona}:${simpleTextHash(verse)}`;
             const previous = await db.audioFiles.get(previousId);
             if (previous?.blob?.size && (!previous.stageId || previous.stageId === currentManifest.stageId) && previous.text?.trim() === verse) {
               cached = previous;
@@ -552,75 +671,86 @@ export function PoetryRecitationStage({
       }
 
       setSynthesizingRecitation(true);
-      setRecitationNotice(`正在生成${personaProfile.label}云间朗诵配音（首次生成后本地缓存）…`);
+      setRecitationNotice(`正在载入${personaProfile.label}云间朗诵配音…`);
       let anyFailed = false;
+      let fatalError = false;
 
-      for (const item of missing) {
-        if (cancelled) return;
-        const { cacheId, plan } = item;
-        try {
-          const response = await fetch('/api/generate/tts', {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({
-              text: plan.spokenText,
-              audioId: cacheId,
-              ...(activeVoice ? { ttsVoice: activeVoice } : {}),
-              ttsSpeed: plan.speed,
-              ttsInstructions: plan.instructions,
-            }),
-          });
-          if (!response.ok) {
-            if ([400, 401, 403, 429, 500, 502, 503].includes(response.status)) {
+      // Fetch/synthesize missing segments with bounded concurrency (2) so cold browsers
+      // pull cached server audio quickly without tripping DashScope Qwen-TTS burst rate limits.
+      const queue = [...missing];
+      const workerCount = Math.min(2, queue.length);
+      await Promise.all(
+        Array.from({ length: workerCount }, async () => {
+          while (queue.length > 0 && !cancelled && !fatalError) {
+            const item = queue.shift();
+            if (!item) break;
+            const { cacheId, plan } = item;
+            try {
+              const response = await fetch('/api/generate/tts', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({
+                  text: plan.spokenText,
+                  audioId: cacheId,
+                  ...(activeVoice ? { ttsVoice: activeVoice } : {}),
+                  ttsSpeed: plan.speed,
+                  ttsInstructions: plan.instructions,
+                }),
+              });
+              if (!response.ok) {
+                if ([400, 401, 403, 429, 500, 502, 503].includes(response.status)) {
+                  anyFailed = true;
+                  fatalError = true;
+                  break;
+                }
+                anyFailed = true;
+                continue;
+              }
+              const payload = (await response.json()) as {
+                data?: { base64?: string; format?: string };
+                base64?: string;
+                format?: string;
+              };
+              const base64 = payload.data?.base64 ?? payload.base64;
+              const format = payload.data?.format ?? payload.format ?? 'mp3';
+              if (!base64) {
+                anyFailed = true;
+                continue;
+              }
+              const blob = base64ToBlob(base64, format);
+              const url = URL.createObjectURL(blob);
+              createdUrls.push(url);
+              const durationMs = (await probeMediaElementDurationMs(url, 'audio')) ?? 3000;
+              if (cancelled) return;
+
+              try {
+                await db.audioFiles.put({
+                  id: cacheId,
+                  stageId: currentManifest.stageId,
+                  blob,
+                  duration: durationMs / 1000,
+                  format,
+                  text: item.verse,
+                  createdAt: Date.now(),
+                });
+              } catch {
+                // Cache write failure does not block playback
+              }
+
+              if (item.kind === 'title') {
+                setTitleRecitationAudio({ blob, url, durationMs });
+              } else {
+                setRecitationAudioByShot((prev) => ({
+                  ...prev,
+                  [item.idx]: { blob, url, durationMs },
+                }));
+              }
+            } catch {
               anyFailed = true;
-              break;
             }
-            anyFailed = true;
-            continue;
           }
-          const payload = (await response.json()) as {
-            data?: { base64?: string; format?: string };
-            base64?: string;
-            format?: string;
-          };
-          const base64 = payload.data?.base64 ?? payload.base64;
-          const format = payload.data?.format ?? payload.format ?? 'mp3';
-          if (!base64) {
-            anyFailed = true;
-            continue;
-          }
-          const blob = base64ToBlob(base64, format);
-          const url = URL.createObjectURL(blob);
-          createdUrls.push(url);
-          const durationMs = (await probeMediaElementDurationMs(url, 'audio')) ?? 3000;
-          if (cancelled) return;
-
-          try {
-            await db.audioFiles.put({
-              id: cacheId,
-              stageId: currentManifest.stageId,
-              blob,
-              duration: durationMs / 1000,
-              format,
-              text: item.verse,
-              createdAt: Date.now(),
-            });
-          } catch {
-            // Cache write failure does not block playback
-          }
-
-          if (item.kind === 'title') {
-            setTitleRecitationAudio({ blob, url, durationMs });
-          } else {
-            setRecitationAudioByShot((prev) => ({
-              ...prev,
-              [item.idx]: { blob, url, durationMs },
-            }));
-          }
-        } catch {
-          anyFailed = true;
-        }
-      }
+        }),
+      );
 
       if (!cancelled) {
         setSynthesizingRecitation(false);
@@ -635,8 +765,6 @@ export function PoetryRecitationStage({
     };
   }, [
     active,
-    loadingMedia,
-    resolvedShots,
     audioMode,
     canGenerateRecitation,
     recitationSignature,
@@ -653,10 +781,11 @@ export function PoetryRecitationStage({
   const activeAudioTracksForShot = useCallback(
     (idx: number): readonly ResolvedAudioItem[] => {
       if (audioMode === 'muted') return [];
-      const recite = recitationAudioByShot[idx];
+      const manifestIdx = resolvedShots[idx]?.shotIndex ?? idx;
+      const recite = recitationAudioByShot[manifestIdx];
       return recite ? [recite] : [];
     },
-    [audioMode, recitationAudioByShot],
+    [audioMode, recitationAudioByShot, resolvedShots],
   );
 
   const titleCardDurationMs = useMemo(
@@ -854,14 +983,181 @@ export function PoetryRecitationStage({
   // not stop an unchanged recording or reset its delayed start.
   const activeShotIndex = activeSegment?.kind === 'shot' ? activeSegment.shotIndex : -1;
   const activePhase = activeSegment?.kind ?? 'title';
-  // Duck BGM during voiced title card & shots; let BGM frame the end card and muted playback.
+  // Load bespoke HappyShrimp-2.0 instrumental BGM stored for this poem/stage
+  // (or trigger one-time background synthesis for newly created classrooms).
+  useEffect(() => {
+    const title = manifest.title?.trim();
+    const stageId = manifest.stageId?.trim();
+    if (!title && !stageId) {
+      setFilmBgm(null);
+      return;
+    }
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    const bgmKey = `${stageId ?? ''}::${title ?? ''}`;
+    const qs = new URLSearchParams();
+    if (stageId) qs.set('stageId', stageId);
+    if (title) qs.set('title', title);
+    qs.set('v', '2');
+    const getUrl = `/api/poetry/film/bgm?${qs.toString()}`;
+
+    const applyBgm = (blob: Blob, bgmTitle: string, meanVolumeDb: number) => {
+      objectUrl = URL.createObjectURL(blob);
+      setFilmBgm({
+        url: objectUrl,
+        title: bgmTitle,
+        meanVolumeDb: Number.isFinite(meanVolumeDb) ? meanVolumeDb : -16,
+      });
+    };
+
+    // Fast path: Tier-1 memory hit avoids network completely
+    const memHit = peekCachedFilmBgm(stageId, title);
+    if (memHit) {
+      applyBgm(memHit.blob, memHit.title, memHit.meanVolumeDb);
+      return () => {
+        cancelled = true;
+        if (filmBgmElementRef.current) {
+          filmBgmElementRef.current.pause();
+          filmBgmElementRef.current.removeAttribute('src');
+          filmBgmElementRef.current = null;
+        }
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+      };
+    }
+
+    const loadBgm = async () => {
+      try {
+        // Tier-2 IndexedDB hit survives full page reloads
+        const idbHit = await getCachedFilmBgm(stageId, title);
+        if (cancelled) return;
+        if (idbHit) {
+          applyBgm(idbHit.blob, idbHit.title, idbHit.meanVolumeDb);
+          return;
+        }
+
+        const res = await fetch(getUrl, { cache: 'default' });
+        if (cancelled) return;
+        const contentType = res.headers?.get?.('content-type') ?? '';
+        if (res.ok && contentType.startsWith('audio/')) {
+          const blob = await res.blob();
+          if (cancelled || blob.size === 0) return;
+          const rawTitle = res.headers?.get?.('x-poetry-bgm-title') ?? '';
+          const rawMeanDb = Number(res.headers?.get?.('x-poetry-bgm-mean-db') ?? '-16');
+          const bgmTitle = rawTitle ? decodeURIComponent(rawTitle) : '';
+          const meanVolumeDb = Number.isFinite(rawMeanDb) ? rawMeanDb : -16;
+          void putCachedFilmBgm(stageId, title, { blob, title: bgmTitle, meanVolumeDb });
+          applyBgm(blob, bgmTitle, meanVolumeDb);
+          return;
+        }
+        setFilmBgm(null);
+        // If not generated yet and server has HappyShrimp configured, request one-time generation
+        if (
+          res.status === 404 &&
+          title &&
+          filmBgmRequestedKeyRef.current !== bgmKey
+        ) {
+          const probeJson = await res.json().catch(() => null) as { configurable?: boolean } | null;
+          if (cancelled || !probeJson?.configurable) return;
+          filmBgmRequestedKeyRef.current = bgmKey;
+          const latestManifest = manifestRef.current;
+          const postRes = await fetch('/api/poetry/film/bgm', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              stageId,
+              title,
+              subtitle: latestManifest.subtitle,
+              recitationDirection: latestManifest.recitationDirection,
+              verses: latestManifest.shots.map((s) => s.verseText).filter(Boolean).slice(0, 12),
+            }),
+          });
+          if (cancelled || !postRes.ok) return;
+          const postData = (await postRes.json().catch(() => null)) as {
+            available?: boolean;
+            url?: string;
+            musicTitle?: string;
+            meanVolumeDb?: number;
+          } | null;
+          if (cancelled || !postData?.available || !postData.url) return;
+          const audioRes = await fetch(postData.url);
+          if (cancelled || !audioRes.ok) return;
+          const blob = await audioRes.blob();
+          if (cancelled || blob.size === 0) return;
+          const bgmTitle = postData.musicTitle ?? '';
+          const meanVolumeDb =
+            typeof postData.meanVolumeDb === 'number' && Number.isFinite(postData.meanVolumeDb)
+              ? postData.meanVolumeDb
+              : -16;
+          void putCachedFilmBgm(stageId, title, { blob, title: bgmTitle, meanVolumeDb });
+          applyBgm(blob, bgmTitle, meanVolumeDb);
+        }
+      } catch {
+        // Silently fall back to default global BGM behavior
+      }
+    };
+
+    void loadBgm();
+    return () => {
+      cancelled = true;
+      if (filmBgmElementRef.current) {
+        filmBgmElementRef.current.pause();
+        filmBgmElementRef.current.removeAttribute('src');
+        filmBgmElementRef.current = null;
+      }
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [manifest.stageId, manifest.title]);
+
+  // Play & dynamically duck the bespoke poem BGM in sync with playback & narration
+  useEffect(() => {
+    if (!filmBgm) return;
+    if (!filmBgmElementRef.current) {
+      const el = new Audio();
+      el.loop = true;
+      el.preload = 'auto';
+      filmBgmElementRef.current = el;
+    }
+    const el = filmBgmElementRef.current;
+    if (el.src !== filmBgm.url) {
+      el.src = filmBgm.url;
+    }
+
+    const shouldPlay = active && isPlaying && audioMode !== 'muted';
+    if (!shouldPlay) {
+      if (!el.paused) el.pause();
+      if (!isPlaying && playheadRef.current <= 80) {
+        try {
+          el.currentTime = 0;
+        } catch {
+          // ignore
+        }
+      }
+      return;
+    }
+
+    // Calibrate linear gain from probed meanVolumeDb (~ -26 dB idle, ducked ~ -34 dB while speaking)
+    const userGain = Math.max(0, Math.min(1, volume));
+    const baseDbOffset = Math.max(-24, Math.min(4, -26 - filmBgm.meanVolumeDb));
+    const baseLinear = Math.min(0.45, Math.max(0.06, Math.pow(10, baseDbOffset / 20))) * userGain;
+    const targetVol = narrationSpeaking ? baseLinear * 0.42 : baseLinear;
+    el.volume = Math.max(0, Math.min(1, targetVol));
+
+    if (el.paused) {
+      void el.play().catch(() => undefined);
+    }
+  }, [filmBgm, active, isPlaying, audioMode, volume, narrationSpeaking]);
+
+  // When bespoke poem BGM is playing, mute global site BGM so two scores never clash;
+  // otherwise soft-duck global BGM during voiced title card & shots.
   useShijingBgmDuck(
     'poetry-recitation-stage',
     active &&
       isPlaying &&
       audioMode !== 'muted' &&
-      (activePhase === 'shot' ||
+      (Boolean(filmBgm) ||
+        activePhase === 'shot' ||
         (activePhase === 'title' && Boolean(titleRecitationAudio))),
+    filmBgm ? 'mute' : 'soft',
   );
   useEffect(() => {
     if (!active || !isPlaying || audioMode === 'muted') {
@@ -957,7 +1253,13 @@ export function PoetryRecitationStage({
     const restart = playheadMs >= timeline.totalDurationMs - 80;
     const segment = restart ? titleSeg ?? shotSegs[0] : activeSegment;
     const trackIndex = segment?.kind === 'shot' ? segment.shotIndex : -1;
-    const recording = segment?.kind === 'title' ? titleRecitationAudio : segment?.kind === 'shot' ? recitationAudioByShot[trackIndex] : null;
+    const manifestIdx = trackIndex >= 0 ? (resolvedShots[trackIndex]?.shotIndex ?? trackIndex) : -1;
+    const recording =
+      segment?.kind === 'title'
+        ? titleRecitationAudio
+        : segment?.kind === 'shot'
+          ? recitationAudioByShot[manifestIdx]
+          : null;
     let targetMs = restart ? 0 : playheadMs;
     if (audioMode === 'recitation' && recording && segment) {
       stopActiveAudio();
@@ -1009,10 +1311,12 @@ export function PoetryRecitationStage({
       formData.append(
         'manifest',
         JSON.stringify({
+          stageId: manifest.stageId,
           title: manifest.title,
           subtitle: manifest.subtitle,
           burnSubtitles,
           includeAudio: anyAudio,
+          includeBgm: audioMode !== 'muted',
           hasTitleAudio,
           shots: resolvedShots.map((item, idx) => {
             const meta = manifest.shots[item.shotIndex];
@@ -1436,8 +1740,13 @@ export function PoetryRecitationStage({
               {(() => {
                 const rawSub = (manifest.subtitle || '').trim();
                 const inferredFromSub =
-                  rawSub && rawSub !== '诗境声画成片'
-                    ? rawSub.replace(/^(?:唐|宋|元|明|清|五代|先秦|汉末|晋)\s*[·•\s]+/, '').trim()
+                  rawSub && !isPlaceholderAuthorSubtitle(rawSub, manifest.title)
+                    ? rawSub
+                        .replace(
+                          /^(?:先秦|两汉|汉末|汉|魏晋|晋|南北朝|隋|唐|五代|宋|北宋|南宋|金|元|明|清)\s*[·•\s]+/,
+                          '',
+                        )
+                        .trim()
                     : '';
                 const matchedCatalog = catalogPoems.find((p) => manifest.title.includes(p.title));
                 const poetName = inferredFromSub || matchedCatalog?.author || '';
@@ -1456,6 +1765,20 @@ export function PoetryRecitationStage({
                   </a>
                 ) : null;
               })()}
+              <button
+                type="button"
+                className={styles.ghostBtn}
+                disabled={manifest.shots.length === 0}
+                title="查看完整视频策划方案、每句分镜首帧与独立视频片段"
+                onClick={() => {
+                  setIsPlaying(false);
+                  stopActiveAudio();
+                  setStoryboardOpen(true);
+                }}
+              >
+                <Clapperboard size={13} />
+                分镜方案
+              </button>
               <button
                 type="button"
                 className={styles.ghostBtn}
@@ -1502,6 +1825,20 @@ export function PoetryRecitationStage({
           )}
         </div>
       </div>
+
+      <PoetryStoryboardModal
+        open={storyboardOpen}
+        onOpenChange={setStoryboardOpen}
+        manifest={manifest}
+        poetryPlan={poetryPlan}
+        resolvedShots={resolvedShots}
+        onJumpToShot={(shotIndex) => {
+          const resolvedIdx = resolvedShots.findIndex((item) => item.shotIndex === shotIndex);
+          const seg = resolvedIdx >= 0 ? shotSegs[resolvedIdx] : shotSegs[shotIndex];
+          if (!seg) return;
+          seekToMs(seg.startMs + Math.min(300, timeline.crossfadeMs));
+        }}
+      />
     </div>
   );
 }

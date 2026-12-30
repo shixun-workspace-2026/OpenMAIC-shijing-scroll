@@ -44,6 +44,9 @@ vi.mock('@/components/language-switcher', () => ({
 }));
 vi.mock('@/components/settings', () => ({ SettingsDialog: () => null }));
 vi.mock('@/components/stage/video-export-dialog', () => ({ VideoExportDialog: () => null }));
+vi.mock('@/components/poetry/auth-menu', () => ({ ShijingAuthMenu: () => createElement('button', null, '账号') }));
+vi.mock('@/components/poetry/shijing-bgm-control', () => ({ ShijingBgmControl: () => createElement('button', null, '雅乐') }));
+vi.mock('@/components/poetry/shijing-usage-guide', () => ({ ShijingGuideTrigger: () => createElement('button', null, '使用指南') }));
 
 import { Header } from '@/components/header';
 import { useStageStore } from '@/lib/store';
@@ -115,5 +118,28 @@ describe('the classroom page header without the workbench', () => {
     expect(html).toContain('stage.currentScene');
     expect(html).not.toContain('settings.title');
     expect(html).not.toContain('language-switcher');
+  });
+});
+
+describe('the compact poetry lecture header', () => {
+  it('merges navigation and classroom controls when lecture mode opts in', () => {
+    const html = render({ compactLecture: true, stageViewMode: 'lecture', onStageViewModeChange: vi.fn() });
+    expect(html).toContain('data-classroom-compact-header');
+    expect(html).not.toContain('data-stage-header');
+    expect(html).toContain('诗境导航菜单');
+    expect(html).toContain('诗境舆图');
+    expect(html).toContain('Leaves');
+    expect(html).toContain('stage-mode-recitation');
+    expect(html).toContain('课堂更多操作');
+    expect(html).toContain('使用指南');
+    expect(html).toContain('账号');
+  });
+
+  it('keeps the original header for recitation and for other classroom hosts', () => {
+    const recitation = render({ compactLecture: true, stageViewMode: 'recitation', onStageViewModeChange: vi.fn() });
+    expect(recitation).not.toContain('data-classroom-compact-header');
+    expect(recitation).toContain('data-stage-header');
+    const normalLecture = render({ stageViewMode: 'lecture', onStageViewModeChange: vi.fn() });
+    expect(normalLecture).not.toContain('data-classroom-compact-header');
   });
 });

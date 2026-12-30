@@ -44,6 +44,13 @@ export async function GET(request: NextRequest) {
       if (!chosen) return new NextResponse(null, { status: 404, headers });
       try {
         const { bytes, contentType } = await downloadGeoPhoto(chosen);
+        const hasVersion = Boolean(params.get('v')?.trim() && params.get('r')?.trim());
+        headers.set(
+          'cache-control',
+          hasVersion
+            ? 'public, max-age=604800, immutable'
+            : 'public, max-age=86400, stale-while-revalidate=604800',
+        );
         headers.set('content-type', contentType);
         headers.set('x-content-type-options', 'nosniff');
         return new NextResponse(new Uint8Array(bytes), { headers });

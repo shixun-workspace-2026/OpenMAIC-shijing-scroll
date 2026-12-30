@@ -1,7 +1,7 @@
 'use client';
 import plaza from './plaza-ink.module.css';
 import { useSearchParams } from 'next/navigation';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ShijingState } from '@/components/poetry/shijing-state';
 import {
   ChevronLeft,
@@ -19,7 +19,13 @@ import { publicationRequest } from '@/lib/poetry/publication-client';
 import type { PublicationPage, PublicationSummary } from '@/lib/poetry/publication-types';
 import styles from '@/components/poetry/publication-styles.module.css';
 
-export function Plaza() {
+export function Plaza({
+  initialData,
+  initialQuery,
+}: {
+  initialData?: PublicationPage<PublicationSummary> | null;
+  initialQuery?: { q: string; author: string; page: number };
+} = {}) {
   const params = useSearchParams();
   const page = Number(params.get('page'));
   const query = {
@@ -48,15 +54,22 @@ export function Plaza() {
   }
   const [retry, setRetry] = useState(0);
   const key = JSON.stringify(query);
+  const initialKey = initialQuery ? JSON.stringify(initialQuery) : null;
+  const skippedInitialFetchRef = useRef(false);
   const [result, setResult] = useState<{
     key: string;
     data: PublicationPage<PublicationSummary>;
-  } | null>(null);
+  } | null>(() => (initialData && initialKey ? { key: initialKey, data: initialData } : null));
   const [error, setError] = useState<{ key: string; message: string } | null>(null);
   const data = result?.key === key ? result.data : null;
   const authorFacets = result?.data.authors ?? [];
   const allAuthorsTotal = authorFacets.reduce((sum, item) => sum + item.count, 0);
   useEffect(() => {
+    if (!skippedInitialFetchRef.current && retry === 0 && initialData && initialKey === key) {
+      skippedInitialFetchRef.current = true;
+      return;
+    }
+    skippedInitialFetchRef.current = true;
     const controller = new AbortController();
     const params = new URLSearchParams({
       q: query.q,
@@ -77,7 +90,7 @@ export function Plaza() {
           setError({ key, message: error instanceof Error ? error.message : '广场暂不可用。' });
       });
     return () => controller.abort();
-  }, [key, retry, query.q, query.author, query.page]);
+  }, [key, retry, query.q, query.author, query.page, initialData, initialKey]);
   const search = (event: FormEvent) => {
     event.preventDefault();
     setQuery({ ...query, q: input.trim(), page: 1 });

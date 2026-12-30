@@ -9,6 +9,12 @@ import {
 import { parseLookup, simplifyLookup } from './poetry-lookup';
 import { CANONICAL_POEM_ORDER_SQL, RENOWNED_AUTHOR_ORDER_SQL } from './poetry-ranking';
 import {
+  invalidatePoetryBrowseCaches,
+  isPoetryBrowseOrderReady,
+  queryPoetryBrowsePage,
+  rebuildPoetryBrowseOrder,
+} from './poetry-browse-index';
+import {
   groundSemanticPlanInLibrary,
   planSemanticPoetrySearch,
 } from './poetry-semantic-search';
@@ -57,11 +63,59 @@ let statsInflight: Promise<Array<{ name: string; count: number }>> | undefined;
 
 const searchCache = new Map<string, { expires: number; value: PoetrySearchResult }>();
 const searchInflight = new Map<string, Promise<PoetrySearchResult>>();
+const KNOWN_AUTHOR_CACHE_MAX = 512;
+const knownAuthorCache = new Map<string, { verified: boolean; canonicalAuthor: string }>();
 
 export function invalidatePoetryLibraryCaches(): void {
   facetCache = undefined;
   statistics = undefined;
   searchCache.clear();
+  knownAuthorCache.clear();
+  invalidatePoetryBrowseCaches();
+}
+
+async function verifyPoetryAuthorCandidate(
+  pool: { query: <T = Record<string, unknown>>(sql: string, params?: unknown[]) => Promise<{ rows: T[] }> },
+  rawAuthor: string,
+): Promise<{ verified: boolean; canonicalAuthor: string }> {
+  const trimmed = rawAuthor.trim();
+  const normalized = normalizePoetryQuery(simplifyLookup(trimmed));
+  if (!normalized || normalized.length < 2) {
+    return { verified: false, canonicalAuthor: '' };
+  }
+  const featured = featuredAuthorFor(trimmed) ?? featuredAuthorFor(normalized);
+  if (featured) {
+    return { verified: true, canonicalAuthor: featured };
+  }
+  const cached = knownAuthorCache.get(normalized);
+  if (cached) return cached;
+
+  let verified = false;
+  try {
+    const bioRes = await pool.query<{ name?: string }>(
+      'SELECT name FROM poetry_authors WHERE normalized_name = $1 LIMIT 1',
+      [normalized],
+    );
+    if (bioRes?.rows?.length) {
+      verified = true;
+    } else {
+      const libRes = await pool.query<{ author?: string }>(
+        'SELECT author FROM poetry_library WHERE normalized_author = $1 LIMIT 1',
+        [normalized],
+      );
+      verified = Boolean(libRes?.rows?.length);
+    }
+  } catch {
+    verified = false;
+  }
+
+  const outcome = { verified, canonicalAuthor: verified ? trimmed : '' };
+  if (knownAuthorCache.size >= KNOWN_AUTHOR_CACHE_MAX) {
+    const oldest = knownAuthorCache.keys().next().value;
+    if (oldest !== undefined) knownAuthorCache.delete(oldest);
+  }
+  knownAuthorCache.set(normalized, outcome);
+  return outcome;
 }
 
 export async function readPoetryCollectionStats(): Promise<Array<{ name: string; count: number }>> {
@@ -110,6 +164,15 @@ function writeSearchCache(key: string, value: PoetrySearchResult): void {
  */
 export async function warmPoetryLibraryCache(): Promise<void> {
   if (!process.env.DATABASE_URL?.trim()) return;
+  try {
+    const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL);
+    const ready = await isPoetryBrowseOrderReady(pool);
+    if (!ready) {
+      await rebuildPoetryBrowseOrder(pool).catch(() => {});
+    }
+  } catch {
+    // Non-fatal; fallback SQL continues to work
+  }
   await readPoetryCollectionStats().catch(() => {});
   await readPoetryFacets().catch(() => {});
   await searchPoetryLibrary('', '', 1).catch(() => {});
@@ -172,6 +235,44 @@ export async function searchPoetryLibrary(
       }
     }
     const pageSize = 12;
+
+    // Ultra-fast indexed browse path when there are no free-text search terms.
+    // Avoids a 1 GB / 806k-row full-table scan + sort on every `/poems` page flip.
+    if (terms.length === 0) {
+      const normalizedAuthorFilter = normalizePoetryQuery(simplifyLookup(filters.author ?? ''));
+      const fastBrowse = await queryPoetryBrowsePage(pool, {
+        collection,
+        dynasty: filters.dynasty ?? '',
+        genre: filters.genre ?? '',
+        normalizedAuthor: normalizedAuthorFilter,
+        page,
+        pageSize,
+        catalog: !!filters.catalog,
+      });
+      if (fastBrowse) {
+        const collections = await readPoetryCollectionStats();
+        return {
+          poems: fastBrowse.poems,
+          total: fastBrowse.total,
+          libraryTotal: collections.reduce((sum, book) => sum + book.count, 0),
+          collections,
+          page,
+          pageSize,
+        };
+      }
+    }
+
+    const normalizedAuthorFilter = normalizePoetryQuery(simplifyLookup(filters.author ?? ''));
+    // Build index-friendly predicates when scope filters are active while preserving the
+    // exact 10-parameter contract (so PostgreSQL picks B-Tree indexes instead of generic
+    // `$x = '' OR col = $x` full-table scans).
+    const collectionClause = collection ? 'collection = $2' : "($2 = '' OR collection = $2)";
+    const dynastyClause = filters.dynasty ? 'dynasty = $6' : "($6 = '' OR dynasty = $6)";
+    const genreClause = filters.genre ? 'genre = $7' : "($7 = '' OR genre = $7)";
+    const authorClause = normalizedAuthorFilter
+      ? 'normalized_author = $9'
+      : "($9 = '' OR normalized_author = $9)";
+
     const result = await pool.query(
       `
     SELECT id,title,author,dynasty,genre,collection,
@@ -184,12 +285,12 @@ export async function searchPoetryLibrary(
       left(coalesce(paragraphs->>0,'') || coalesce(paragraphs->>1,''),180) AS preview,
       count(*) OVER()::integer AS total
     FROM poetry_library
-    WHERE ($2='' OR collection=$2)
+    WHERE ${collectionClause}
       AND normalized_title <> ''
       AND char_length(coalesce(paragraphs->>0, '')) >= 4
-      AND ($6 = '' OR dynasty = $6)
-      AND ($7 = '' OR genre = $7)
-      AND ($9='' OR normalized_author=$9)
+      AND ${dynastyClause}
+      AND ${genreClause}
+      AND ${authorClause}
       AND NOT EXISTS (
         SELECT 1 FROM unnest($1::text[]) term
         WHERE strpos(CASE $8 WHEN 'title' THEN normalized_title WHEN 'author' THEN normalized_author ELSE search_text END, term) = 0
@@ -224,7 +325,7 @@ export async function searchPoetryLibrary(
         filters.dynasty ?? '',
         filters.genre ?? '',
         filters.field ?? 'all',
-        normalizePoetryQuery(simplifyLookup(filters.author ?? '')),
+        normalizedAuthorFilter,
         !!filters.catalog,
       ],
     );
@@ -242,21 +343,36 @@ export async function searchPoetryLibrary(
     ) {
       const extraction = extractOralPoetryQuery(query);
       if (extraction.changed && !extraction.isThematic) {
-        const denoisedResult = await searchPoetryLibrary(extraction.cleaned, collection, page, {
-          ...filters,
-          allowDenoise: false,
-        });
-        if (denoisedResult.total > 0) {
-          return {
-            ...denoisedResult,
-            semantic: {
-              mode: 'denoised',
-              intent: 'specific',
-              summary: `已从提问中提取「${extraction.cleaned}」为你检索`,
-              extractedQuery: extraction.cleaned,
-              suggestedFollowups: ['同主题经典名篇', '画面感更强的', '换成宋词'],
-            },
-          };
+        const candidateQueries: string[] = [];
+        if (extraction.titleHint && extraction.candidateAuthor) {
+          const check = await verifyPoetryAuthorCandidate(pool, extraction.candidateAuthor);
+          if (check.verified) {
+            candidateQueries.push(`${check.canonicalAuthor} ${extraction.titleHint}`);
+          }
+          // Always fall back to the extracted title if the candidate prefix wasn't a real author
+          // or if author+title combined had 0 hits (e.g. anthology variant attribution).
+          candidateQueries.push(extraction.titleHint);
+        } else {
+          candidateQueries.push(extraction.cleaned);
+        }
+
+        for (const candidateQuery of candidateQueries) {
+          const denoisedResult = await searchPoetryLibrary(candidateQuery, collection, page, {
+            ...filters,
+            allowDenoise: false,
+          });
+          if (denoisedResult.total > 0) {
+            return {
+              ...denoisedResult,
+              semantic: {
+                mode: 'denoised',
+                intent: 'specific',
+                summary: `已从提问中提取「${candidateQuery}」为你检索`,
+                extractedQuery: candidateQuery,
+                suggestedFollowups: ['同主题经典名篇', '画面感更强的', '换成宋词'],
+              },
+            };
+          }
         }
       }
     }

@@ -7,6 +7,7 @@ import { useShijingAuth } from '@/lib/store/shijing-auth';
 import type { NotebookSource } from '@/lib/poetry/notebook-types';
 import { readingExcerptEvent } from '@/lib/poetry/notebook-client';
 import { studyIdentity } from '@/lib/poetry/study-note-client';
+import { safeRandomUUID } from '@/lib/utils/random-uuid';
 import styles from './study-notes.module.css';
 import { useResizablePanel } from '../use-resizable-panel';
 
@@ -56,7 +57,7 @@ function ReadingDock({ source, side }: { source: Source; side: 'left' | 'right' 
     const text = selectionOnly ? (element?.closest('main') && !element.closest('[aria-label="阅读札记"]') ? selected : '') : source.text;
     if (!text) { setError('请先在正文中选中要摘录的文字。'); return; }
     setError('');
-    setQueue(items => [...items, { ...source, id: crypto.randomUUID(), text: text.slice(0, 20000) }]);
+    setQueue(items => [...items, { ...source, id: safeRandomUUID(), text: text.slice(0, 20000) }]);
   };
   return (
     <aside ref={resizeAnchorRef} style={resizeLayout} className={`${styles.scope} ${styles.notebookAnchor} ${styles.readingAnchor}`} data-side={side} data-open={open} aria-label="阅读札记工具">

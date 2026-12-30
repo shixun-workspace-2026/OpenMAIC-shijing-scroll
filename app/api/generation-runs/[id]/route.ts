@@ -34,6 +34,8 @@ import {
   runSnapshot,
 } from '@/lib/server/generation/run/store';
 import { runMediaStates } from '@/lib/server/generation/run/media';
+import { hydrateCompactedRunMediaFromStage } from '@/lib/server/generation/run/hydrate-compacted-media';
+import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
 import { withRequestOwner } from '@/lib/server/identity/with-owner';
 
 export const runtime = 'nodejs';
@@ -47,7 +49,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     if (!read) return ownerNotFound(responseHeaders);
     const { details } = read;
     const snapshot = runSnapshot(read.run);
-    const media = Object.fromEntries(
+    let media = Object.fromEntries(
       Object.entries(runMediaStates(read.media)).map(([elementId, state]) => {
         const failureSeq = details.mediaFailureSeqs[elementId];
         return [
@@ -58,6 +60,19 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         ];
       }),
     );
+    if (
+      read.run.state === 'completed' &&
+      read.run.stageId &&
+      Object.keys(media).length === 0 &&
+      process.env.DATABASE_URL
+    ) {
+      try {
+        const { pool } = await getServerPersistenceProvider(process.env.DATABASE_URL);
+        media = await hydrateCompactedRunMediaFromStage(read.run, pool);
+      } catch {
+        // Keep empty media snapshot if scene lookup fails.
+      }
+    }
     return withOwnerResponseHeaders(
       apiSuccess({
         run: {

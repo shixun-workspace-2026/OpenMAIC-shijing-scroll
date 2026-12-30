@@ -24,7 +24,7 @@ describe('poetry recitation prosody', () => {
     expect(spoken.replace(/[\s\p{P}]/gu, '')).toBe(verse.replace(/[\s\p{P}]/gu, ''));
   });
 
-  it('adopts verbatim slash rhythm from recitationCue without leaking extra text', () => {
+  it('preserves smooth canonical phrasing without injecting choppy pauses from slash cues', () => {
     const verse = '两岸猿声啼不住，轻舟已过万重山。';
     const cue = '明快舒展：轻舟／已过／万重山，突出“轻”“已过”，表现顺流而下的畅快。';
     const spoken = buildRecitationSpokenText({
@@ -32,30 +32,32 @@ describe('poetry recitation prosody', () => {
       shotRecitationCue: cue,
       targetDurationMs: 5000,
     });
-    expect(spoken).toContain('轻舟、已过、万重山');
+    expect(spoken).toBe('两岸猿声啼不住，轻舟已过万重山。');
+    expect(spoken).not.toContain('、');
     expect(spoken).not.toContain('突出');
     expect(spoken).not.toContain('畅快');
     expect(spoken.replace(/[\s\p{P}]/gu, '')).toBe(verse.replace(/[\s\p{P}]/gu, ''));
   });
 
-  it('ignores mismatched slash snippets in recitationCue and falls back safely', () => {
+  it('keeps five-char verses fluid without mechanical 2/3 or 2/1/2 chop pauses', () => {
     const verse = '孤舟蓑笠翁，独钓寒江雪。';
-    const cue = '清冷克制：例如轻舟／已过／万重山那样切分，但本句更缓。';
+    const cue = '清冷克制：孤舟/蓑/笠翁，缓缓读出孤寂。';
     const spoken = buildRecitationSpokenText({
       verseText: verse,
       shotRecitationCue: cue,
       targetDurationMs: 5000,
     });
-    expect(spoken).not.toContain('轻舟');
-    expect(spoken).toBe('孤舟、蓑笠翁，独钓、寒江雪。');
+    expect(spoken).toBe('孤舟蓑笠翁，独钓寒江雪。');
+    expect(spoken).not.toContain('、');
+    expect(spoken).not.toContain('……');
   });
 
-  it('applies classical 2/3 caesura to five-char couplets over 5s clips', () => {
+  it('collapses extra whitespace around CJK punctuation cleanly', () => {
     const spoken = buildRecitationSpokenText({
-      verseText: '明月松间照，清泉石上流。',
+      verseText: '明月松间照， 清泉石上流。',
       targetDurationMs: 5000,
     });
-    expect(spoken).toBe('明月、松间照，清泉、石上流。');
+    expect(spoken).toBe('明月松间照，清泉石上流。');
   });
 
   it('differentiates whole-poem mood, emotional arc, and bounded speed', () => {
@@ -79,12 +81,13 @@ describe('poetry recitation prosody', () => {
     });
 
     expect(brisk.speed).toBeGreaterThan(cold.speed);
-    expect(brisk.speed).toBeLessThanOrEqual(0.96);
-    expect(cold.speed).toBeGreaterThanOrEqual(0.8);
+    expect(brisk.speed).toBeLessThanOrEqual(1.0);
+    expect(cold.speed).toBeGreaterThanOrEqual(0.88);
 
     expect(brisk.instructions).toContain('明快、舒展');
     expect(brisk.instructions).toContain('尾句收束留白');
     expect(brisk.instructions).toContain('突出轻已过');
+    expect(brisk.instructions).not.toContain('／');
     expect(cold.instructions).toContain('清冷、克制');
   });
 
@@ -113,21 +116,21 @@ describe('poetry recitation prosody', () => {
     expect(resolve).toContain('尾句收束留白');
   });
 
-  it('computes natural speed within [0.80, 0.96]', () => {
+  it('computes natural speed within [0.88, 1.00]', () => {
     expect(
       computeRecitationSpeed({
         verseText: '鹅，鹅，鹅，曲项向天歌。',
         poemRecitationDirection: '轻快、有发现的惊喜',
         targetDurationMs: 5000,
       }),
-    ).toBeGreaterThanOrEqual(0.88);
+    ).toBeGreaterThanOrEqual(0.94);
     expect(
       computeRecitationSpeed({
         verseText: '千山鸟飞绝。',
         poemRecitationDirection: '清冷、克制',
         targetDurationMs: 6000,
       }),
-    ).toBe(0.8);
+    ).toBe(0.88);
   });
 
   it('computes cinematic lead-in offset without clipping tight shots', () => {
@@ -145,7 +148,7 @@ describe('poetry recitation prosody', () => {
     expect(withAuthor).not.toBeNull();
     expect(withAuthor?.spokenText).toBe('山行。唐，杜牧。');
     expect(withAuthor?.instructions).toContain('片头报题朗诵');
-    expect(withAuthor?.speed).toBe(0.86);
+    expect(withAuthor?.speed).toBe(0.92);
 
     const withPlaceholder = buildTitleRecitationPlan({
       title: '《长恨歌》（节选）',

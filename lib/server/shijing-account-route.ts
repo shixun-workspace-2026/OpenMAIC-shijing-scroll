@@ -39,7 +39,10 @@ export async function accountRoute(
   try {
     const result = await body();
     if (result instanceof Response) {
-      headers.forEach((value, name) => result.headers.set(name, value));
+      headers.forEach((value, name) => {
+        if (name.toLowerCase() === 'cache-control' && result.headers.has('cache-control')) return;
+        result.headers.set(name, value);
+      });
       return result;
     }
     return Response.json(result, { headers });

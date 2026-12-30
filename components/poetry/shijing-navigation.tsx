@@ -11,18 +11,8 @@ import { prefetchPersonalStudy } from '@/lib/poetry/study-cache';
 import { guideSectionForPath } from '@/lib/poetry/usage-guide';
 import { POETS_ENTRANCE_REPLAY_EVENT } from '@/lib/poetry/gallery-events';
 import { useShijingAuth } from '@/lib/store/shijing-auth';
+import { SHIJING_NAVIGATION_ENTRIES as entries } from '@/lib/poetry/navigation-entries';
 import styles from './shijing-navigation.module.css';
-
-const entries = [
-  ['/', '长卷'],
-  ['/classrooms', '诗词课堂'],
-  ['/feihualing', '飞花令'],
-  ['/poets/chat', '诗人对话'],
-  ['/plaza', '作品广场'],
-  ['/poets', '诗人列传'],
-  ['/map', '诗境舆图'],
-  ['/mine', '我的书斋'],
-] as const;
 
 export function ShijingNavigation({ onNavigate }: { onNavigate: (href: string) => void }) {
   const path = usePathname();
@@ -77,11 +67,11 @@ export function ShijingNavigation({ onNavigate }: { onNavigate: (href: string) =
     const runWarmup = () => {
       if (cancelled) return;
       warmedOwner.current = ownerKey;
-      prefetchRoute('/poems');
-      prefetchRoute('/mine');
       if (path !== '/mine') {
         warmMineForOwner(ownerKey);
       }
+      prefetchRoute('/mine');
+      prefetchRoute('/poems');
     };
     const idleWindow =
       typeof window !== 'undefined'

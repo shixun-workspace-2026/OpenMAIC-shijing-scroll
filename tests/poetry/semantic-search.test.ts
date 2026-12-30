@@ -31,6 +31,8 @@ import {
   extractFollowupConstraints,
   groundSemanticPlanInLibrary,
   planSemanticPoetrySearch,
+  resolveEffectiveSearchScope,
+  rowMatchesExcludedScope,
 } from '@/lib/server/poetry-semantic-search';
 import {
   invalidatePoetryLibraryCaches,
@@ -59,12 +61,45 @@ describe('oral poetry query denoising', () => {
       cleaned: '枫桥夜泊',
       changed: true,
       isThematic: false,
+      titleHint: '枫桥夜泊',
+    });
+    expect(extractOralPoetryQuery('我想读《枫桥夜泊》的讲解')).toEqual({
+      cleaned: '枫桥夜泊',
+      changed: true,
+      isThematic: false,
+      titleHint: '枫桥夜泊',
+    });
+    expect(extractOralPoetryQuery('我想读李白的《静夜思》')).toEqual({
+      cleaned: '李白 静夜思',
+      changed: true,
+      isThematic: false,
+      titleHint: '静夜思',
+      candidateAuthor: '李白',
+    });
+    expect(extractOralPoetryQuery('请帮我查一下杜甫写的《春望》')).toEqual({
+      cleaned: '杜甫 春望',
+      changed: true,
+      isThematic: false,
+      titleHint: '春望',
+      candidateAuthor: '杜甫',
     });
     expect(extractOralPoetryQuery('李白写的《静夜思》视频')).toEqual({
       cleaned: '李白 静夜思',
       changed: true,
       isThematic: false,
+      titleHint: '静夜思',
+      candidateAuthor: '李白',
     });
+    // Zero-hit guillemet queries can still fall back to semantic search
+    expect(
+      shouldPreferSemanticSearch('《找不到的一首诗》', { total: 0, poems: [] }),
+    ).toBe(true);
+    expect(
+      shouldPreferSemanticSearch('《枫桥夜泊》', {
+        total: 1,
+        poems: [{ title: '枫桥夜泊', author: '张继' }],
+      }),
+    ).toBe(false);
   });
 
   it('keeps thematic, mood, and question queries intact for AI semantic search', () => {
@@ -334,13 +369,222 @@ describe('semantic poetry search & routing', () => {
     expect(href).toContain('/poems/cp-333333333333333333333333');
   });
 
-  it('strictly enforces dynasty and genre overrides from follow-up turns like 换成宋词', async () => {
-    expect(extractFollowupConstraints(['换成宋词'])).toEqual({ dynasty: '宋', genre: '词' });
-    expect(extractFollowupConstraints(['换成唐诗', '换成宋词'])).toEqual({
+  it('verifies candidate authors against DB before applying author filter in Layer 2 denoising', async () => {
+    mocks.query.mockImplementation(async (sql: string, params?: unknown[]) => {
+      if (sql.includes('FROM poetry_authors')) return { rows: [] };
+      if (sql.includes('SELECT author FROM poetry_library WHERE normalized_author')) {
+        // Only real authors exist in DB; "小学必背" is not a real author.
+        return params?.[0] === '杜甫' ? { rows: [{ author: '杜甫' }] } : { rows: [] };
+      }
+      if (sql.includes('GROUP BY collection')) {
+        return { rows: [{ name: '唐诗', count: 57603 }] };
+      }
+      if (Array.isArray(params) && params[2] === '枫桥夜泊') {
+        return {
+          rows: [
+            {
+              id: 'cp-444444444444444444444444',
+              title: '枫桥夜泊',
+              author: '张继',
+              dynasty: '唐',
+              genre: '诗',
+              collection: '唐诗',
+              matchedLine: '姑苏城外寒山寺，夜半钟声到客船。',
+              preview: '月落乌啼霜满天，江枫渔火对愁眠。',
+              total: 1,
+            },
+          ],
+        };
+      }
+      if (Array.isArray(params) && Array.isArray(params[0]) && params[0].includes('杜甫') && params[0].includes('春望')) {
+        return {
+          rows: [
+            {
+              id: 'cp-555555555555555555555555',
+              title: '春望',
+              author: '杜甫',
+              dynasty: '唐',
+              genre: '诗',
+              collection: '唐诗',
+              matchedLine: '国破山河在，城春草木深。',
+              preview: '国破山河在，城春草木深。',
+              total: 1,
+            },
+          ],
+        };
+      }
+      return { rows: [] };
+    });
+
+    // Unverified prefix "小学必背" must NOT block finding 《枫桥夜泊》
+    const unverifiedRes = await searchPoetryLibrary('小学必背《枫桥夜泊》', '', 1);
+    expect(unverifiedRes.total).toBe(1);
+    expect(unverifiedRes.poems[0]?.title).toBe('枫桥夜泊');
+    expect(unverifiedRes.semantic?.extractedQuery).toBe('枫桥夜泊');
+
+    // Verified real author "杜甫" is preserved alongside 《春望》
+    const verifiedRes = await searchPoetryLibrary('请帮我查一下杜甫写的《春望》', '', 1);
+    expect(verifiedRes.total).toBe(1);
+    expect(verifiedRes.poems[0]?.title).toBe('春望');
+    expect(verifiedRes.semantic?.extractedQuery).toBe('杜甫 春望');
+  });
+
+  it('parses structured include/exclude constraints, compound negations, and multi-turn chains', async () => {
+    expect(extractFollowupConstraints(['换成宋词'])).toMatchObject({
+      include: { dynasty: '宋', genre: '词' },
+      exclude: [],
+      dynasty: '宋',
+      genre: '词',
+    });
+    expect(extractFollowupConstraints(['换成唐诗', '换成宋词'])).toMatchObject({
+      include: { dynasty: '宋', genre: '词' },
+      exclude: [],
       dynasty: '宋',
       genre: '词',
     });
 
+    // Explicit negation + replacement clauses
+    expect(extractFollowupConstraints(['不要宋词，只要唐诗'])).toMatchObject({
+      include: { dynasty: '唐', genre: '诗' },
+      exclude: [{ dynasty: '宋', genre: '词' }],
+    });
+    expect(extractFollowupConstraints(['不要唐诗，只要元曲'])).toMatchObject({
+      include: { dynasty: '元', genre: '曲' },
+      exclude: [{ dynasty: '唐', genre: '诗' }],
+    });
+    expect(extractFollowupConstraints(['只要元曲'])).toMatchObject({
+      include: { dynasty: '元', genre: '曲' },
+      exclude: [],
+    });
+    expect(extractFollowupConstraints(['不是宋词，而是宋诗'])).toMatchObject({
+      include: { dynasty: '宋', genre: '诗' },
+      exclude: [{ dynasty: '宋', genre: '词' }],
+    });
+
+    // Mood-qualified negation and ambiguous acceptance stay free of hard scope excludes
+    expect(extractFollowupConstraints(['不要悲伤的宋词'])).toMatchObject({
+      include: { dynasty: '', genre: '' },
+      exclude: [],
+    });
+    expect(extractFollowupConstraints(['宋词也不是不行'])).toMatchObject({
+      include: { dynasty: '', genre: '' },
+      exclude: [],
+    });
+
+    // Multi-turn chain: 只要宋词 -> 不要宋词了 -> 换成唐诗 -> 不限朝代
+    const step1 = extractFollowupConstraints(['只要宋词']);
+    expect(step1).toMatchObject({ include: { dynasty: '宋', genre: '词' }, exclude: [] });
+
+    const step2 = extractFollowupConstraints(['只要宋词', '不要宋词了']);
+    expect(step2).toMatchObject({
+      include: { dynasty: '', genre: '' },
+      exclude: [{ dynasty: '宋', genre: '词' }],
+      clearDynasty: true,
+      clearGenre: true,
+    });
+    // Must also clear stale UI filter { collection: '宋词', dynasty: '宋', genre: '词' }
+    expect(
+      resolveEffectiveSearchScope({ collection: '宋词', dynasty: '宋', genre: '词' }, step2),
+    ).toEqual({
+      collection: '',
+      dynasty: '',
+      genre: '',
+      exclude: [{ dynasty: '宋', genre: '词' }],
+    });
+
+    const step3 = extractFollowupConstraints(['只要宋词', '不要宋词了', '换成唐诗']);
+    expect(step3).toMatchObject({
+      include: { dynasty: '唐', genre: '诗' },
+      exclude: [{ dynasty: '宋', genre: '词' }],
+    });
+    expect(
+      resolveEffectiveSearchScope({ collection: '宋词', dynasty: '宋', genre: '词' }, step3),
+    ).toEqual({
+      collection: '',
+      dynasty: '唐',
+      genre: '诗',
+      exclude: [{ dynasty: '宋', genre: '词' }],
+    });
+
+    const step4 = extractFollowupConstraints(['只要宋词', '不要宋词了', '换成唐诗', '不限朝代']);
+    expect(step4).toMatchObject({
+      include: { dynasty: '', genre: '诗' },
+      exclude: [{ dynasty: '宋', genre: '词' }],
+      clearDynasty: true,
+      clearGenre: false,
+    });
+    expect(
+      resolveEffectiveSearchScope({ collection: '唐诗', dynasty: '唐', genre: '诗' }, step4),
+    ).toEqual({
+      collection: '',
+      dynasty: '',
+      genre: '诗',
+      exclude: [{ dynasty: '宋', genre: '词' }],
+    });
+
+    // Compound exclude { dynasty: '宋', genre: '词' } excludes Song ci without harming Song poems or Tang ci
+    const excludes = [{ dynasty: '宋', genre: '词' }];
+    expect(rowMatchesExcludedScope({ dynasty: '宋', genre: '词' }, excludes)).toBe(true);
+    expect(rowMatchesExcludedScope({ dynasty: '北宋', genre: '词' }, excludes)).toBe(true);
+    expect(rowMatchesExcludedScope({ dynasty: '宋', genre: '诗' }, excludes)).toBe(false);
+    expect(rowMatchesExcludedScope({ dynasty: '唐', genre: '词' }, excludes)).toBe(false);
+
+    // Grounding strictly filters out excluded compound rows while keeping non-excluded rows
+    mocks.query
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: 'cp-666666666666666666666666',
+            title: '雨霖铃',
+            author: '柳永',
+            dynasty: '宋',
+            genre: '词',
+            collection: '宋词',
+            matchedLine: '寒蝉凄切',
+            preview: '寒蝉凄切，对长亭晚',
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: 'cp-777777777777777777777777',
+            title: '题西林壁',
+            author: '苏轼',
+            dynasty: '宋',
+            genre: '诗',
+            collection: '宋诗',
+            matchedLine: '横看成岭侧成峰',
+            preview: '横看成岭侧成峰，远近高低各不同。',
+          },
+        ],
+      });
+
+    const grounded = await groundSemanticPlanInLibrary(
+      {
+        intent: 'theme',
+        summary: '排除宋词的写景诗作',
+        answer: '',
+        poetName: '',
+        dynasty: '',
+        genre: '',
+        candidates: [
+          { title: '雨霖铃', author: '柳永', verseHint: '寒蝉凄切', reason: '应被排除的宋词' },
+          { title: '题西林壁', author: '苏轼', verseHint: '横看成岭侧成峰', reason: '宋诗不应误伤' },
+        ],
+        fallbackKeywords: [],
+        suggestedFollowups: [],
+      },
+      {
+        followups: ['不要宋词了'],
+        collections: [{ name: '宋词', count: 21050 }],
+      },
+    );
+    expect(grounded.poems.map((p) => p.title)).toEqual(['题西林壁']);
+  });
+
+  it('strictly enforces dynasty and genre overrides from follow-up turns like 换成宋词', async () => {
     mocks.query.mockResolvedValue({ rows: [] });
     await groundSemanticPlanInLibrary(
       {

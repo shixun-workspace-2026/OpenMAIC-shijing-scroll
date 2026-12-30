@@ -12,6 +12,7 @@ import {
 } from '@/lib/poetry/notebook-document';
 import type { NotebookDocument, NotebookSource } from '@/lib/poetry/notebook-types';
 import { notebookSourceHref } from '@/lib/poetry/notebook-source';
+import { normalizePoemNotePart, splitCanonicalPoemVerses } from '@/lib/poetry/poem-note-key';
 import { checkNotebookImages } from './notebook-images';
 
 interface Row extends Record<string, unknown> {
@@ -181,6 +182,20 @@ export function handleNotebooks(request: Request) {
         if (id && !idSchema.safeParse(id).success) fail(400, '札记编号无效。');
         if (url.searchParams.get('view') === 'sources') {
           const key = url.searchParams.get('poemKey');
+          const normTitle = normalizePoemNotePart(url.searchParams.get('poemTitle') ?? '');
+          const normAuthor = normalizePoemNotePart(url.searchParams.get('poemAuthor') ?? '');
+          const matchesSource = (s: NotebookSource): boolean => {
+            if (s.poemKey === key) return true;
+            // Bridge legacy pre-unification keys (`library:*`, `map:poem:*`) without colliding distinct `poem:v1:*` editions.
+            if (!normTitle || !s.poemKey) return false;
+            if (!s.poemKey.startsWith('library:') && !s.poemKey.startsWith('map:poem:')) {
+              return false;
+            }
+            const sourceTitle = normalizePoemNotePart(s.poemTitle);
+            if (!sourceTitle || sourceTitle !== normTitle) return false;
+            const sourceAuthor = normalizePoemNotePart(s.poemAuthor);
+            return !normAuthor || !sourceAuthor || sourceAuthor === normAuthor;
+          };
           const rows = await tx.query<Row>(
             'SELECT * FROM poetry_notebooks WHERE owner_id=$1 AND deleted_at IS NULL',
             [owner],
@@ -190,12 +205,20 @@ export function handleNotebooks(request: Request) {
           let total = 0;
           for (const row of rows.rows)
             for (const s of notebookSources(row.document))
-              if (s.poemKey === key) {
+              if (matchesSource(s)) {
                 total++;
                 if (s.verseKey) counts[s.verseKey] = (counts[s.verseKey] ?? 0) + 1;
-                if (s.kind === 'verse' || s.kind === 'legacy')
-                  for (const line of s.text.split(/\r?\n/).filter(Boolean))
+                if (s.kind === 'verse' || s.kind === 'legacy') {
+                  for (const line of s.text.split(/\r?\n/).filter(Boolean)) {
                     verseTextCounts[line] = (verseTextCounts[line] ?? 0) + 1;
+                    const clauses = splitCanonicalPoemVerses([line]);
+                    if (clauses.length > 1) {
+                      for (const clause of clauses) {
+                        verseTextCounts[clause] = (verseTextCounts[clause] ?? 0) + 1;
+                      }
+                    }
+                  }
+                }
               }
           return {
             total,

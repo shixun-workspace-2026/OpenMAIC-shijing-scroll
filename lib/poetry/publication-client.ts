@@ -7,9 +7,15 @@ export async function publicationRequest<T>(url: string, init?: RequestInit): Pr
     );
   return data as T;
 }
-export function publicMediaUrl(id: string, ref: string, revision: number) {
+export function publicMediaUrl(
+  id: string,
+  ref: string,
+  revision: number,
+  options?: { readonly thumb?: boolean },
+) {
   if (/^https?:\/\//i.test(ref) || /^\/poetry\//.test(ref)) return ref;
-  return `/api/poetry/plaza/${encodeURIComponent(id)}/media?ref=${encodeURIComponent(ref)}&v=${revision}`;
+  const thumb = options?.thumb ? '&thumb=1' : '';
+  return `/api/poetry/plaza/${encodeURIComponent(id)}/media?ref=${encodeURIComponent(ref)}&v=${revision}${thumb}`;
 }
 export function publicationDate(value: string) {
   return new Date(value).toLocaleDateString('zh-CN', {

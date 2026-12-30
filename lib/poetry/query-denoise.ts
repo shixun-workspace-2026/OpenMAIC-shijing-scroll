@@ -4,6 +4,10 @@ export interface OralQueryExtraction {
   cleaned: string;
   changed: boolean;
   isThematic: boolean;
+  /** Extracted poem title when explicitly wrapped in 《...》 */
+  titleHint?: string;
+  /** Unverified candidate author prefix before 《...》; server verifies against author DB */
+  candidateAuthor?: string;
 }
 
 const THEMATIC_OR_QUESTION_RE =
@@ -19,7 +23,12 @@ const EXPLICIT_GENRE_THEME_RE =
   /^(?:(?:[\u4e00-\u9fff]{0,4}(?:边塞|田园|山水|爱国|爱情|闺怨|咏物|惜春|伤秋|怀古|咏史|送别|离别|思乡|思念|豪放|婉约|羁旅|悼亡|题画|哲理|讽喻|忧国|隐逸|咏怀|战争|征战|写景|抒情|写月|咏月|咏梅|咏竹|咏菊|咏雪|咏柳|春景|秋景|冬景|夏景|春天|夏天|秋天|冬天|中秋|端午|重阳|春节|除夕|悲伤|忧伤|伤感|孤独|励志|豁达|乐观|必背)[\u4e00-\u9fff]{0,4})|(?:(?:写|咏|赞|叹|描)[\u4e00-\u9fff]{1,10}的))(?:古)?(?:诗词|诗作|作品|诗|词|曲)$/u;
 
 const LEADING_FILLER_RE =
-  /^(?:我想看|我想要|帮我找|给我找|找一下|搜一下|查一下|看一下|听一下|读一下|做一个|来一个|来一首|来一篇|有没有|能不能|麻烦|帮我|给我|替我|为我|我想|我要|想看|想听|想读|想学|想找|搜索|查找|寻找|查询|看看|打开|播放|进入|生成|制作|可以|能否|请问|一下|请)+/u;
+  /^(?:我想读|我想听|我想学|我想找|我想看|我想要|我要读|我要看|我要听|我要找|请帮我|帮我查|帮我找|帮我搜|给我查|给我找|给我看|给我读|查一查|找一找|搜一搜|读一读|听一听|看一看|找一下|搜一下|查一下|看一下|听一下|读一下|做一个|来一个|来一首|来一篇|有没有|能不能|可不可以|麻烦|帮我|给我|替我|为我|我想|我要|想看|想听|想读|想学|想找|搜索|查找|寻找|查询|看看|打开|播放|进入|生成|制作|推荐|背一首|朗诵|可以|能否|请问|一下|请)+/u;
+
+const LEADING_AUTHOR_ROLE_RE =
+  /^(?:先秦|两汉|汉代|魏晋|南北朝|唐代|唐朝|宋代|宋朝|元代|元朝|明代|明朝|清代|清朝|古代)?(?:著名|知名|大)?(?:诗人|词人|作家|作者)/u;
+
+const TRAILING_AUTHOR_CONNECTOR_RE = /(?:所写|所作|所著|写的|作的|做的|著的|填的|赋的|的)+$/u;
 
 const LEADING_MEASURE_RE = /^(?:一个|一首|一篇|一段|一部|一份|那个|这个|那首|这首|关于|有关)/u;
 
@@ -70,7 +79,10 @@ export function shouldPreferSemanticSearch(
   literal?: { total: number; poems: Array<{ title: string; author: string }> },
 ): boolean {
   const trimmed = rawQuery.trim();
-  if (trimmed.length < 3 || /[《》]/u.test(trimmed)) return false;
+  if (trimmed.length < 3) return false;
+  if (/[《》]/u.test(trimmed)) {
+    return Boolean(literal && literal.total === 0);
+  }
   if (isExplicitGenreThemeQuery(trimmed)) return true;
   if (literal && literal.total === 0) return true;
   if (!looksLikeThemeOrQuestion(trimmed)) return false;
@@ -104,25 +116,45 @@ export function extractOralPoetryQuery(rawQuery: string): OralQueryExtraction {
   if (!original) return { cleaned: '', changed: false, isThematic: false };
 
   // If the user explicitly wrapped a poem title in book-title marks 《...》,
-  // extract that title (plus any author right before it) even in longer sentences.
+  // strip leading spoken request phrases & trailing connectors from the prefix
+  // (bounded loop anchored at ^), and pass any remaining 2–4 CJK token as a
+  // candidate author for DB verification rather than trusting it blindly.
   const guillemet = original.match(/《([^《》]{2,32})》/u);
   if (guillemet?.[1]) {
     const title = guillemet[1].trim();
-    const before = original
+    let before = original
       .slice(0, guillemet.index ?? 0)
+      .replace(/[，。！？、；：!?,;:\s]+/gu, ' ')
       .trim()
-      .replace(/(?:所写|所作|写的|作的|做的|的)+$/u, '')
+      .replace(TRAILING_AUTHOR_CONNECTOR_RE, '')
       .trim();
-    const authorMatch = before.match(/([\u4e00-\u9fff]{2,4})$/u);
-    const candidateAuthor = authorMatch?.[1];
-    const ignoreAuthor =
-      !candidateAuthor ||
-      /^(?:我想|我要|帮我|给我|一首|一个|这首|那首|关于|有没有|找一下|查一下|看看|播放|打开|生成|推荐|读一下|听一下)$/u.test(
-        candidateAuthor,
-      );
-    const cleaned = ignoreAuthor ? title : `${candidateAuthor} ${title}`;
-    const changed = normalizePoetryQuery(cleaned) !== normalizePoetryQuery(original);
-    return { cleaned, changed, isThematic: false };
+
+    for (let i = 0; i < 4 && before; i++) {
+      const prev = before;
+      before = before
+        .replace(LEADING_FILLER_RE, '')
+        .trim()
+        .replace(LEADING_MEASURE_RE, '')
+        .trim()
+        .replace(LEADING_AUTHOR_ROLE_RE, '')
+        .trim();
+      if (before === prev) break;
+    }
+
+    before = before.replace(TRAILING_AUTHOR_CONNECTOR_RE, '').trim();
+    const tokens = before.split(/\s+/u).filter(Boolean);
+    const tail = tokens[tokens.length - 1] ?? '';
+    const candidateAuthor = /^[\u4e00-\u9fff]{2,4}$/u.test(tail) ? tail : undefined;
+    const cleaned = candidateAuthor ? `${candidateAuthor} ${title}` : title;
+    const changed =
+      normalizePoetryQuery(cleaned) !== normalizePoetryQuery(original) || Boolean(candidateAuthor);
+    return {
+      cleaned,
+      changed,
+      isThematic: false,
+      titleHint: title,
+      ...(candidateAuthor ? { candidateAuthor } : {}),
+    };
   }
 
   if (looksLikeThemeOrQuestion(original)) {

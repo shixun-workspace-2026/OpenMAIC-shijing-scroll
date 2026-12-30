@@ -12,6 +12,7 @@ import {
   provinceLandmarks,
   shortProvinceName,
 } from './province-exploration';
+import { POETRY_REGIONS_3D, regionForPlace3D } from './poetry-regions-3d';
 
 export interface PlaceSearchLandmarkItem {
   readonly kind: 'landmark';
@@ -50,9 +51,22 @@ export interface PlaceSearchCityItem {
   readonly historicalNote?: string;
 }
 
+export interface PlaceSearchRegionItem {
+  readonly kind: 'region';
+  readonly key: string;
+  readonly title: string;
+  readonly subtitle: string;
+  readonly badge: string;
+  readonly regionId: string;
+  readonly description: string;
+  readonly landmarkCount: number;
+  readonly matchedAlias?: string;
+}
+
 export type PlaceSearchItem =
   | PlaceSearchLandmarkItem
   | PlaceSearchProvinceItem
+  | PlaceSearchRegionItem
   | PlaceSearchCityItem;
 
 export interface CuratedPlaceGroup {
@@ -122,9 +136,52 @@ function indexSingleLandmark(landmark: GeoLandmarkEntry): IndexedPlace {
   };
 }
 
+const REGION_SEARCH_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  guanzhong: ['关中', '河洛', '三秦', '关中平原', '秦川', '八百里秦川', '中原', '关洛'],
+  jiangnan: ['江南', '吴越', '江浙', '江南水乡', '江东', '江左', '吴中'],
+  bashu: ['蜀地', '川蜀', '蜀中', '天府', '三峡'],
+  jingchu: ['楚地', '江汉', '潇湘', '洞庭', '湖广', '荆湘'],
+  yanzhao: ['燕赵', '齐鲁', '幽燕', '华北'],
+  frontier: ['边塞', '西域', '河西', '河西走廊', '陇右', '塞外', '塞北', '大漠', '西北'],
+  lingnan: ['两广', '粤桂', '岭表', '南粤', '天涯海角'],
+  qingzang: ['青藏', '雪域', '吐蕃', '雪域高原'],
+  yungui: ['云贵', '滇黔', '西南', '云贵高原'],
+  dongbei: ['东北', '辽东', '关外', '白山黑水'],
+  mintai: ['闽台', '八闽', '东南沿海'],
+};
+
 function buildPlaceSearchIndex(): readonly IndexedPlace[] {
   const entries: IndexedPlace[] = [];
   const primaryLandmarkNames = new Set<string>();
+
+  // 0. Poetry macro-regions (诗词地域: 关中河洛、江南吴越、巴蜀、荆楚、西北边塞…)
+  for (const region of POETRY_REGIONS_3D) {
+    const landmarkCount = POETRY_GEO_LANDMARKS.filter(
+      (landmark) => !landmark.id.startsWith('nearby-') && regionForPlace3D(landmark)?.id === region.id,
+    ).length;
+    const rawAliases = REGION_SEARCH_ALIASES[region.id] ?? [];
+    const nameNorm = normalizePlaceQuery(region.name);
+    const aliases = rawAliases
+      .map((raw) => ({ raw, norm: normalizePlaceQuery(raw) }))
+      .filter((entry) => entry.norm.length > 0 && entry.norm !== nameNorm);
+    entries.push({
+      item: {
+        kind: 'region',
+        key: `region:${region.id}`,
+        title: region.name,
+        subtitle: landmarkCount > 0 ? `诗词地域 · 收录 ${landmarkCount} 处名胜` : `诗词地域 · ${region.description}`,
+        badge: '地域',
+        regionId: region.id,
+        description: region.description,
+        landmarkCount,
+      },
+      primaryNorm: nameNorm,
+      aliases,
+      relatedAliases: [],
+      secondaryHaystack: normalizePlaceQuery(`${region.name} ${rawAliases.join(' ')} ${region.description}`),
+      priorityBoost: 22,
+    });
+  }
 
   // 1. Curated poetry landmarks & nearby poetic reference spots
   for (const landmark of POETRY_GEO_LANDMARKS) {
@@ -323,10 +380,13 @@ export function searchMapPlaces(
     let item = entry.item;
     if (
       matchedAlias &&
-      item.kind === 'landmark' &&
+      (item.kind === 'landmark' || item.kind === 'region') &&
       normalizePlaceQuery(matchedAlias) !== normalizePlaceQuery(item.title)
     ) {
-      item = { ...item, matchedAlias, matchedRelation };
+      item =
+        item.kind === 'landmark'
+          ? { ...item, matchedAlias, matchedRelation }
+          : { ...item, matchedAlias };
     }
 
     scored.push({
@@ -346,6 +406,38 @@ export function searchMapPlaces(
     if (results.length >= limit) break;
   }
   return results;
+}
+
+/**
+ * Return true only when `rawQuery` directly names `item` (exact title, alias, or province short name),
+ * so ambiguous fuzzy queries like "山" or "江" show the candidate list instead of auto-jumping.
+ */
+export function isExactPlaceSearchMatch(item: PlaceSearchItem, rawQuery: string): boolean {
+  const query = normalizePlaceQuery(rawQuery);
+  if (!query) return false;
+  if (normalizePlaceQuery(item.title) === query) return true;
+  if (item.kind === 'province' && normalizePlaceQuery(shortProvinceName(item.provinceName)) === query) {
+    return true;
+  }
+  if (item.kind === 'region') {
+    const aliases = REGION_SEARCH_ALIASES[item.regionId] ?? [];
+    return aliases.some((alias) => normalizePlaceQuery(alias) === query);
+  }
+  if (item.kind === 'landmark') {
+    return item.landmark.ancientNames.some((alias) => normalizePlaceQuery(alias) === query);
+  }
+  if (item.kind === 'city') {
+    return (
+      normalizePlaceQuery(`${item.title}市`) === query ||
+      normalizePlaceQuery(item.modernName) === query
+    );
+  }
+  return false;
+}
+
+function findRegionItem(regionId: string): PlaceSearchItem | null {
+  const found = PLACE_SEARCH_INDEX.find((e) => e.item.key === `region:${regionId}`);
+  return found?.item ?? null;
 }
 
 function findLandmarkItem(id: string): PlaceSearchItem | null {
@@ -398,6 +490,18 @@ export const CURATED_PLACE_GROUPS: readonly CuratedPlaceGroup[] = [
       findLandmarkItem('jingkou-zhenjiang'),
       findLandmarkItem('fengqiao'),
       findLandmarkItem('yangguan'),
+    ]),
+  },
+  {
+    id: 'regions',
+    label: '诗词地域',
+    items: compactItems([
+      findRegionItem('guanzhong'),
+      findRegionItem('jiangnan'),
+      findRegionItem('bashu'),
+      findRegionItem('jingchu'),
+      findRegionItem('yanzhao'),
+      findRegionItem('frontier'),
     ]),
   },
   {

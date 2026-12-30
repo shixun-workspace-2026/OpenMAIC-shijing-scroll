@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,9 +17,17 @@ import {
   FILM_TITLE_CARD_MS,
 } from '@/lib/poetry/film';
 import {
+  computeRecitationLeadInMs,
   computeTitleCardDurationMs,
   TITLE_RECITATION_LEAD_IN_MS,
 } from '@/lib/poetry/recitation-prosody';
+
+const AUDIO_SAMPLE_RATE = 48000;
+
+function resolveFilmBgmPath(): string | null {
+  const candidate = path.join(process.cwd(), 'public', 'poetry', 'audio', 'shijing-bgm-instrumental.m4a');
+  return existsSync(candidate) ? candidate : null;
+}
 
 const execFileAsync = promisify(execFile);
 
@@ -44,6 +53,12 @@ export interface RenderPoetryFilmInput {
   readonly subtitle: string;
   readonly burnSubtitles: boolean;
   readonly includeAudio: boolean;
+  readonly includeBgm?: boolean;
+  readonly customBgm?: {
+    readonly bytes: Buffer;
+    readonly ext: string;
+    readonly meanVolumeDb?: number;
+  };
   readonly titleAudio?: { readonly bytes: Buffer; readonly ext: string };
   readonly shots: readonly RenderPoetryFilmShotInput[];
 }
@@ -310,6 +325,7 @@ export async function renderPoetryFilmMp4(
     ]);
 
     let titleAudioPath: string | null = null;
+    let titleAudioDurMs = 0;
     let titleCardMs = FILM_TITLE_CARD_MS;
     if (input.includeAudio && input.titleAudio && input.titleAudio.bytes.byteLength > 0) {
       const candidatePath = path.join(
@@ -320,6 +336,7 @@ export async function renderPoetryFilmMp4(
       const durMs = await probeMediaDurationMs(ffmpegPath, candidatePath);
       if (durMs && durMs > 0) {
         titleAudioPath = candidatePath;
+        titleAudioDurMs = durMs;
         titleCardMs = computeTitleCardDurationMs(durMs, FILM_TITLE_CARD_MS);
       }
     }
@@ -328,6 +345,7 @@ export async function renderPoetryFilmMp4(
     const clipPaths: string[] = [];
     const subtitlePaths: Array<string | null> = [];
     const shotAudioPaths: string[][] = [];
+    const shotAudioDurationsMs: number[] = [];
     const shotDurationsMs: number[] = [];
 
     for (let i = 0; i < input.shots.length; i++) {
@@ -358,6 +376,7 @@ export async function renderPoetryFilmMp4(
         }
       }
       shotAudioPaths.push(audioPathsForShot);
+      shotAudioDurationsMs.push(totalAudioMs);
 
       // Fit shot duration cleanly to cover both the clip and its narration audio
       const targetMs = Math.max(probedVideoMs, totalAudioMs > 0 ? totalAudioMs + 450 : 0);
@@ -461,24 +480,26 @@ export async function renderPoetryFilmMp4(
       '-t',
       totalSec,
       '-i',
-      'anullsrc=channel_layout=stereo:sample_rate=44100',
+      `anullsrc=channel_layout=stereo:sample_rate=${AUDIO_SAMPLE_RATE}`,
     );
     const silentAudioIdx = inputIndex++;
-    const audioMixLabels: string[] = [`[${silentAudioIdx}:a]`];
+    const voiceMixLabels: string[] = [`[${silentAudioIdx}:a]`];
 
     // Optional title-card recitation audio (title & author announcement)
     if (titleAudioPath) {
       args.push('-i', titleAudioPath);
       const titleAudioIdx = inputIndex++;
-      const maxTitleAudioSec = Math.max(0.5, (titleCardMs - TITLE_RECITATION_LEAD_IN_MS) / 1000).toFixed(3);
+      const maxTitleAudioSecNum = Math.max(0.5, (titleCardMs - TITLE_RECITATION_LEAD_IN_MS) / 1000);
+      const effectiveTitleSec = Math.min(maxTitleAudioSecNum, Math.max(0.3, titleAudioDurMs / 1000));
+      const titleFadeOutStart = Math.max(0.15, effectiveTitleSec - 0.14).toFixed(3);
       const titleAudioLabel = '[atitle]';
       filterParts.push(
-        `[${titleAudioIdx}:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${maxTitleAudioSec},asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.08,adelay=${TITLE_RECITATION_LEAD_IN_MS}|${TITLE_RECITATION_LEAD_IN_MS}${titleAudioLabel}`,
+        `[${titleAudioIdx}:a]aformat=sample_rates=${AUDIO_SAMPLE_RATE}:channel_layouts=stereo,atrim=0:${maxTitleAudioSecNum.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.08,afade=t=out:st=${titleFadeOutStart}:d=0.14,adelay=${TITLE_RECITATION_LEAD_IN_MS}|${TITLE_RECITATION_LEAD_IN_MS}${titleAudioLabel}`,
       );
-      audioMixLabels.push(titleAudioLabel);
+      voiceMixLabels.push(titleAudioLabel);
     }
 
-    // Add narration tracks aligned to each shot's timeline window
+    // Add narration tracks aligned to each shot's centered recitation lead-in window
     for (let i = 0; i < shotAudioPaths.length; i++) {
       const files = shotAudioPaths[i];
       if (files.length === 0) continue;
@@ -491,34 +512,83 @@ export async function renderPoetryFilmMp4(
         audioIndices.push(inputIndex++);
       }
 
-      const maxAudioSec = Math.max(0.5, (segTiming.durationMs - 200) / 1000).toFixed(3);
-      const delayMs = Math.max(0, Math.round(segTiming.startMs + 220));
+      const shotTotalAudioMs = shotAudioDurationsMs[i] ?? 0;
+      const leadInMs = computeRecitationLeadInMs(segTiming.durationMs, shotTotalAudioMs);
+      const maxAudioSecNum = Math.max(0.5, (segTiming.durationMs - leadInMs - 80) / 1000);
+      const effectiveShotSec = Math.min(maxAudioSecNum, Math.max(0.3, shotTotalAudioMs / 1000));
+      const fadeOutStart = Math.max(0.15, effectiveShotSec - 0.14).toFixed(3);
+      const delayMs = Math.max(0, Math.round(segTiming.startMs + leadInMs));
       const shotAudioLabel = `[ashot${i}]`;
 
       if (audioIndices.length === 1) {
         filterParts.push(
-          `[${audioIndices[0]}:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${maxAudioSec},asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.12,adelay=${delayMs}|${delayMs}${shotAudioLabel}`,
+          `[${audioIndices[0]}:a]aformat=sample_rates=${AUDIO_SAMPLE_RATE}:channel_layouts=stereo,atrim=0:${maxAudioSecNum.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.10,afade=t=out:st=${fadeOutStart}:d=0.14,adelay=${delayMs}|${delayMs}${shotAudioLabel}`,
         );
       } else {
         const normLabels = audioIndices.map((idx, k) => {
           const norm = `[anorm_${i}_${k}]`;
           filterParts.push(
-            `[${idx}:a]aformat=sample_rates=44100:channel_layouts=stereo,asetpts=PTS-STARTPTS${norm}`,
+            `[${idx}:a]aformat=sample_rates=${AUDIO_SAMPLE_RATE}:channel_layouts=stereo,asetpts=PTS-STARTPTS${norm}`,
           );
           return norm;
         });
         filterParts.push(
-          `${normLabels.join('')}concat=n=${normLabels.length}:v=0:a=1,atrim=0:${maxAudioSec},asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.12,adelay=${delayMs}|${delayMs}${shotAudioLabel}`,
+          `${normLabels.join('')}concat=n=${normLabels.length}:v=0:a=1,atrim=0:${maxAudioSecNum.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:st=0:d=0.10,afade=t=out:st=${fadeOutStart}:d=0.14,adelay=${delayMs}|${delayMs}${shotAudioLabel}`,
         );
       }
-      audioMixLabels.push(shotAudioLabel);
+      voiceMixLabels.push(shotAudioLabel);
     }
 
-    if (audioMixLabels.length === 1) {
-      filterParts.push(`${audioMixLabels[0]}atrim=0:${totalSec}[aout]`);
+    const hasVoiceTracks = voiceMixLabels.length > 1;
+    const wantBgm = input.includeAudio && (input.includeBgm ?? true);
+    let bgmPath: string | null = null;
+    let bgmGainFilter = 'volume=0.22';
+    if (wantBgm) {
+      if (input.customBgm && input.customBgm.bytes.byteLength > 0) {
+        const customBgmPath = path.join(workDir, `custom_bgm.${safeExt(input.customBgm.ext, 'mp3')}`);
+        await writeFile(customBgmPath, input.customBgm.bytes);
+        bgmPath = customBgmPath;
+        const meanDb =
+          typeof input.customBgm.meanVolumeDb === 'number' &&
+          Number.isFinite(input.customBgm.meanVolumeDb)
+            ? input.customBgm.meanVolumeDb
+            : -16;
+        const gainDb = Math.max(-26, Math.min(6, -28 - meanDb));
+        bgmGainFilter = `volume=${gainDb.toFixed(1)}dB`;
+      } else {
+        bgmPath = resolveFilmBgmPath();
+      }
+    }
+
+    if (bgmPath) {
+      args.push('-stream_loop', '-1', '-t', totalSec, '-i', bgmPath);
+      const bgmIdx = inputIndex++;
+      const totalSecNum = timeline.totalDurationMs / 1000;
+      const bgmFadeOutDur = Math.min(1.8, Math.max(0.4, totalSecNum * 0.12));
+      const bgmFadeOutStart = Math.max(0, totalSecNum - bgmFadeOutDur).toFixed(3);
+      filterParts.push(
+        `[${bgmIdx}:a]aformat=sample_rates=${AUDIO_SAMPLE_RATE}:channel_layouts=stereo,atrim=0:${totalSec},asetpts=PTS-STARTPTS,${bgmGainFilter},highpass=f=80,equalizer=f=2200:t=q:w=1.2:g=-4,afade=t=in:st=0:d=0.90,afade=t=out:st=${bgmFadeOutStart}:d=${bgmFadeOutDur.toFixed(3)}[abgm_raw]`,
+      );
+
+      if (hasVoiceTracks) {
+        filterParts.push(
+          `${voiceMixLabels.join('')}amix=inputs=${voiceMixLabels.length}:duration=first:normalize=0,acompressor=threshold=-20dB:ratio=2.4:attack=15:release=180:makeup=1.15,atrim=0:${totalSec}[avoice_raw]`,
+        );
+        filterParts.push('[avoice_raw]asplit=2[avoice_mix][avoice_sc]');
+        filterParts.push(
+          '[abgm_raw][avoice_sc]sidechaincompress=threshold=0.025:ratio=3.5:attack=120:release=750:makeup=1[abgm_ducked]',
+        );
+        filterParts.push(
+          `[abgm_ducked][avoice_mix]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95,atrim=0:${totalSec}[aout]`,
+        );
+      } else {
+        filterParts.push(`[abgm_raw]alimiter=limit=0.95,atrim=0:${totalSec}[aout]`);
+      }
+    } else if (!hasVoiceTracks) {
+      filterParts.push(`${voiceMixLabels[0]}atrim=0:${totalSec}[aout]`);
     } else {
       filterParts.push(
-        `${audioMixLabels.join('')}amix=inputs=${audioMixLabels.length}:duration=first:normalize=0,atrim=0:${totalSec}[aout]`,
+        `${voiceMixLabels.join('')}amix=inputs=${voiceMixLabels.length}:duration=first:normalize=0,acompressor=threshold=-20dB:ratio=2.4:attack=15:release=180:makeup=1.15,alimiter=limit=0.95,atrim=0:${totalSec}[aout]`,
       );
     }
 
@@ -540,8 +610,10 @@ export async function renderPoetryFilmMp4(
       'yuv420p',
       '-c:a',
       'aac',
+      '-ar',
+      String(AUDIO_SAMPLE_RATE),
       '-b:a',
-      '128k',
+      '192k',
       '-movflags',
       '+faststart',
       '-shortest',

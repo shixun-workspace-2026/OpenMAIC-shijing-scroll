@@ -1038,3 +1038,169 @@ export async function analyzePoetryGeography(
   await writeCachedAnalysis(key, query, analysis);
   return analysis;
 }
+
+export interface ResolvedTracePlace {
+  readonly id: string;
+  readonly name: string;
+  readonly modernName: string;
+  readonly province: string;
+  readonly region: string;
+  readonly lng: number;
+  readonly lat: number;
+  readonly category: GeoCategory;
+  readonly landform: string;
+  readonly climate: string;
+  readonly sceneryTheme: SceneryTheme;
+  readonly scenicQuery: string;
+  readonly historicalNote: string;
+  readonly locationNote?: string;
+}
+
+const tracePlaceLlmSchema = z.object({
+  found: z.boolean(),
+  name: z.string().trim().max(40).default(''),
+  modernName: z.string().trim().max(100).default(''),
+  province: z.string().trim().max(40).default(''),
+  cityOrCounty: z.string().trim().max(40).default(''),
+  region: z.string().trim().max(40).default(''),
+  category: z.enum(['city', 'landmark', 'mountain', 'water', 'frontier']).catch('city'),
+  landform: z.string().trim().max(100).default(''),
+  climate: z.string().trim().max(100).default(''),
+  historicalNote: z.string().trim().max(260).default(''),
+  scenicQuery: z.string().trim().max(60).default(''),
+  locationNote: z.string().trim().max(200).default(''),
+});
+
+const TRACE_PLACE_SYSTEM_PROMPT = `你是中国历史地理与古典诗词地名考证专家。用户会输入一个古今地名、古州郡名、县名、名山大川或关隘名称。
+请考证该地名对应的中国（含古代丝绸之路西域）真实地理实体，且只输出严格 JSON，不要包含 Markdown 代码块或额外说明：
+{
+  "found": true,
+  "name": "规范古今地名（优先保留用户输入的古称或标准名）",
+  "modernName": "今XX省XX市（XX区/县）",
+  "province": "标准现代省级行政区名，如 河北省 / 陕西省 / 江苏省",
+  "cityOrCounty": "最精确的今地级市或县级市/县名（不带省名），如 衡水 / 临漳 / 蓬莱",
+  "region": "所属诗词地域，如 燕赵 / 江南 / 关中 / 巴蜀 / 齐鲁 / 河西",
+  "category": "city | landmark | mountain | water | frontier",
+  "landform": "简明地貌水系（15-35字）",
+  "climate": "简明气候与物候（15-35字）",
+  "historicalNote": "古今沿革与代表诗词/历史典故（35-95字）",
+  "scenicQuery": "最适合检索当地风景照的现代名称",
+  "locationNote": "若该古地名同时指代州治与广义地域（如古九州），简要注明（可为空）"
+}
+规则：
+1. 若输入不是中国历史地理/现实地理中存在的地名（如纯虚构神话、无意义乱码、普通名词或人名），必须返回 {"found": false}。
+2. province 必须是标准现代中国省级行政区名（不能写“江南”“中原”等大区），cityOrCounty 必须是具体到市或县的现代地名。`;
+
+function tracePlaceCacheKey(query: string): string {
+  const norm = query.trim().replace(/[\s，。、·\-—（）()《》「」『』]/gu, '');
+  const hash = createHash('sha256').update(`trace-place:v1:${norm}`).digest('hex').slice(0, 24);
+  return `trace-place:v1:${hash}`;
+}
+
+export async function resolveUnknownTracePlace(
+  req: NextRequest,
+  rawQuery: string,
+): Promise<ResolvedTracePlace | null> {
+  const query = rawQuery.trim();
+  if (!query || query.length > 40) return null;
+
+  // 1. Fast local gazetteer check (covers aliases & modern admin cities without calling LLM)
+  const localAnchor = resolveGeoAnchor({ ancientName: query, modernName: query });
+  if (localAnchor) {
+    const landmark = localAnchor.landmark;
+    return {
+      id: landmark?.id ?? `resolved-${createHash('sha1').update(query).digest('hex').slice(0, 10)}`,
+      name: landmark?.name ?? query,
+      modernName: landmark?.modernName ?? `${localAnchor.province}${query}`,
+      province: localAnchor.province,
+      region: localAnchor.region,
+      lng: localAnchor.lng,
+      lat: localAnchor.lat,
+      category: landmark?.category ?? 'city',
+      landform: landmark?.landform ?? '',
+      climate: landmark?.climate ?? '',
+      sceneryTheme: localAnchor.sceneryTheme,
+      scenicQuery: landmark?.scenicQuery ?? query,
+      historicalNote: '',
+      ...(localAnchor.locationNote ? { locationNote: localAnchor.locationNote } : {}),
+    };
+  }
+
+  // 2. Check PostgreSQL persistent cache
+  const cacheKey = tracePlaceCacheKey(query);
+  try {
+    const pool = await getPool();
+    if (pool) {
+      const cached = await readPoetryMapCache<ResolvedTracePlace | { notFound: true }>(pool, cacheKey);
+      if (cached) {
+        return 'notFound' in cached ? null : cached;
+      }
+    }
+  } catch {
+    // Proceed to LLM resolution on cache read failure
+  }
+
+  // 3. Resolve via configured LLM and ground coordinates strictly with resolveGeoAnchor
+  const { model, providerId, apiKey, thinkingConfig, serverManaged } =
+    await resolveModelFromRequest(req, {}, 'chat-adapter');
+  if (isProviderKeyRequired(providerId) && !apiKey) {
+    return null;
+  }
+
+  const llmRes = await callLLM(
+    {
+      model,
+      system: TRACE_PLACE_SYSTEM_PROMPT,
+      messages: [{ role: 'user', content: `请考证地名：「${query}」` }],
+      maxOutputTokens: 700,
+      maxRetries: 0,
+      abortSignal: AbortSignal.any([req.signal, AbortSignal.timeout(18_000)]),
+    },
+    'poetry-geography-place',
+    undefined,
+    thinkingConfig ?? { mode: 'disabled', enabled: false },
+    { serverManaged },
+  );
+
+  const parsed = tracePlaceLlmSchema.parse(extractJsonObject(llmRes.text));
+  if (!parsed.found) {
+    return null;
+  }
+
+  const anchor = resolveGeoAnchor({
+    ancientName: parsed.name || query,
+    modernName: `${parsed.province}${parsed.cityOrCounty} ${parsed.modernName}`.trim(),
+    province: parsed.province,
+  });
+  if (!anchor) {
+    return null;
+  }
+
+  const place: ResolvedTracePlace = {
+    id: `ai-place-${createHash('sha1').update(query).digest('hex').slice(0, 10)}`,
+    name: parsed.name || query,
+    modernName: parsed.modernName || `${anchor.province}${parsed.cityOrCounty || query}`,
+    province: anchor.province,
+    region: parsed.region || anchor.region,
+    lng: anchor.lng,
+    lat: anchor.lat,
+    category: parsed.category,
+    landform: parsed.landform,
+    climate: parsed.climate,
+    sceneryTheme: anchor.sceneryTheme,
+    scenicQuery: parsed.scenicQuery || parsed.cityOrCounty || parsed.name || query,
+    historicalNote: parsed.historicalNote,
+    ...(parsed.locationNote ? { locationNote: parsed.locationNote } : {}),
+  };
+
+  try {
+    const pool = await getPool();
+    if (pool) {
+      await writePoetryMapCache(pool, cacheKey, query, place);
+    }
+  } catch {
+    // Non-fatal cache write failure
+  }
+
+  return place;
+}

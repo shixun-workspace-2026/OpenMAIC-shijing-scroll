@@ -13,19 +13,53 @@ const SlideThumbnail = dynamic(
   { ssr: false },
 );
 
+interface CachedScenesEntry {
+  readonly versionKey: string;
+  readonly scenes: Scene[];
+}
+
+const MAX_CACHED_STAGES = 16;
+const scenePreviewCache = new Map<string, CachedScenesEntry>();
+
+function readCachedScenes(stageId: string): CachedScenesEntry | null {
+  const hit = scenePreviewCache.get(stageId);
+  if (!hit) return null;
+  scenePreviewCache.delete(stageId);
+  scenePreviewCache.set(stageId, hit);
+  return hit;
+}
+
+function writeCachedScenes(stageId: string, entry: CachedScenesEntry): void {
+  scenePreviewCache.delete(stageId);
+  scenePreviewCache.set(stageId, entry);
+  while (scenePreviewCache.size > MAX_CACHED_STAGES) {
+    const oldest = scenePreviewCache.keys().next().value;
+    if (oldest === undefined) break;
+    scenePreviewCache.delete(oldest);
+  }
+}
+
 /** The existing owner-scoped stage API also restores completed pages after a reload. */
 export function LiveScenes({ view }: { view: RunView }) {
   const { t } = useI18n();
+  const stageId = view.stageId;
+  const mediaVersion = Object.values(view.media)
+    .map((item) => `${item.status}:${item.assetId ?? ''}`)
+    .join('|');
+  const versionKey = `${view.progress.scenesCompleted}::${mediaVersion}`;
+
   const [loaded, setLoaded] = useState<{ stageId: string; scenes: Scene[] } | null>(null);
   const [selected, setSelected] = useState(0);
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
-  const mediaVersion = Object.values(view.media)
-    .map((item) => `${item.status}:${item.assetId ?? ''}`)
-    .join('|');
-  const stageId = view.stageId;
+
   useEffect(() => {
     if (!stageId) return;
+    const cached = retry === 0 ? readCachedScenes(stageId) : null;
+    if (cached && cached.versionKey === versionKey) {
+      return;
+    }
+
     const controller = new AbortController();
     const get = async (url: string) => {
       const response = await fetch(url, { signal: controller.signal, cache: 'no-store' });
@@ -44,15 +78,19 @@ export function LiveScenes({ view }: { view: RunView }) {
         )) as { scenes: Scene[] };
         scenes.push(...batch.scenes);
       }
-      if (!controller.signal.aborted)
-        setLoaded({ stageId, scenes: scenes.sort((a, b) => a.order - b.order) });
+      if (!controller.signal.aborted) {
+        const sorted = scenes.sort((a, b) => a.order - b.order);
+        writeCachedScenes(stageId, { versionKey, scenes: sorted });
+        setLoaded({ stageId, scenes: sorted });
+      }
     })().catch(() => {
       if (!controller.signal.aborted) setError(true);
     });
     return () => controller.abort();
-  }, [stageId, view.progress.scenesCompleted, mediaVersion, retry]);
+  }, [stageId, versionKey, retry]);
   if (!stageId) return null;
-  const scenes = loaded?.stageId === stageId ? loaded.scenes : [];
+  const scenes =
+    loaded?.stageId === stageId ? loaded.scenes : (readCachedScenes(stageId)?.scenes ?? []);
   const scene = scenes[Math.min(selected, scenes.length - 1)];
   return (
     <section className={styles.resultSection} aria-label={t('poetryGeneration.live.pages')}>

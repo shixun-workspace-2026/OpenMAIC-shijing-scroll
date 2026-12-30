@@ -12,17 +12,12 @@ import styles from './scroll-discover.module.css';
 
 const features = [
   {
-    title: '诗词导读',
-    description: '读原文与注释，听名句。',
-    href: '/reading',
+    title: '诗词课堂',
+    description: '看意境样片，用一首诗生成课堂。',
+    href: '/classrooms',
     image: '/poetry/scroll/ink/panel-04.webp',
-    position: '50% 9%',
-    preview: (
-      <span className={styles.readingPreview}>
-        <strong>落霞与孤鹜齐飞</strong>
-        <span>孤鹜 · 一只野鸭</span>
-      </span>
-    ),
+    position: '50% 18%',
+    preview: <span className={styles.filmPreview}>枫桥夜泊 · 意境样片</span>,
   },
   {
     title: '飞花令',
@@ -56,14 +51,6 @@ const features = [
         <strong>先生，瀑布为何像银河？</strong>
       </span>
     ),
-  },
-  {
-    title: '诗词课堂',
-    description: '看意境样片，用一首诗生成课堂。',
-    href: '/classrooms',
-    image: '/poetry/scroll/ink/panel-05.webp',
-    position: '50% 30%',
-    preview: <span className={styles.filmPreview}>枫桥夜泊 · 意境样片</span>,
   },
 ] as const;
 

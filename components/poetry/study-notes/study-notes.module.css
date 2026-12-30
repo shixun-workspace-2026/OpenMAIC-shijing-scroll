@@ -501,6 +501,11 @@
 .editor button:disabled,
 .export button:disabled {
   opacity: 0.6;
+  cursor: default;
+}
+.scope button:disabled[aria-busy='true'],
+.editor button:disabled[aria-busy='true'],
+.export button:disabled[aria-busy='true'] {
   cursor: wait;
 }
 .scope :is(button, a, input, textarea):focus-visible,

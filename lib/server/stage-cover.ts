@@ -120,9 +120,49 @@ export function extractCoverFromPublicPayload(
   return null;
 }
 
+const backgroundRepairQueue: string[] = [];
+const backgroundRepairQueued = new Set<string>();
+let backgroundRepairRunning = false;
+
 /**
- * Prefer the first valid video's decoded opening frame. Missing/legacy posters
- * are repaired once and remain owned document assets, so subsequent reads reuse them.
+ * Schedule legacy video first-frame extraction out of band so listing `/api/poetry/mine`
+ * never blocks on FFmpeg decoding. Processes at most one stage at a time in the background.
+ */
+function scheduleBackgroundFirstFrameRepairs(stageIds: readonly string[]): void {
+  let added = false;
+  for (const stageId of stageIds) {
+    if (!stageId || backgroundRepairQueued.has(stageId)) continue;
+    backgroundRepairQueued.add(stageId);
+    backgroundRepairQueue.push(stageId);
+    added = true;
+  }
+  if (!added || backgroundRepairRunning) return;
+  backgroundRepairRunning = true;
+  void (async () => {
+    try {
+      while (backgroundRepairQueue.length > 0) {
+        const nextId = backgroundRepairQueue.shift()!;
+        try {
+          await ensureStageFirstFrame(nextId);
+        } catch (error) {
+          console.warn(`Background first-frame repair failed for ${nextId}:`, error);
+        } finally {
+          backgroundRepairQueued.delete(nextId);
+        }
+      }
+    } finally {
+      backgroundRepairRunning = false;
+    }
+  })();
+}
+
+/**
+ * Fast-path batch cover lookup for `/api/poetry/mine`.
+ *
+ * Returns persisted video posters (or slide images) in 3 small batch SQL queries
+ * without reading binary blobs or invoking FFmpeg on the request path. Any legacy
+ * video stage still missing its opening-frame poster is repaired asynchronously in
+ * the background and picked up on subsequent loads.
  */
 export async function listStageCoverRefs(
   stageIds: readonly string[],
@@ -132,66 +172,106 @@ export async function listStageCoverRefs(
   if (!uniqueIds.length || !databaseUrl) return {};
 
   const persistence = await getServerPersistenceProvider(databaseUrl);
-  const result = await persistence.pool.query<{ stage_id: string; data: unknown }>(
-    `
-    SELECT stage_id, data
-    FROM document_scenes
-    WHERE stage_id = ANY($1::text[])
-    ORDER BY stage_id, scene_order, id
-    `,
-    [uniqueIds],
-  );
+  const [scenesRes, metaRes] = await Promise.all([
+    persistence.pool.query<{ stage_id: string; data: unknown }>(
+      `
+      SELECT stage_id, data
+      FROM document_scenes
+      WHERE stage_id = ANY($1::text[])
+      ORDER BY stage_id, scene_order, id
+      `,
+      [uniqueIds],
+    ),
+    persistence.pool.query<{ stage_id: string; owner_id: string }>(
+      'SELECT stage_id, owner_id FROM stage_meta WHERE stage_id = ANY($1::text[]) AND deleted_at IS NULL',
+      [uniqueIds],
+    ),
+  ]);
 
+  const ownerByStage = new Map<string, string>();
+  for (const row of metaRes.rows) {
+    ownerByStage.set(String(row.stage_id), String(row.owner_id));
+  }
+
+  const firstPoster = new Map<string, string>();
   const firstImage = new Map<string, string>();
   const videoStages = new Set<string>();
 
-  for (const row of result.rows) {
+  for (const row of scenesRes.rows) {
     const stageId = String(row.stage_id);
     const scene = asRecord(typeof row.data === 'string' ? JSON.parse(row.data) : row.data);
     const elements = asRecord(asRecord(scene.content).canvas).elements;
-    if (Array.isArray(elements) && elements.some((el) => asRecord(el).type === 'video'))
+    if (Array.isArray(elements) && elements.some((el) => asRecord(el).type === 'video')) {
       videoStages.add(stageId);
-    const { image } = extractSceneCoverCandidates(row.data);
+    }
+    const { poster, image } = extractSceneCoverCandidates(row.data);
+    if (poster && !firstPoster.has(stageId)) {
+      firstPoster.set(stageId, poster);
+    }
     if (image && !firstImage.has(stageId)) {
       firstImage.set(stageId, image);
     }
   }
 
-  const covers: Record<string, string> = {};
-  // Bound video decoding: opening a library must not launch dozens of FFmpeg processes.
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(2, uniqueIds.length) }, async () => {
-      while (next < uniqueIds.length) {
-        const stageId = uniqueIds[next++];
-        if (videoStages.has(stageId)) {
-          try {
-            const frame = await ensureStageFirstFrame(stageId);
-            if (frame) covers[stageId] = frame;
-          } catch (error) {
-            console.warn(`First-frame cover unavailable for ${stageId}:`, error);
-          }
-          continue;
-        }
-        const image = firstImage.get(stageId);
-        if (!image) continue;
-        if (isExternalOrStaticImageRef(image)) {
-          covers[stageId] = image;
-          continue;
-        }
-        const accessible = await persistence.pool.query<{ owner_id: string }>(
-          'SELECT owner_id FROM stage_meta WHERE stage_id=$1 AND deleted_at IS NULL',
-          [stageId],
-        );
-        const owner = accessible.rows[0]?.owner_id;
-        if (!owner) continue;
-        const asset = await persistence.pool.query(
-          "SELECT id FROM asset_entries WHERE id=$1 AND principal=ANY($2::text[]) AND mime LIKE 'image/%'",
-          [image, assetReferencePrincipalsForOwner(owner)],
-        );
-        if (asset.rows.length) covers[stageId] = image;
+  // Batch-verify all candidate internal asset IDs in a single query (no blob reads, no N+1)
+  const assetIdsToVerify = new Set<string>();
+  for (const ref of firstPoster.values()) {
+    if (!isExternalOrStaticImageRef(ref)) assetIdsToVerify.add(ref);
+  }
+  for (const ref of firstImage.values()) {
+    if (!isExternalOrStaticImageRef(ref)) assetIdsToVerify.add(ref);
+  }
+
+  const validAssetPrincipals = new Map<string, Set<string>>();
+  if (assetIdsToVerify.size > 0) {
+    const assetRes = await persistence.pool.query<{ id: string; principal: string }>(
+      `SELECT e.id, e.principal
+       FROM asset_entries e
+       JOIN asset_blobs b ON b.content_hash = e.content_hash
+       WHERE e.id = ANY($1::text[]) AND e.mime LIKE 'image/%'`,
+      [Array.from(assetIdsToVerify)],
+    );
+    for (const row of assetRes.rows) {
+      let set = validAssetPrincipals.get(row.id);
+      if (!set) {
+        set = new Set<string>();
+        validAssetPrincipals.set(row.id, set);
       }
-    }),
-  );
+      set.add(row.principal);
+    }
+  }
+
+  const isRefAccessibleForStage = (stageId: string, ref: string | undefined): ref is string => {
+    if (!ref) return false;
+    if (isExternalOrStaticImageRef(ref)) return true;
+    const owner = ownerByStage.get(stageId);
+    if (!owner) return false;
+    const principals = validAssetPrincipals.get(ref);
+    if (!principals) return false;
+    return assetReferencePrincipalsForOwner(owner).some((p) => principals.has(p));
+  };
+
+  const covers: Record<string, string> = {};
+  const needsBackgroundRepair: string[] = [];
+
+  for (const stageId of uniqueIds) {
+    const poster = firstPoster.get(stageId);
+    const image = firstImage.get(stageId);
+    if (isRefAccessibleForStage(stageId, poster)) {
+      covers[stageId] = poster;
+      continue;
+    }
+    if (isRefAccessibleForStage(stageId, image)) {
+      covers[stageId] = image;
+    }
+    if (videoStages.has(stageId)) {
+      needsBackgroundRepair.push(stageId);
+    }
+  }
+
+  if (needsBackgroundRepair.length > 0) {
+    scheduleBackgroundFirstFrameRepairs(needsBackgroundRepair);
+  }
+
   return covers;
 }

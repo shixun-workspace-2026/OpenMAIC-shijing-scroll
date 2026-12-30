@@ -133,6 +133,22 @@ describe('poet knowledge title aliases and annotation evidence', () => {
     }
   });
 
+  it('detects poet names mentioned in bio/career questions without guillemets and attaches itinerary evidence', async () => {
+    vi.stubEnv('DATABASE_URL', 'postgres://isolated-chat-test');
+    try {
+      const result = await lessonPoetryKnowledge(
+        '杜牧一生都在哪些地方做过官?',
+        '《山行》\n远上寒山石径斜，白云生处有人家。',
+      );
+      expect(result.evidence.some((e) => e.source.includes('poet-itineraries'))).toBe(true);
+      expect(result.promptText).toContain('杜牧');
+      expect(result.promptText).toContain('扬州');
+      expect(result.promptText).toContain('湖州');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('keeps poem evidence available when the annotations table is not installed', async () => {
     await db.exec('ALTER TABLE poetry_annotations RENAME TO annotations_saved');
     try {

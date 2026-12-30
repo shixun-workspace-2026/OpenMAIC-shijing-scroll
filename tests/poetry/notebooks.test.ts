@@ -1,6 +1,8 @@
 import { PGlite } from '@electric-sql/pglite';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { beforeAll, afterAll, describe, it, expect, vi } from 'vitest';
+import { canonicalPoemNoteKey, sha256HexSync } from '@/lib/poetry/poem-note-key';
+import { notebookSourceHref } from '@/lib/poetry/notebook-source';
 const state = vi.hoisted(() => ({ db: null as unknown as PGlite }));
 vi.mock('@/lib/persistence/server-provider', () => ({
   getServerPersistenceProvider: async () => ({
@@ -188,5 +190,100 @@ describe('multi-poem notebooks', () => {
     const literal = await call('?q=100%25').then((r) => r.json());
     expect(literal.total).toBe(1);
     expect((await call('?page=1.5')).status).toBe(400);
+  });
+  it('unifies poemKey across reading/map/classroom and bridges legacy library/map keys without edition collisions', async () => {
+    // 1. Isomorphic SHA-256 matches Node crypto bit-for-bit
+    const sample = JSON.stringify(['枫桥夜泊', '张继', ['月落乌啼霜满天', '江枫渔火对愁眠']]);
+    expect(sha256HexSync(sample)).toBe(createHash('sha256').update(sample).digest('hex'));
+
+    // 2. Couplet paragraphs (Reading) and clause verses (Classroom/Map) produce the exact same poem:v1 key
+    const readingKey = canonicalPoemNoteKey({
+      title: '枫桥夜泊',
+      author: '张继',
+      verses: ['月落乌啼霜满天，江枫渔火对愁眠。', '姑苏城外寒山寺，夜半钟声到客船。'],
+    });
+    const classroomKey = canonicalPoemNoteKey({
+      title: '枫桥夜泊',
+      author: '张继',
+      verses: ['月落乌啼霜满天，', '江枫渔火对愁眠。', '姑苏城外寒山寺，', '夜半钟声到客船。'],
+    });
+    const otherEditionKey = canonicalPoemNoteKey({
+      title: '枫桥夜泊',
+      author: '张继',
+      verses: ['月落乌啼霜满天，', '江枫渔火对愁眠。', '姑苏城外寒山寺，', '夜半钟声到画船。'],
+    });
+    expect(readingKey).toBe(classroomKey);
+    expect(readingKey).not.toBe(otherEditionKey);
+
+    // 3. view=sources counts unified key + legacy library:/map:poem: keys, without colliding otherEditionKey
+    const id = randomUUID();
+    const mkPageSource = (poemKey: string, text: string, pageHref: string) => ({
+      id: randomUUID(),
+      kind: 'verse',
+      stageId: null,
+      sceneId: null,
+      poemKey,
+      poemTitle: '枫桥夜泊',
+      poemAuthor: '张继',
+      verseKey: null,
+      text,
+      label: '跨端摘录',
+      pageHref,
+    });
+    const document = {
+      type: 'doc',
+      content: [
+        { type: 'excerpt', attrs: { source: mkPageSource(readingKey, '月落乌啼霜满天，江枫渔火对愁眠。', '/poems/cp-000000000000000000000001') } },
+        { type: 'excerpt', attrs: { source: mkPageSource('library:cp-000000000000000000000001', '姑苏城外寒山寺，', '/poems/cp-000000000000000000000001') } },
+        { type: 'excerpt', attrs: { source: mkPageSource('map:poem:枫桥夜泊:张继', '夜半钟声到客船。', '/map?q=%E6%9E%AB%E6%A1%A5%E5%A4%9C%E6%B3%8A') } },
+        { type: 'excerpt', attrs: { source: mkPageSource(otherEditionKey, '夜半钟声到画船。', '/poems/cp-000000000000000000000002') } },
+      ],
+    };
+    expect((await call('', 'POST', { id, title: '跨端统一测试', document })).status).toBe(200);
+    const counts = await call(
+      `?view=sources&poemKey=${encodeURIComponent(classroomKey)}&poemTitle=${encodeURIComponent('枫桥夜泊')}&poemAuthor=${encodeURIComponent('张继')}`,
+    ).then((r) => r.json());
+    expect(counts.total).toBe(3);
+    expect(counts.verseTextCounts['月落乌啼霜满天，']).toBe(1);
+    expect(counts.verseTextCounts['江枫渔火对愁眠。']).toBe(1);
+    expect(counts.verseTextCounts['姑苏城外寒山寺，']).toBe(1);
+    expect(counts.verseTextCounts['夜半钟声到客船。']).toBe(1);
+    expect(counts.verseTextCounts['夜半钟声到画船。']).toBeUndefined();
+
+    // 4. Legacy bare "/map" source hrefs auto-recover the poem/place query parameters
+    const legacyPoemHref = notebookSourceHref({
+      id: 'legacy-1',
+      kind: 'annotation',
+      stageId: null,
+      sceneId: null,
+      poemKey: 'map:poem:闻官军收河南河北:杜甫',
+      poemTitle: '闻官军收河南河北',
+      poemAuthor: '杜甫',
+      verseKey: null,
+      text: '剑外',
+      label: '舆图 · 地名笺释',
+      pageHref: '/map',
+    });
+    expect(legacyPoemHref).toBeTruthy();
+    const parsedLegacy = new URL(legacyPoemHref!, 'http://localhost');
+    expect(parsedLegacy.pathname).toBe('/map');
+    expect(parsedLegacy.searchParams.get('q')).toBe('闻官军收河南河北');
+    expect(parsedLegacy.searchParams.get('title')).toBe('闻官军收河南河北');
+    expect(parsedLegacy.searchParams.get('author')).toBe('杜甫');
+
+    const legacyPlaceHref = notebookSourceHref({
+      id: 'legacy-2',
+      kind: 'appreciation',
+      stageId: null,
+      sceneId: null,
+      poemKey: 'map:yellow-crane-tower',
+      poemTitle: '黄鹤楼',
+      poemAuthor: '',
+      verseKey: null,
+      text: '黄鹤楼',
+      label: '诗境舆图 · 黄鹤楼',
+      pageHref: '/map',
+    });
+    expect(legacyPlaceHref).toBe('/map?place=yellow-crane-tower');
   });
 });

@@ -113,6 +113,7 @@ function GenerationPreviewContent() {
 
   const [expandVerses, setExpandVerses] = useState(false);
   const [activeTab, setActiveTab] = useState<ResultViewTab>('plan');
+  const [visitedTabs, setVisitedTabs] = useState({ plan: true, scenes: false, media: false });
   const userPinnedTabRef = useRef(false);
 
   const canonicalEarly = view?.input.poemId ? findPoem(view.input.poemId) : undefined;
@@ -140,23 +141,32 @@ function GenerationPreviewContent() {
   useEffect(() => {
     userPinnedTabRef.current = false;
     setActiveTab('plan');
+    setVisitedTabs({ plan: true, scenes: false, media: false });
     setExpandVerses(false);
   }, [runId]);
 
   useEffect(() => {
     if (!view || userPinnedTabRef.current || phase === 'review') return;
+    let nextTab: ResultViewTab;
     if (view.state === 'completed' || (scenesDoneEarly && mediaActiveOrDoneEarly)) {
-      setActiveTab(hasActiveMediaEarly ? 'media' : hasScenesEarly ? 'scenes' : 'plan');
+      nextTab = hasActiveMediaEarly ? 'media' : hasScenesEarly ? 'scenes' : 'plan';
     } else if (hasScenesEarly) {
-      setActiveTab('scenes');
+      nextTab = 'scenes';
     } else {
-      setActiveTab('plan');
+      nextTab = 'plan';
     }
+    setActiveTab(nextTab);
+    setVisitedTabs((prev) => (prev[nextTab] ? prev : { ...prev, [nextTab]: true }));
   }, [view, phase, hasScenesEarly, hasActiveMediaEarly, mediaActiveOrDoneEarly, scenesDoneEarly]);
 
   const selectTab = (tab: ResultViewTab) => {
     userPinnedTabRef.current = true;
     setActiveTab(tab);
+    if (tab === 'all') {
+      setVisitedTabs({ plan: true, scenes: true, media: true });
+    } else {
+      setVisitedTabs((prev) => (prev[tab] ? prev : { ...prev, [tab]: true }));
+    }
   };
 
   useEffect(() => {
@@ -391,7 +401,13 @@ function GenerationPreviewContent() {
   const waitingReview = view.state === 'awaiting_outline_confirmation';
   const completed = view.state === 'completed';
   const plannedMedia = mediaStoryboard(view);
-  const media = plannedMedia.allSlots.map(
+  const displaySlots =
+    completed && plannedMedia.shots.length > 0
+      ? plannedMedia.allSlots.filter(
+          (slot) => !(slot.request?.referenceOnly === true && !slot.state),
+        )
+      : plannedMedia.allSlots;
+  const media = displaySlots.map(
     (slot) =>
       slot.state ?? {
         mediaType: slot.mediaType,
@@ -625,24 +641,34 @@ function GenerationPreviewContent() {
             reviewPanel
           ) : (
             <>
-              {(activeTab === 'plan' || activeTab === 'all') && (
-                <LivePlan
-                  plan={view.outline?.poetryPlan ?? view.poetryPreview}
-                  verses={verses}
-                  draft={!view.outline}
-                />
+              {(activeTab === 'plan' || activeTab === 'all' || visitedTabs.plan) && (
+                <div hidden={activeTab !== 'plan' && activeTab !== 'all'}>
+                  <LivePlan
+                    plan={view.outline?.poetryPlan ?? view.poetryPreview}
+                    verses={verses}
+                    draft={!view.outline}
+                  />
+                </div>
               )}
-              {(activeTab === 'scenes' || activeTab === 'all') &&
+              {(activeTab === 'scenes' || activeTab === 'all' || visitedTabs.scenes) &&
                 (view.stageId ? (
-                  <LiveScenes key={view.runId} view={view} />
+                  <div hidden={activeTab !== 'scenes' && activeTab !== 'all'}>
+                    <LiveScenes key={view.runId} view={view} />
+                  </div>
                 ) : (
                   activeTab === 'scenes' && (
                     <p className={styles.empty}>课件页面正在编排生成中，首屏完成后将自动展示…</p>
                   )
                 ))}
-              {(activeTab === 'media' || activeTab === 'all') &&
+              {(activeTab === 'media' || activeTab === 'all' || visitedTabs.media) &&
                 (media.length > 0 ? (
-                  <LiveMedia key={`media:${view.runId}`} view={view} />
+                  <div hidden={activeTab !== 'media' && activeTab !== 'all'}>
+                    <LiveMedia
+                      key={`media:${view.runId}`}
+                      view={view}
+                      visible={activeTab === 'media' || activeTab === 'all'}
+                    />
+                  </div>
                 ) : (
                   activeTab === 'media' && (
                     <p className={styles.empty}>图片与视频素材将在课件规划完成后开始生成…</p>

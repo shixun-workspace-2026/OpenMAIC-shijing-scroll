@@ -6,6 +6,7 @@ import { SampleClassroomButton } from '@/components/poetry/sample-classroom-butt
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ReadingShelf } from './reading-shelf';
+import { safeCopyText } from '@/lib/utils/clipboard';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -13,6 +14,7 @@ import {
   BookOpen,
   Camera,
   Check,
+  Clapperboard,
   Copy,
   Eye,
   EyeOff,
@@ -67,10 +69,12 @@ import { PersonalStudyNotes } from '@/components/poetry/study-notes/personal-not
 import { useNotesResource } from '@/components/poetry/study-notes/use-study-notes';
 import styles from './personal-study.module.css';
 
+const loadedCoverUrls = new Set<string>();
+
 function stageCoverUrl(ref: string): string {
   return /^https?:\/\//i.test(ref) || /^\/poetry\//.test(ref) || /^data:image\//i.test(ref)
     ? ref
-    : `/api/persistence/assets/${encodeURIComponent(ref)}/content`;
+    : `/api/poetry/cover/${encodeURIComponent(ref)}`;
 }
 
 type EditDialog =
@@ -153,7 +157,15 @@ const studyViews = [
 ] as const;
 type StudyView = (typeof studyViews)[number][0];
 
-export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView }) {
+export function PersonalStudy({
+  initialTab = 'shelf',
+  initialData = null,
+  initialOwnerId = null,
+}: {
+  initialTab?: StudyView;
+  initialData?: StudyData | null;
+  initialOwnerId?: string | null;
+}) {
   const gateOpen = useAccessCodeGateOpen();
   const {
     loaded,
@@ -202,6 +214,7 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
   const [revision, setRevision] = useState(0);
   const [queryState, setQueryState] = useState({ ownerKey, value: '' });
   const [failedCovers, setFailedCovers] = useState<Record<string, true>>({});
+  const [loadedCovers, setLoadedCovers] = useState<Record<string, true>>({});
   const [dialogState, setDialogState] = useState<{ ownerKey: string; value: EditDialog } | null>(
     null,
   );
@@ -227,13 +240,18 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
     `${useShijingAuth.getState().authVersion}:${useShijingAuth.getState().ownerId}` === ownerKey;
 
   // Owner-scoped view data: never display a previous owner's cards, shelf, or dialogs.
+  const ssrMatchesOwner = Boolean(
+    initialData && initialOwnerId && (!loaded || ownerId === initialOwnerId),
+  );
+  const ssrFallback = ssrMatchesOwner && initialData ? { ...initialData, ownerKey } : null;
   const cachedLibrary = loaded && ownerId ? readCachedPersonalStudy(ownerKey) : null;
   const data =
     library?.ownerKey === ownerKey
       ? library
       : cachedLibrary
         ? { ...cachedLibrary, ownerKey }
-        : null;
+        : ssrFallback;
+  const ssrSeededKeyRef = useRef<string>('');
   const cachedShelfSaved = loaded && ownerId ? readCachedStudyShelf(ownerKey) : null;
   const shelf =
     shelfSnapshot?.ownerKey === ownerKey
@@ -280,7 +298,16 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
         inflight = false;
       }
     }
-    void load(revision > 0);
+    const seededFromSsr =
+      revision === 0 &&
+      Boolean(initialData && initialOwnerId && ownerId === initialOwnerId) &&
+      ssrSeededKeyRef.current !== ownerKey;
+    if (seededFromSsr && initialData) {
+      ssrSeededKeyRef.current = ownerKey;
+      writeCachedPersonalStudy(ownerKey, initialData);
+    } else {
+      void load(revision > 0);
+    }
     const onVisible = () => {
       if (document.visibilityState === 'visible') void load(true);
     };
@@ -549,12 +576,11 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
 
   async function copyPoetryCode() {
     if (!user?.poetryCode) return;
-    try {
-      await navigator.clipboard.writeText(user.poetryCode);
+    if (await safeCopyText(user.poetryCode)) {
       setCopiedCode(true);
       toast.success(`已复制唯一诗号 ${user.poetryCode}`);
       window.setTimeout(() => setCopiedCode(false), 1800);
-    } catch {
+    } else {
       toast.info(`你的唯一诗号：${user.poetryCode}`);
     }
   }
@@ -1216,6 +1242,14 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
                         : null;
                     const coverRef = data.stageCovers?.[stage.id];
                     const hasCoverImage = Boolean(coverRef && !failedCovers[stage.id]);
+                    const coverUrl = hasCoverImage && coverRef ? stageCoverUrl(coverRef) : null;
+                    const coverLoaded = Boolean(
+                      coverUrl && (loadedCovers[coverUrl] || loadedCoverUrls.has(coverUrl)),
+                    );
+                    const markCoverLoaded = (url: string) => {
+                      loadedCoverUrls.add(url);
+                      setLoadedCovers((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
+                    };
                     return (
                       <article className={styles.work} key={stage.id}>
                         <Link
@@ -1225,13 +1259,21 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
                           aria-hidden="true"
                           data-tone={index % 3}
                           data-has-image={hasCoverImage ? 'true' : undefined}
+                          data-image-loaded={coverLoaded ? 'true' : undefined}
                         >
-                          {hasCoverImage && coverRef && (
+                          {coverUrl && (
                             <img
                               className={styles.coverImage}
-                              src={stageCoverUrl(coverRef)}
+                              src={coverUrl}
                               alt=""
-                              loading="lazy"
+                              loading={index < 6 ? 'eager' : 'lazy'}
+                              decoding="async"
+                              ref={(el) => {
+                                if (el && el.complete && el.naturalWidth > 0 && !coverLoaded) {
+                                  markCoverLoaded(coverUrl);
+                                }
+                              }}
+                              onLoad={() => markCoverLoaded(coverUrl)}
                               onError={() =>
                                 setFailedCovers((prev) =>
                                   prev[stage.id] ? prev : { ...prev, [stage.id]: true },
@@ -1275,6 +1317,16 @@ export function PersonalStudy({ initialTab = 'shelf' }: { initialTab?: StudyView
                               进入课堂
                               <ArrowRight size={15} />
                             </Link>
+                            {mediaInfo?.runId && !incompleteMedia && (
+                              <Link
+                                className={styles.workPlanLink}
+                                href={`/generation-preview?run=${encodeURIComponent(mediaInfo.runId)}`}
+                                title="回看完整视频策划方案、逐句分镜首帧与独立视频"
+                              >
+                                <Clapperboard size={14} aria-hidden="true" />
+                                制作方案
+                              </Link>
+                            )}
                             <button
                               type="button"
                               title="重命名作品"

@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
+import { safeCopyText } from '@/lib/utils/clipboard';
 import { RoomFeed } from './room-feed';
 import { Composer, type ActiveQuote } from './composer';
 import { ShareDraft } from './share-draft';
@@ -404,12 +405,11 @@ function ChatWorkspace({ id }: { id: string }) {
 
   async function copyCode(code: string, tag: string) {
     if (!code) return;
-    try {
-      await navigator.clipboard.writeText(code);
+    if (await safeCopyText(code)) {
       setCopiedId(tag);
       toast.success(`已复制诗号 ${code}`);
       window.setTimeout(() => setCopiedId((prev) => (prev === tag ? '' : prev)), 1800);
-    } catch {
+    } else {
       toast.info(`诗号：${code}`);
     }
   }

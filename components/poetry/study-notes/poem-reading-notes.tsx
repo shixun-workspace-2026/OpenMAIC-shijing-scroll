@@ -5,6 +5,7 @@ import type { NotebookSource } from '@/lib/poetry/notebook-types';
 import type { PoetryCompanionPanelProps } from '../poetry-companion-panel';
 import { PoetryCompanionPanel } from '../poetry-companion-panel';
 import { requestReadingNotebookExcerpt } from '@/lib/poetry/notebook-client';
+import { canonicalPoemNoteKey } from '@/lib/poetry/poem-note-key';
 import { ReadingNotesDock } from './reading-notes-dock';
 import { ReadingExcerpt } from './reading-excerpt';
 import styles from './poem-reading-notes.module.css';
@@ -21,9 +22,13 @@ export function PoemReadingNotes({ poem, children }: {
   poem: Pick<LibraryPoem, 'id' | 'title' | 'author' | 'paragraphs'>;
   children?: ReactNode;
 }) {
+  const poemKey =
+    poem.paragraphs.length > 0
+      ? canonicalPoemNoteKey({ title: poem.title, author: poem.author, verses: poem.paragraphs })
+      : `library:${poem.id}`;
   const source: Source = {
     kind: 'poem', stageId: null, sceneId: null, verseKey: null,
-    poemKey: `library:${poem.id}`, poemTitle: poem.title.slice(0, 200), poemAuthor: poem.author.slice(0, 200),
+    poemKey, poemTitle: poem.title.slice(0, 200), poemAuthor: poem.author.slice(0, 200),
     text: poem.paragraphs.join('\n'), label: `读原诗 · ${poem.title}`.slice(0, 300),
     pageHref: '/poems/' + encodeURIComponent(poem.id),
   };

@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { safeRandomUUID } from '@/lib/utils/random-uuid';
 import { useI18n } from '@/lib/hooks/use-i18n';
 import { PendingAction } from '@/components/scene-renderers/pbl/v3/pending-action';
 import { pblRequest } from '@/components/scene-renderers/pbl/v3/workspace';
@@ -33,7 +34,7 @@ export default function PBLExamples() {
   const open = async () => {
     setBusy(true);
     setError('');
-    id.current ||= `pbl-${crypto.randomUUID()}`;
+    id.current ||= `pbl-${safeRandomUUID()}`;
     try {
       const result = await pblRequest<{ classroomId: string }>('/api/pbl/v3', {
         action: 'sample',

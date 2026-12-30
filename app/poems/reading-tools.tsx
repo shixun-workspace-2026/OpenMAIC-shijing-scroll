@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Bookmark, BookMarked, Check, Compass, Copy, MessagesSquare, Type } from 'lucide-react';
 import { useShijingAuth } from '@/lib/store/shijing-auth';
 import { ShijingLink } from '@/components/poetry/shijing-link';
+import { safeCopyText } from '@/lib/utils/clipboard';
 import {
   isSaved,
   rememberPoem,
@@ -111,27 +112,26 @@ export function ReadingTools({ poem, mapHref }: { poem: ShelfPoem; mapHref?: str
     const text = Array.from(document.querySelectorAll('#poem-body > p'), (p) => p.textContent).join(
       '\n',
     );
-    try {
-      await navigator.clipboard.writeText(
-        '《' +
-          poem.title +
-          '》\n' +
-          [poem.dynasty, poem.author].filter(Boolean).join(' · ') +
-          '\n' +
-          text,
-      );
+    const full =
+      '《' +
+      poem.title +
+      '》\n' +
+      [poem.dynasty, poem.author].filter(Boolean).join(' · ') +
+      '\n' +
+      text;
+    if (await safeCopyText(full)) {
       setCopyStatus('已复制诗文。');
-    } catch {
-      const body = document.getElementById('poem-body');
-      const selection = window.getSelection();
-      if (body && selection) {
-        const range = document.createRange();
-        range.selectNodeContents(body);
-        selection.removeAllRanges();
-        selection.addRange(range);
-      }
-      setCopyStatus('请手动复制选中的原诗。');
+      return;
     }
+    const body = document.getElementById('poem-body');
+    const selection = window.getSelection();
+    if (body && selection) {
+      const range = document.createRange();
+      range.selectNodeContents(body);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+    setCopyStatus('请手动复制选中的原诗。');
   }
 
   function toggleSize() {

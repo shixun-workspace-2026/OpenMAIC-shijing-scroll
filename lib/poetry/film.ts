@@ -96,33 +96,115 @@ const TITLE_THEN_AUTHOR_RE = /^《[^》]{1,30}》\s*[·•・\-—\s　]+\s*([\p
 const AUTHOR_THEN_TITLE_RE = /^([\p{Script=Han}]{2,5})\s*《[^》]{1,30}》/u;
 const PURE_AUTHOR_DESC_RE = /^[\p{Script=Han}]{2,5}$/u;
 
-function normalizeAuthorSubtitle(raw: string | undefined): string | null {
+const NON_AUTHOR_LABELS = new Set([
+  '原诗',
+  '全诗',
+  '原文',
+  '诗句',
+  '古诗',
+  '诗词',
+  '诗境',
+  '诗卷',
+  '诗境声画成片',
+  '声画成片',
+  '诗境微电影',
+  '完整朗诵',
+  '课件讲解',
+  '互动课堂',
+  '注释',
+  '译文',
+  '赏析',
+  '导读',
+  '导入',
+  '意象',
+  '题解',
+  '背景',
+  '创作背景',
+  '小结',
+  '课堂小结',
+  '总结',
+  '结语',
+  '练习',
+  '思考',
+  '板书',
+  '拓展',
+  '主题',
+  '精讲',
+  '朗诵',
+  '配乐',
+  '字幕',
+  '画面',
+  '镜头',
+  '节选',
+  '名句',
+  '作者',
+  '诗人',
+  '未知',
+  '暂无',
+]);
+
+function stripTitleBrackets(title: string | undefined): string {
+  return (title ?? '')
+    .replace(/[《》]/g, '')
+    .replace(/（节选）|\(节选\)/g, '')
+    .trim();
+}
+
+export function isPlaceholderAuthorSubtitle(
+  raw: string | undefined,
+  poemTitle?: string,
+): boolean {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return true;
+  if (NON_AUTHOR_LABELS.has(trimmed)) return true;
+  const bare = trimmed
+    .replace(/^(?:先秦|两汉|汉末|汉|魏晋|晋|南北朝|隋|唐|五代|宋|北宋|南宋|金|元|明|清|近代|现代|当代)\s*[·•・\-—\s　]+/, '')
+    .trim();
+  if (!bare || NON_AUTHOR_LABELS.has(bare)) return true;
+  const cleanTitle = stripTitleBrackets(poemTitle);
+  if (cleanTitle && (trimmed === cleanTitle || bare === cleanTitle)) return true;
+  return false;
+}
+
+function normalizeAuthorSubtitle(
+  raw: string | undefined,
+  options: { allowBareName?: boolean; poemTitle?: string } = {},
+): string | null {
   const line = (raw ?? '').trim();
   if (!line || line.length > 24) return null;
   const dynastyMatch = line.match(DYNASTY_AUTHOR_LINE_RE);
   if (dynastyMatch) {
-    return `${dynastyMatch[1]} · ${dynastyMatch[2]}`;
+    const candidate = `${dynastyMatch[1]} · ${dynastyMatch[2]}`;
+    return isPlaceholderAuthorSubtitle(candidate, options.poemTitle) ? null : candidate;
   }
   const authorOnly = line.match(AUTHOR_ONLY_LINE_RE);
   if (authorOnly) {
-    return authorOnly[1];
+    return isPlaceholderAuthorSubtitle(authorOnly[1], options.poemTitle) ? null : authorOnly[1];
   }
-  if (PURE_AUTHOR_DESC_RE.test(line)) {
-    return line;
+  if (options.allowBareName && PURE_AUTHOR_DESC_RE.test(line)) {
+    return isPlaceholderAuthorSubtitle(line, options.poemTitle) ? null : line;
   }
   return null;
 }
 
-function extractAuthorSubtitleFromLines(allTextLines: readonly string[]): string | null {
+function extractAuthorSubtitleFromLines(
+  allTextLines: readonly string[],
+  poemTitle?: string,
+): string | null {
   for (const rawLine of allTextLines) {
     const line = rawLine.trim();
     if (!line || line.length > 32) continue;
-    const direct = normalizeAuthorSubtitle(line);
+    // Never accept an arbitrary bare 2-5 char slide heading (e.g. "原诗", "意象", "赏析") as author.
+    const direct = normalizeAuthorSubtitle(line, { allowBareName: false, poemTitle });
     if (direct) return direct;
     const titleThenAuthor = line.match(TITLE_THEN_AUTHOR_RE);
-    if (titleThenAuthor) return titleThenAuthor[1];
+    if (titleThenAuthor && !isPlaceholderAuthorSubtitle(titleThenAuthor[1], poemTitle)) {
+      return titleThenAuthor[1];
+    }
     const authorThenTitle = line.match(AUTHOR_THEN_TITLE_RE);
-    if (authorThenTitle) return authorThenTitle[1];
+    if (authorThenTitle && !isPlaceholderAuthorSubtitle(authorThenTitle[1], poemTitle)) {
+      return authorThenTitle[1];
+    }
   }
   return null;
 }
@@ -144,9 +226,13 @@ function extractPoemTitleAndSubtitle(
     };
   }
 
-  const descAuthor = normalizeAuthorSubtitle(stageDescription);
-  const slideAuthor = extractAuthorSubtitleFromLines(allTextLines);
   const bracketMatch = trimmed.match(/《([^》]+)》/);
+  const cleanTitleForFilter = bracketMatch ? bracketMatch[1] : trimmed;
+  const descAuthor = normalizeAuthorSubtitle(stageDescription, {
+    allowBareName: true,
+    poemTitle: cleanTitleForFilter,
+  });
+  const slideAuthor = extractAuthorSubtitleFromLines(allTextLines, cleanTitleForFilter);
   if (bracketMatch) {
     const cleanTitle = `《${bracketMatch[1]}》`;
     const remainder = trimmed
@@ -155,7 +241,9 @@ function extractPoemTitleAndSubtitle(
     return {
       title: cleanTitle,
       subtitle:
-        remainder && remainder.length <= 24
+        remainder &&
+        remainder.length <= 24 &&
+        !isPlaceholderAuthorSubtitle(remainder, cleanTitle)
           ? remainder
           : (descAuthor ?? slideAuthor ?? '诗境声画成片'),
     };

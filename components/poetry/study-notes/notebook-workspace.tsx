@@ -22,6 +22,7 @@ import type {
 } from '@/lib/poetry/notebook-types';
 import { useNotesResource } from './use-study-notes';
 import { NotebookEditor } from './notebook-editor';
+import { safeRandomUUID } from '@/lib/utils/random-uuid';
 import styles from './study-notes.module.css';
 
 type ClassroomSource = Omit<NotebookSource, 'id'>;
@@ -214,11 +215,11 @@ function Workspace({
   };
   const create = () => {
     if (busy) return;
-    const id = crypto.randomUUID(),
+    const id = safeRandomUUID(),
       now = new Date().toISOString();
     const document = emptyNotebook();
     const source =
-      !pending && classroomSource ? { ...classroomSource, id: crypto.randomUUID() } : null;
+      !pending && classroomSource ? { ...classroomSource, id: safeRandomUUID() } : null;
     if (source) document.content.unshift({ type: 'excerpt', attrs: { source } });
     const next: Draft = {
       id,
@@ -445,10 +446,19 @@ function Workspace({
             <button
               type="button"
               className={styles.primary}
+              aria-busy={busy || saving || uploading}
               disabled={busy || saving || uploading || !book.title.trim() || !book.dirty}
               onClick={() => void save()}
             >
-              {busy ? '处理中…' : saving ? '正在保存…' : '保存札记'}
+              {busy
+                ? '处理中…'
+                : saving
+                  ? '正在保存…'
+                  : uploading
+                    ? '图片上传中…'
+                    : book.dirty
+                      ? '保存札记'
+                      : '已保存'}
             </button>
             <button type="button" disabled={busy} onClick={() => void exportBook()}>
               导出文稿

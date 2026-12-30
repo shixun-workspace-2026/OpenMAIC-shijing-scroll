@@ -42,6 +42,7 @@ const ContentPicker = dynamic(() => import('./content-picker').then(module => mo
   ssr: false, loading: () => <div className={sharing.picker} role="status">正在打开内容选择…</div>,
 });
 const icons = { poem: BookOpen, map: Compass, biography: ScrollText, work: SquarePlay };
+const HIDE_DEPLOYED_VOICE_INPUT = process.env.NEXT_PUBLIC_SHIJING_USER_MODE === '1';
 
 export interface ActiveQuote {
   readonly author: string;
@@ -485,16 +486,18 @@ export function Composer({
             className={styles.hiddenFile}
             onChange={handleImageInputChange}
           />
-          <button
-            type="button"
-            className={styles.toolIconBtn}
-            aria-label="发送语音条"
-            title="录制语音消息"
-            disabled={locked || muted || uploadingMedia || recording}
-            onClick={() => void startVoiceRecording()}
-          >
-            <Mic size={18} />
-          </button>
+          {!HIDE_DEPLOYED_VOICE_INPUT && (
+            <button
+              type="button"
+              className={styles.toolIconBtn}
+              aria-label="发送语音条"
+              title="录制语音消息"
+              disabled={locked || muted || uploadingMedia || recording}
+              onClick={() => void startVoiceRecording()}
+            >
+              <Mic size={18} />
+            </button>
+          )}
           <button
             type="button"
             className={styles.toolIconBtn}

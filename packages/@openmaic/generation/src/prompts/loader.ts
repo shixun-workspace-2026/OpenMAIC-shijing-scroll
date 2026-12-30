@@ -3,15 +3,26 @@
  */
 
 import { interactiveLibraryPrompt, interactiveLibraryUrl } from '../interactive-libraries.js';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { LoadedPrompt, PromptId, PromptVariableDefaults, SnippetId } from './types.js';
 
 // `src/prompts` and `dist/prompts` have the same depth below the package root.
-// Resolve from this module's URL via path operations so app bundlers do not
-// mistake the Markdown directory for a statically imported module asset.
-const DEFAULT_PROMPTS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+// Prefer runtime `process.cwd()` candidates before `import.meta.url` so bundles
+// compiled on one machine (where webpack inlines a build-time file:// URL) still
+// locate packaged templates and snippets when deployed to a different directory.
+function resolveDefaultPromptsDir(): string {
+  const candidates = [
+    resolve(process.cwd(), 'packages/@openmaic/generation'),
+    resolve(process.cwd(), 'node_modules/@openmaic/generation'),
+    process.cwd(),
+    resolve(dirname(fileURLToPath(import.meta.url)), '../..'),
+  ];
+  return candidates.find((dir) => existsSync(join(dir, 'templates'))) ?? candidates[0];
+}
+
+const DEFAULT_PROMPTS_DIR = resolveDefaultPromptsDir();
 
 const PROMPT_VARIABLE_DEFAULTS = {
   'pbl-actions': {

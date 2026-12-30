@@ -3,6 +3,7 @@
   // `exclude` replaces the inherited list; keep shared entries in sync with tsconfig.json.
   "exclude": [
     "node_modules",
+    ".next/dev",
     "dist",
     "packages/*/src",
     "packages/docs",

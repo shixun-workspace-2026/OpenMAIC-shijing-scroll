@@ -2,6 +2,7 @@
 import { noteRequest, studyIdentity } from './study-note-client';
 import type { ExcerptKind, NotebookSource } from './notebook-types';
 import { notebookSourceHref } from './notebook-source';
+import { safeRandomUUID } from '@/lib/utils/random-uuid';
 export const notebookRequest = <T>(path: string, init?: RequestInit) =>
   noteRequest<T>(path, init, '/api/poetry/notebooks');
 export async function uploadNotebookImage(file: File, notebookId: string, signal: AbortSignal) {
@@ -34,7 +35,7 @@ export function requestReadingNotebookExcerpt(source: Omit<NotebookSource, 'id'>
     let end = Math.min(20000, remaining.length);
     if (end < remaining.length && /[\uD800-\uDBFF]/u.test(remaining[end - 1])) end--;
     window.dispatchEvent(new CustomEvent(readingExcerptEvent, {
-      detail: { source: { ...source, text: remaining.slice(0, end) }, identity, requestId: crypto.randomUUID() },
+      detail: { source: { ...source, text: remaining.slice(0, end) }, identity, requestId: safeRandomUUID() },
     }));
     remaining = remaining.slice(end);
   }
@@ -42,7 +43,7 @@ export function requestReadingNotebookExcerpt(source: Omit<NotebookSource, 'id'>
 export function requestNotebookExcerpt(intent: ExcerptIntent) {
   window.dispatchEvent(
     new CustomEvent(excerptEvent, {
-      detail: { ...intent, identity: studyIdentity(), requestId: crypto.randomUUID() },
+      detail: { ...intent, identity: studyIdentity(), requestId: safeRandomUUID() },
     }),
   );
 }

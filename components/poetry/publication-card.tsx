@@ -30,7 +30,13 @@ export function PublicationCard({
         aria-label={`观看 ${work.title}`}
       >
         {work.coverRef ? (
-          <img src={publicMediaUrl(work.id, work.coverRef, work.revision)} alt="" loading="lazy" />
+          <img
+            src={publicMediaUrl(work.id, work.coverRef, work.revision, { thumb: true })}
+            alt=""
+            loading={index < 6 ? 'eager' : 'lazy'}
+            decoding="async"
+            fetchPriority={index < 3 ? 'high' : undefined}
+          />
         ) : null}
         <span className={styles.coverTag}>{work.sceneCount} 幕诗境</span>
       </Link>

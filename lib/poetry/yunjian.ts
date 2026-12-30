@@ -53,19 +53,19 @@ export const YUNJIAN_IDLE_LOOP_START_SEC = 149 / 30;
 export const YUNJIAN_VIDEOS: Record<YunjianVideoState, YunjianVideoAsset> = {
   idle: {
     src: '/poetry/characters/yunjian/video/idle-kf2v.mp4',
-    poster: '/poetry/characters/yunjian/video/idle-poster.png',
+    poster: '/poetry/characters/yunjian/video/idle-poster.webp',
     alt: '云间先生静持团扇、轻眨眼、微风拂动发带',
     caption: '执扇静候',
   },
   lecturing: {
     src: '/poetry/characters/yunjian/video/lecturing.mp4',
-    poster: '/poetry/characters/yunjian/video/lecturing-poster.png',
+    poster: '/poetry/characters/yunjian/video/lecturing-poster.webp',
     alt: '云间先生执扇轻启唇娓娓讲诗',
     caption: '执扇讲诗',
   },
   annotating: {
     src: '/poetry/characters/yunjian/video/annotating.mp4',
-    poster: '/poetry/characters/yunjian/video/annotating-poster.png',
+    poster: '/poetry/characters/yunjian/video/annotating-poster.webp',
     alt: '云间先生低眉执笔在宣纸卷上批注',
     caption: '执笔批注',
   },
@@ -74,19 +74,19 @@ export const YUNJIAN_VIDEOS: Record<YunjianVideoState, YunjianVideoAsset> = {
 export const YUNJIAN_MALE_VIDEOS: Record<YunjianVideoState, YunjianVideoAsset> = {
   idle: {
     src: '/poetry/characters/yunjian/male/video/idle-kf2v.mp4',
-    poster: '/poetry/characters/yunjian/male/video/idle-poster.png',
+    poster: '/poetry/characters/yunjian/male/video/idle-poster.webp',
     alt: '男版云间先生轻握合拢素竹折扇、清朗浅笑静候',
     caption: '执扇静候',
   },
   lecturing: {
     src: '/poetry/characters/yunjian/male/video/lecturing.mp4',
-    poster: '/poetry/characters/yunjian/male/video/lecturing-poster.png',
+    poster: '/poetry/characters/yunjian/male/video/lecturing-poster.webp',
     alt: '男版云间先生持合拢竹扇、抬手娓娓讲诗',
     caption: '执扇讲诗',
   },
   annotating: {
     src: '/poetry/characters/yunjian/male/video/annotating.mp4',
-    poster: '/poetry/characters/yunjian/male/video/annotating-poster.png',
+    poster: '/poetry/characters/yunjian/male/video/annotating-poster.webp',
     alt: '男版云间先生低眉展卷执笔批注',
     caption: '执笔批注',
   },

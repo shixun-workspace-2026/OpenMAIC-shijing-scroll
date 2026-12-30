@@ -3,6 +3,7 @@
 import { normalizeCueUserOptions } from '@/lib/chat/cue-user-options';
 import { useModelCapabilities } from '@/lib/model-settings/use-model-settings';
 import { toast } from 'sonner';
+import { usePathname } from 'next/navigation';
 import {
   forwardRef,
   useCallback,
@@ -63,6 +64,7 @@ import { poems as geographyPoems } from '@/lib/poetry/catalog';
 import {
   extractPoetryFilmFromScenes,
   hasClassroomVideoClips,
+  isPlaceholderAuthorSubtitle,
   type PoetryFilmManifest,
 } from '@/lib/poetry/film';
 import type { StudyPoemContext } from '@/lib/poetry/study-note-types';
@@ -208,6 +210,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     ref,
   ) {
     const { t } = useI18n();
+    const pathname = usePathname();
     const {
       mode,
       stage,
@@ -380,7 +383,22 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
     } | null>(null);
     const handleMapPoemResolved = useCallback(
       (poem: ResolvedClassroomPoem) => {
-        if (stage?.id) setResolvedMapPoem({ stageId: stage.id, poem });
+        if (!stage?.id) return;
+        setResolvedMapPoem((prev) => {
+          if (
+            prev &&
+            prev.stageId === stage.id &&
+            prev.poem.poemId === poem.poemId &&
+            prev.poem.title === poem.title &&
+            prev.poem.author === poem.author &&
+            prev.poem.dynasty === poem.dynasty &&
+            prev.poem.verses.length === poem.verses.length &&
+            prev.poem.verses.every((v, i) => v === poem.verses[i])
+          ) {
+            return prev;
+          }
+          return { stageId: stage.id, poem };
+        });
       },
       [stage?.id],
     );
@@ -392,15 +410,38 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
           : hasClassroomVideoClips(scenes),
       [sharedPublication, scenes],
     );
-    const poetryFilmManifest = useMemo(
-      () =>
-        sharedPublication
-          ? sharedPublication.filmManifest
-          : hasPoetryFilm
-            ? extractPoetryFilmFromScenes(stage, scenes, mediaTasks, poetryPlan, poetryOutlines)
-            : null,
-      [sharedPublication, hasPoetryFilm, stage, scenes, mediaTasks, poetryPlan, poetryOutlines],
-    );
+    const poetryFilmManifest = useMemo(() => {
+      const base = sharedPublication
+        ? sharedPublication.filmManifest
+        : hasPoetryFilm
+          ? extractPoetryFilmFromScenes(stage, scenes, mediaTasks, poetryPlan, poetryOutlines)
+          : null;
+      if (!base) return null;
+      const resolvedPoem =
+        resolvedMapPoem && stage?.id && resolvedMapPoem.stageId === stage.id
+          ? resolvedMapPoem.poem
+          : undefined;
+      if (
+        resolvedPoem?.author &&
+        !isPlaceholderAuthorSubtitle(resolvedPoem.author, base.title) &&
+        isPlaceholderAuthorSubtitle(base.subtitle, base.title)
+      ) {
+        const enrichedSubtitle = resolvedPoem.dynasty
+          ? `${resolvedPoem.dynasty} · ${resolvedPoem.author}`
+          : resolvedPoem.author;
+        return { ...base, subtitle: enrichedSubtitle };
+      }
+      return base;
+    }, [
+      sharedPublication,
+      hasPoetryFilm,
+      stage,
+      scenes,
+      mediaTasks,
+      poetryPlan,
+      poetryOutlines,
+      resolvedMapPoem,
+    ]);
     const sharedReturnPath = sharedPublication
       ? `/plaza/${encodeURIComponent(sharedPublication.publicationId)}`
       : undefined;
@@ -2116,6 +2157,10 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
             before the parent flips mode to 'edit'. */}
           {!isPresenting && !hideHeader && (
             <Header
+              compactLecture={
+                /^\/classroom\/[^/]+/.test(pathname ?? '') &&
+                mode === 'playback' && effectiveStageViewMode === 'lecture'
+              }
               currentSceneTitle={currentScene?.title || ''}
               mode={mode}
               canEdit={sharedPublication ? false : !!canEnterProMode}
@@ -2212,6 +2257,7 @@ export const PlaybackChromeRoot = forwardRef<PlaybackChromeRootHandle, PlaybackC
               <PoetryRecitationStage
                 key={`recite-${stage?.id ?? 'stage'}`}
                 manifest={poetryFilmManifest}
+                poetryPlan={poetryPlan}
                 active={effectiveStageViewMode === 'recitation'}
                 ttsEnabled={ttsEnabled}
                 ttsProviderId={ttsCapability?.providerId}

@@ -30,6 +30,10 @@ import { customPoemFromInput, type CustomPoemInput } from '@/lib/poetry/catalog'
 import { readLibraryFilters, type LibraryFilters } from '@/lib/poetry/library-filters';
 import type { LibraryPoem, PoetrySearchResult } from '@/lib/poetry/library-types';
 import { looksLikeThemeOrQuestion } from '@/lib/poetry/query-denoise';
+import {
+  extractFollowupConstraints,
+  resolveEffectiveSearchScope,
+} from '@/lib/poetry/search-constraints';
 import styles from './poetry-picker.module.css';
 
 type Props = {
@@ -49,6 +53,40 @@ type Props = {
   initialResult?: PoetrySearchResult | null;
   initialPoem?: LibraryPoem | null;
 };
+
+const MAX_SEARCH_CACHE_ENTRIES = 120;
+const MAX_DETAIL_CACHE_ENTRIES = 240;
+const SHARED_SEARCH_CACHE = new Map<string, PoetrySearchResult>();
+const SHARED_DETAIL_CACHE = new Map<string, LibraryPoem>();
+const IN_FLIGHT_SEARCH_PREFETCH = new Set<string>();
+const IN_FLIGHT_DETAIL_PREFETCH = new Set<string>();
+
+function putBoundedCache<V>(map: Map<string, V>, key: string, value: V, maxSize: number) {
+  map.delete(key);
+  map.set(key, value);
+  while (map.size > maxSize) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
+
+function prefetchPoemDetail(poemId: string) {
+  if (!poemId || SHARED_DETAIL_CACHE.has(poemId) || IN_FLIGHT_DETAIL_PREFETCH.has(poemId)) return;
+  IN_FLIGHT_DETAIL_PREFETCH.add(poemId);
+  void fetch('/api/poetry?' + new URLSearchParams({ id: poemId }))
+    .then(async (response) => {
+      if (!response.ok) return;
+      const { poem } = (await response.json()) as { poem?: LibraryPoem };
+      if (poem) putBoundedCache(SHARED_DETAIL_CACHE, poemId, poem, MAX_DETAIL_CACHE_ENTRIES);
+    })
+    .catch(() => {
+      /* Ignore background prefetch failure */
+    })
+    .finally(() => {
+      IN_FLIGHT_DETAIL_PREFETCH.delete(poemId);
+    });
+}
 
 function buildSearchTerms(
   query: string,
@@ -119,35 +157,38 @@ export function PoetryPicker({ initial, facets, initialResult, initialPoem }: Pr
   const [excerpt, setExcerpt] = useState('');
   const [retry, setRetry] = useState(0);
   const [detailRetry, setDetailRetry] = useState(0);
-  const [searchCache] = useState(() => {
-    const map = new Map<string, PoetrySearchResult>();
-    if (initialResult) {
-      const initialTerms = buildSearchTerms(
-        initial.query,
-        initial.followups ?? [],
-        initial.collection,
-        initial.page,
-        initial.filters,
-      ).toString();
-      map.set(initialTerms, initialResult);
+  // Seed module-level caches with SSR initial payload so revisiting /poems stays warm.
+  if (initialResult) {
+    const initialTerms = buildSearchTerms(
+      initial.query,
+      initial.followups ?? [],
+      initial.collection,
+      initial.page,
+      initial.filters,
+    ).toString();
+    if (!SHARED_SEARCH_CACHE.has(initialTerms)) {
+      putBoundedCache(SHARED_SEARCH_CACHE, initialTerms, initialResult, MAX_SEARCH_CACHE_ENTRIES);
     }
-    return map;
-  });
-  const [detailCache] = useState(() => {
-    const map = new Map<string, LibraryPoem>();
-    const initialSelectedId = initial.manual
-      ? ''
-      : initial.poemId || initialResult?.poems[0]?.id || '';
-    if (initialPoem && initialSelectedId && initialPoem.id === initialSelectedId) {
-      map.set(initialSelectedId, initialPoem);
+  }
+  const initialSelectedId = initial.manual
+    ? ''
+    : initial.poemId || initialResult?.poems[0]?.id || '';
+  if (initialPoem && initialSelectedId && initialPoem.id === initialSelectedId) {
+    if (!SHARED_DETAIL_CACHE.has(initialSelectedId)) {
+      putBoundedCache(SHARED_DETAIL_CACHE, initialSelectedId, initialPoem, MAX_DETAIL_CACHE_ENTRIES);
     }
-    return map;
-  });
+  }
   const [searchState, setSearchState] = useState<{
     key: string;
     result: PoetrySearchResult | null;
   }>();
   const [detailState, setDetailState] = useState<{ id: string; poem: LibraryPoem | null }>();
+  const [lastValidResult, setLastValidResult] = useState<PoetrySearchResult | undefined>(
+    initialResult ?? undefined,
+  );
+  const [lastValidPoem, setLastValidPoem] = useState<LibraryPoem | undefined>(
+    initialPoem ?? undefined,
+  );
   const [pending, setPending] = useState(false);
   const [pendingLabel, setPendingLabel] = useState('正在准备课堂…');
   const [error, setError] = useState('');
@@ -157,18 +198,31 @@ export function PoetryPicker({ initial, facets, initialResult, initialPoem }: Pr
   const params = buildSearchTerms(query, followups, collection, page, filters);
   const terms = params.toString();
   const requestKey = terms + '|' + retry;
-  const cachedSearch = retry === 0 ? searchCache.get(terms) : undefined;
-  const result = searchState?.key === requestKey ? searchState.result : cachedSearch;
-  const searching = result === undefined;
+  const cachedSearch = retry === 0 ? SHARED_SEARCH_CACHE.get(terms) : undefined;
+  const exactResult = searchState?.key === requestKey ? searchState.result : cachedSearch;
+  const searching = exactResult === undefined;
+  // Keep previous page visible while a new page/query is in flight so pagination never flashes blank.
+  const result = exactResult !== undefined ? exactResult : lastValidResult;
   const selectedId = manual ? '' : chosenId || result?.poems[0]?.id || '';
   const detailKey = selectedId + '|' + detailRetry;
-  const cachedDetail = detailRetry === 0 && selectedId ? detailCache.get(selectedId) : undefined;
-  const selected =
+  const cachedDetail =
+    detailRetry === 0 && selectedId ? SHARED_DETAIL_CACHE.get(selectedId) : undefined;
+  const exactSelected =
     selectedId && detailState?.id === detailKey ? detailState.poem : cachedDetail;
-  const detailLoading = Boolean(selectedId && selected === undefined);
+  const selected =
+    exactSelected !== undefined ? exactSelected : selectedId ? lastValidPoem : undefined;
+  const detailLoading = Boolean(selectedId && exactSelected === undefined && !lastValidPoem);
 
   useEffect(() => {
-    if (retry === 0 && searchCache.has(terms)) return;
+    if (exactResult) setLastValidResult(exactResult);
+  }, [exactResult]);
+
+  useEffect(() => {
+    if (exactSelected) setLastValidPoem(exactSelected);
+  }, [exactSelected]);
+
+  useEffect(() => {
+    if (retry === 0 && SHARED_SEARCH_CACHE.has(terms)) return;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 30000);
     let active = true;
@@ -179,7 +233,7 @@ export function PoetryPicker({ initial, facets, initialResult, initialPoem }: Pr
       })
       .then((data) => {
         if (!active) return;
-        searchCache.set(terms, data);
+        putBoundedCache(SHARED_SEARCH_CACHE, terms, data, MAX_SEARCH_CACHE_ENTRIES);
         setSearchState({ key: requestKey, result: data });
       })
       .catch(() => {
@@ -192,11 +246,47 @@ export function PoetryPicker({ initial, facets, initialResult, initialPoem }: Pr
       clearTimeout(timer);
       controller.abort();
     };
-  }, [requestKey, terms, retry, searchCache]);
+  }, [requestKey, terms, retry]);
+
+  // Quietly prefetch the next page (and its first poem) so clicking「下一页」is instant.
+  useEffect(() => {
+    if (!exactResult || exactResult.semantic) return;
+    if (page >= 10000 || page * exactResult.pageSize >= exactResult.total) return;
+    const nextTerms = buildSearchTerms(query, followups, collection, page + 1, filters).toString();
+    if (SHARED_SEARCH_CACHE.has(nextTerms)) {
+      const nextFirstId = SHARED_SEARCH_CACHE.get(nextTerms)?.poems[0]?.id;
+      if (nextFirstId) prefetchPoemDetail(nextFirstId);
+      return;
+    }
+    if (IN_FLIGHT_SEARCH_PREFETCH.has(nextTerms)) return;
+    const controller = new AbortController();
+    const delayTimer = window.setTimeout(() => {
+      if (SHARED_SEARCH_CACHE.has(nextTerms) || IN_FLIGHT_SEARCH_PREFETCH.has(nextTerms)) return;
+      IN_FLIGHT_SEARCH_PREFETCH.add(nextTerms);
+      void fetch('/api/poetry?' + nextTerms, { signal: controller.signal })
+        .then(async (response) => {
+          if (!response.ok) return;
+          const data = (await response.json()) as PoetrySearchResult;
+          putBoundedCache(SHARED_SEARCH_CACHE, nextTerms, data, MAX_SEARCH_CACHE_ENTRIES);
+          const nextFirstId = data.poems[0]?.id;
+          if (nextFirstId) prefetchPoemDetail(nextFirstId);
+        })
+        .catch(() => {
+          /* Ignore background prefetch failure */
+        })
+        .finally(() => {
+          IN_FLIGHT_SEARCH_PREFETCH.delete(nextTerms);
+        });
+    }, 120);
+    return () => {
+      window.clearTimeout(delayTimer);
+      controller.abort();
+    };
+  }, [exactResult, query, followups, collection, page, filters]);
 
   useEffect(() => {
     if (!selectedId) return;
-    if (detailRetry === 0 && detailCache.has(selectedId)) return;
+    if (detailRetry === 0 && SHARED_DETAIL_CACHE.has(selectedId)) return;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 30000);
     let active = true;
@@ -210,7 +300,7 @@ export function PoetryPicker({ initial, facets, initialResult, initialPoem }: Pr
       })
       .then((poem) => {
         if (!active) return;
-        detailCache.set(selectedId, poem);
+        putBoundedCache(SHARED_DETAIL_CACHE, selectedId, poem, MAX_DETAIL_CACHE_ENTRIES);
         setDetailState({ id: detailKey, poem });
       })
       .catch(() => {
@@ -223,7 +313,7 @@ export function PoetryPicker({ initial, facets, initialResult, initialPoem }: Pr
       clearTimeout(timer);
       controller.abort();
     };
-  }, [selectedId, detailKey, detailRetry, detailCache]);
+  }, [selectedId, detailKey, detailRetry]);
 
   const reading = selected ? (sourceText ? selected.original : selected) : null;
   if (selectedId) params.set('poemId', selectedId);
@@ -311,10 +401,30 @@ export function PoetryPicker({ initial, facets, initialResult, initialPoem }: Pr
   function addFollowup(raw: string) {
     const cleaned = raw.trim().slice(0, 80);
     if (!cleaned || !query.trim() || followups.length >= 6 || followups.includes(cleaned)) return;
+    const nextFollowups = [...followups, cleaned].slice(0, 6);
+    const constraints = extractFollowupConstraints(nextFollowups);
+    const mergedScope = resolveEffectiveSearchScope(
+      { collection, dynasty: filters.dynasty, genre: filters.genre },
+      constraints,
+    );
     resetChoice();
     setManual(false);
     setPage(1);
-    setFollowups((prev) => [...prev, cleaned].slice(0, 6));
+    if (mergedScope.collection !== collection) {
+      setCollection(mergedScope.collection);
+    }
+    if (
+      (filters.dynasty && mergedScope.dynasty !== filters.dynasty) ||
+      (filters.genre && mergedScope.genre !== filters.genre)
+    ) {
+      setFilters((prev) => ({
+        ...prev,
+        dynasty:
+          prev.dynasty && mergedScope.dynasty !== prev.dynasty ? mergedScope.dynasty : prev.dynasty,
+        genre: prev.genre && mergedScope.genre !== prev.genre ? mergedScope.genre : prev.genre,
+      }));
+    }
+    setFollowups(nextFollowups);
     setFollowupDraft('');
   }
 
@@ -711,7 +821,7 @@ export function PoetryPicker({ initial, facets, initialResult, initialPoem }: Pr
                         .join(' · ')
                     : '诗库暂时无法读取'}
               </div>
-              {searching ? (
+              {searching && !result ? (
                 <div className={styles.skeleton} aria-hidden="true">
                   <i />
                   <i />
@@ -738,7 +848,11 @@ export function PoetryPicker({ initial, facets, initialResult, initialPoem }: Pr
                   </button>
                 </div>
               ) : (
-                <ol className={styles.results} start={(page - 1) * result.pageSize + 1}>
+                <ol
+                  className={styles.results}
+                  start={(result.page - 1) * result.pageSize + 1}
+                  style={searching ? { opacity: 0.62, transition: 'opacity 120ms ease' } : undefined}
+                >
                   {result.poems.map((poem, index) => (
                     <li key={poem.id}>
                       <button
@@ -747,6 +861,8 @@ export function PoetryPicker({ initial, facets, initialResult, initialPoem }: Pr
                         aria-pressed={selectedId === poem.id}
                         aria-controls="picker-reading"
                         disabled={pending}
+                        onMouseEnter={() => prefetchPoemDetail(poem.id)}
+                        onFocus={() => prefetchPoemDetail(poem.id)}
                         onClick={() => {
                           setChosenId(poem.id);
                           setSourceText(false);
@@ -755,7 +871,7 @@ export function PoetryPicker({ initial, facets, initialResult, initialPoem }: Pr
                         }}
                       >
                         <span className={styles.rowNumber} aria-hidden="true">
-                          {String((page - 1) * result.pageSize + index + 1).padStart(2, '0')}
+                          {String((result.page - 1) * result.pageSize + index + 1).padStart(2, '0')}
                         </span>
                         <span className={styles.rowCopy}>
                           <strong>{poem.title}</strong>

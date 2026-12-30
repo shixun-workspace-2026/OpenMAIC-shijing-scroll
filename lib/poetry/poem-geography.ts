@@ -1,4 +1,10 @@
-import type { GeoRouteSegment, PoemVerseGeography, PoetryGeographyAnalysis } from './geo-gazetteer';
+import type {
+  GeoPlaceResult,
+  GeoRouteSegment,
+  PoemVerseGeography,
+  PoetryGeographyAnalysis,
+} from './geo-gazetteer';
+import { regionForPlace3D } from './poetry-regions-3d';
 
 export const POEM_GEOGRAPHY_VERSION = 7;
 
@@ -139,6 +145,127 @@ export function verseMapSelection(analysis: PoetryGeographyAnalysis, verseIndex:
     return routeIsActive(route) || relations.some((r) => r.id === route.relationId);
   });
   return { placeIds, contextPlaceIds, routes, relations, routeIsActive };
+}
+
+export type VerseGeographyAction =
+  | { readonly kind: 'none' }
+  | {
+      readonly kind: 'route';
+      readonly label: '查看本句行旅';
+      readonly placeIds: readonly string[];
+      readonly routeKeys: readonly string[];
+    }
+  | {
+      readonly kind: 'place';
+      readonly label: '查看本句地理';
+      readonly placeIds: readonly string[];
+    }
+  | {
+      readonly kind: 'region';
+      readonly label: '查看相关区域';
+      readonly regionId: string;
+      readonly regionName: string;
+      readonly placeIds: readonly string[];
+    };
+
+function isDisplayableVersePlace(place: GeoPlaceResult | undefined): place is GeoPlaceResult {
+  if (!place) return false;
+  if (place.origin === 'lecture') return false;
+  // Background-inferred, mythical, or allusion places must never masquerade as concrete verse pins.
+  if (place.confidence !== 'explicit') return false;
+  if (place.coordSource === 'none') return false;
+  return (
+    typeof place.lng === 'number' &&
+    typeof place.lat === 'number' &&
+    Number.isFinite(place.lng) &&
+    Number.isFinite(place.lat)
+  );
+}
+
+function isBroadRegionAnchor(place: GeoPlaceResult): boolean {
+  if (place.coordSource === 'gazetteer') return false;
+  const note = `${place.locationNote ?? ''} ${place.modernName ?? ''}`;
+  return (
+    place.id.endsWith('-region') ||
+    /(?:泛指|一带|历史地域|大区|区域示意|流域一带)/u.test(note)
+  );
+}
+
+/**
+ * Single source of truth shared by Classroom and Map to decide whether a specific
+ * verse has an actionable geographic entry (route, concrete place, or broad region),
+ * or should show no location button (allusion, imagery, unlocated, background-only,
+ * lecture supplement, or pending analysis).
+ */
+export function resolveVerseGeographyAction(
+  analysis: PoetryGeographyAnalysis | null | undefined,
+  verseIndex: number | null,
+): VerseGeographyAction {
+  if (!analysis || verseIndex === null || verseIndex < 0 || verseIndex >= analysis.poem.verses.length) {
+    return { kind: 'none' };
+  }
+
+  const selection = verseMapSelection(analysis, verseIndex);
+  const displayableById = new Map(
+    analysis.places.filter(isDisplayableVersePlace).map((place) => [place.id, place]),
+  );
+
+  const directPlaceIds = selection.placeIds.filter((id) => displayableById.has(id));
+  const activeMappableRoutes = selection.routes.filter((route) => {
+    if (!selection.routeIsActive(route)) return false;
+    const from = analysis.places[route.fromIndex];
+    const to = analysis.places[route.toIndex];
+    return isDisplayableVersePlace(from) && isDisplayableVersePlace(to);
+  });
+
+  if (activeMappableRoutes.length > 0) {
+    const routePlaceIds = Array.from(
+      new Set([
+        ...directPlaceIds,
+        ...activeMappableRoutes.flatMap((route) => {
+          const from = analysis.places[route.fromIndex];
+          const to = analysis.places[route.toIndex];
+          return [from?.id, to?.id].filter((id): id is string => Boolean(id && displayableById.has(id)));
+        }),
+      ]),
+    );
+    return {
+      kind: 'route',
+      label: '查看本句行旅',
+      placeIds: routePlaceIds,
+      routeKeys: activeMappableRoutes.map(poemRouteKey),
+    };
+  }
+
+  if (directPlaceIds.length === 0) {
+    return { kind: 'none' };
+  }
+
+  const directPlaces = directPlaceIds
+    .map((id) => displayableById.get(id))
+    .filter((place): place is GeoPlaceResult => Boolean(place));
+
+  if (directPlaces.length > 0 && directPlaces.every(isBroadRegionAnchor)) {
+    const matchedRegions = directPlaces
+      .map((place) => regionForPlace3D(place))
+      .filter((region): region is NonNullable<typeof region> => Boolean(region));
+    const uniqueRegionIds = new Set(matchedRegions.map((region) => region.id));
+    if (uniqueRegionIds.size === 1 && matchedRegions[0]) {
+      return {
+        kind: 'region',
+        label: '查看相关区域',
+        regionId: matchedRegions[0].id,
+        regionName: matchedRegions[0].name,
+        placeIds: directPlaceIds,
+      };
+    }
+  }
+
+  return {
+    kind: 'place',
+    label: '查看本句地理',
+    placeIds: directPlaceIds,
+  };
 }
 
 export interface PoemPlaceGloss {

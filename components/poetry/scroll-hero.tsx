@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ArrowUpRight, ChevronLeft, ChevronRight, Volume2, X } from 'lucide-react';
 import {
   Fragment,
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -50,24 +51,93 @@ const artworkStyle = {
   '--scroll-panel-share': `${100 / panelCount}%`,
 } as CSSProperties;
 
-function ScrollPanel({ src, index }: { src: string; index: number }) {
+const PRELOAD_ROOT_MARGIN = '0px 1800px 0px 1800px';
+const decodedScrollAssets = new Set<string>();
+const scrollAssetListeners = new Map<string, Set<() => void>>();
+
+function markScrollAssetReady(src: string) {
+  if (decodedScrollAssets.has(src)) return;
+  decodedScrollAssets.add(src);
+  const listeners = scrollAssetListeners.get(src);
+  if (!listeners) return;
+  listeners.forEach((notify) => notify());
+  scrollAssetListeners.delete(src);
+}
+
+function subscribeScrollAssetReady(src: string, onReady: () => void) {
+  if (decodedScrollAssets.has(src)) {
+    onReady();
+    return () => {};
+  }
+  let set = scrollAssetListeners.get(src);
+  if (!set) {
+    set = new Set();
+    scrollAssetListeners.set(src, set);
+  }
+  set.add(onReady);
+  return () => {
+    set?.delete(onReady);
+    if (set && set.size === 0) scrollAssetListeners.delete(src);
+  };
+}
+
+function preloadScrollImage(src: string): Promise<void> {
+  if (decodedScrollAssets.has(src) || typeof window === 'undefined') {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    img.decoding = 'async';
+    const done = () => {
+      markScrollAssetReady(src);
+      resolve();
+    };
+    img.onload = () => {
+      if (typeof img.decode === 'function') {
+        void img.decode().catch(() => undefined).finally(done);
+      } else {
+        done();
+      }
+    };
+    img.onerror = () => resolve();
+    img.src = src;
+  });
+}
+
+function poetSceneSrc(slug: string) {
+  const clipName = redrawnScenes.has(slug) ? `${slug}-redrawn` : slug;
+  return `${sceneArtwork}/${clipName}.webp`;
+}
+
+const ScrollPanel = memo(function ScrollPanel({ src, index }: { src: string; index: number }) {
   const slot = useRef<HTMLDivElement>(null);
-  const [requested, request] = useState(false);
+  const [requested, request] = useState(() => index <= 1 || decodedScrollAssets.has(src));
+
   useEffect(() => {
-    if (index === 0) return;
+    if (requested) return;
+    const unsubscribe = subscribeScrollAssetReady(src, () => request(true));
     const node = slot.current;
-    if (!node) return;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting || entry.intersectionRatio < 0.01) return;
-      request(true);
-      observer.disconnect();
-    }, { threshold: 0.01 });
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      return unsubscribe;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        request(true);
+        observer.disconnect();
+      },
+      { rootMargin: PRELOAD_ROOT_MARGIN, threshold: 0 },
+    );
     observer.observe(node);
-    return () => observer.disconnect();
-  }, [index]);
+    return () => {
+      observer.disconnect();
+      unsubscribe();
+    };
+  }, [requested, src]);
+
   return (
     <div ref={slot} className={styles.panel}>
-      {(index === 0 || requested) && (
+      {requested && (
         <Image
           src={src}
           alt=""
@@ -75,18 +145,21 @@ function ScrollPanel({ src, index }: { src: string; index: number }) {
           height={SCROLL_HEIGHT * 2}
           unoptimized
           draggable={false}
+          decoding="async"
+          fetchPriority={index === 0 ? 'high' : undefined}
+          onLoad={() => markScrollAssetReady(src)}
           onError={(event) => {
             const image = event.currentTarget;
             const original = '/poetry/scroll/ink/panel-' + String(index + 1).padStart(2, '0') + '.webp';
             if (image.getAttribute('src') !== original) image.src = original;
           }}
-          loading={index === 0 ? 'lazy' : 'eager'}
+          loading="eager"
           data-scroll-panel={index + 1}
         />
       )}
     </div>
   );
-}
+});
 
 function verseLines(poet: ScrollPoet) {
   return poet.slug === 'li-qingzhao'
@@ -124,7 +197,7 @@ function useReducedMotion() {
   return reduced;
 }
 
-function PoetScene({
+const PoetScene = memo(function PoetScene({
   slug,
   crop,
   reduced,
@@ -134,40 +207,39 @@ function PoetScene({
   reduced: boolean;
 }) {
   const layer = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  const src = poetSceneSrc(slug);
+  const [requested, setRequested] = useState(() => decodedScrollAssets.has(src));
+  const [loaded, setLoaded] = useState(() => decodedScrollAssets.has(src));
 
   useEffect(() => {
+    if (reduced || requested) return;
+    const unsubscribe = subscribeScrollAssetReady(src, () => {
+      setRequested(true);
+      setLoaded(true);
+    });
     const node = layer.current;
-    if (!node) return;
-
-    let intersects = false;
-    const sync = () => {
-      const onScreen = intersects && !document.hidden;
-      setVisible(onScreen);
-      if (!onScreen) setLoaded(false);
-    };
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      return unsubscribe;
+    }
     const observer = new IntersectionObserver(
       ([entry]) => {
-        intersects = entry.isIntersecting;
-        sync();
+        if (!entry.isIntersecting) return;
+        setRequested(true);
+        observer.disconnect();
       },
-      { threshold: 0.02 },
+      { rootMargin: PRELOAD_ROOT_MARGIN, threshold: 0 },
     );
     observer.observe(node);
-    document.addEventListener('visibilitychange', sync);
     return () => {
       observer.disconnect();
-      document.removeEventListener('visibilitychange', sync);
+      unsubscribe();
     };
-  }, []);
+  }, [reduced, requested, src]);
 
-  const playing = !reduced && visible;
+  const playing = !reduced && requested;
   const showingClip = playing && loaded;
   const width = crop.width * 2;
   const height = crop.height * 2;
-  const clipName = redrawnScenes.has(slug) ? `${slug}-redrawn` : slug;
-  const prefix = `${sceneArtwork}/${clipName}`;
 
   return (
     <div
@@ -181,21 +253,26 @@ function PoetScene({
     >
       {playing && (
         <Image
-          src={prefix + '.webp'}
+          src={src}
           alt=""
           width={width}
           height={height}
           className={styles.sceneImage}
-          style={{ visibility: loaded ? 'visible' : 'hidden' }}
+          style={{ opacity: loaded ? 1 : 0 }}
           draggable={false}
+          loading="eager"
+          decoding="async"
           unoptimized
-          onLoad={() => setLoaded(true)}
+          onLoad={() => {
+            markScrollAssetReady(src);
+            setLoaded(true);
+          }}
           onError={() => setLoaded(false)}
         />
       )}
     </div>
   );
-}
+});
 
 function usePoetRecitation() {
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -312,6 +389,9 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
   useShijingBgmDuck('scroll-recitation', voiceStatus === 'playing');
   const nameplates = useRef<Record<string, HTMLButtonElement | null>>({});
   const saveTimeout = useRef(0);
+  const scrollRaf = useRef(0);
+  const activePoetRef = useRef(false);
+  activePoetRef.current = Boolean(selected || preview);
   const hold = useRef({ delay: 0, frame: 0, repeated: false });
   const drag = useRef<{ pointer: number; start: number; left: number; moved: boolean } | null>(
     null,
@@ -330,16 +410,36 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
     }
   }, []);
 
-  const readScrollView = useCallback(() => {
+  const readScrollView = useCallback((force = false) => {
     const viewport = scroller.current;
     if (!viewport) return;
-    setView({
-      left: viewport.scrollLeft,
-      width: viewport.clientWidth,
-      height: viewport.clientHeight,
-      end: viewport.scrollWidth - viewport.clientWidth,
+    const nextLeft = viewport.scrollLeft;
+    const nextWidth = viewport.clientWidth;
+    const nextHeight = viewport.clientHeight;
+    const nextEnd = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
+    setView((prev) => {
+      const sizeChanged =
+        prev.width !== nextWidth || prev.height !== nextHeight || prev.end !== nextEnd;
+      const edgeChanged =
+        (prev.left <= 1) !== (nextLeft <= 1) ||
+        (prev.left >= prev.end - 1) !== (nextLeft >= nextEnd - 1);
+      if (!force && !activePoetRef.current && !sizeChanged && !edgeChanged) {
+        return prev;
+      }
+      if (!sizeChanged && Math.abs(prev.left - nextLeft) < 0.5 && !edgeChanged) {
+        return prev;
+      }
+      return { left: nextLeft, width: nextWidth, height: nextHeight, end: nextEnd };
     });
   }, []);
+
+  const scheduleScrollView = useCallback(() => {
+    if (scrollRaf.current) return;
+    scrollRaf.current = window.requestAnimationFrame(() => {
+      scrollRaf.current = 0;
+      readScrollView(false);
+    });
+  }, [readScrollView]);
 
   useEffect(() => {
     const viewport = scroller.current;
@@ -353,8 +453,9 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
     } catch {
       // Start at the first painting if a position cannot be restored.
     }
-    readScrollView();
-    const observer = new ResizeObserver(readScrollView);
+    readScrollView(true);
+    const onResize = () => readScrollView(true);
+    const observer = new ResizeObserver(onResize);
     observer.observe(viewport);
     const visibility = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) {
@@ -368,8 +469,58 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
       visibility.disconnect();
       window.removeEventListener('pagehide', savePosition);
       window.clearTimeout(saveTimeout.current);
+      if (scrollRaf.current) {
+        window.cancelAnimationFrame(scrollRaf.current);
+        scrollRaf.current = 0;
+      }
     };
   }, [clearVoice, readScrollView, savePosition]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      const viewport = scroller.current;
+      const centerSourceX =
+        viewport && viewport.clientHeight > 0
+          ? ((viewport.scrollLeft + viewport.clientWidth / 2) * SCROLL_HEIGHT) /
+            viewport.clientHeight
+          : SCROLL_PANEL_WIDTH / 2;
+
+      const queue: Array<{ src: string; dist: number; priority: number }> = [];
+      panels.forEach((src, index) => {
+        if (decodedScrollAssets.has(src)) return;
+        const centerX = (index + 0.5) * SCROLL_PANEL_WIDTH;
+        queue.push({ src, dist: Math.abs(centerX - centerSourceX), priority: 0 });
+      });
+      if (!reduced) {
+        scrollPoets.forEach(({ slug }) => {
+          const crop = scenes[slug];
+          if (!crop) return;
+          const src = poetSceneSrc(slug);
+          if (decodedScrollAssets.has(src)) return;
+          const centerX = crop.x + crop.width / 2;
+          queue.push({ src, dist: Math.abs(centerX - centerSourceX), priority: 1 });
+        });
+      }
+      queue.sort((a, b) => a.dist - b.dist || a.priority - b.priority);
+
+      let cursor = 0;
+      const runWorker = async () => {
+        while (!cancelled && cursor < queue.length) {
+          const next = queue[cursor++];
+          if (!next || decodedScrollAssets.has(next.src)) continue;
+          await preloadScrollImage(next.src);
+        }
+      };
+      void Promise.all([runWorker(), runWorker()]);
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [reduced]);
 
   const stopHold = useCallback(() => {
     window.clearTimeout(hold.current.delay);
@@ -442,6 +593,7 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
 
   const previewPoet = (event: PointerEvent<HTMLButtonElement>, poet: ScrollPoet) => {
     if (selected || event.pointerType !== 'mouse' || drag.current) return;
+    readScrollView(true);
     setPreview(poet.slug);
   };
 
@@ -452,6 +604,7 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
     }
     clearHover();
     clearVoice();
+    readScrollView(true);
     setSelected(poet.slug);
   };
 
@@ -667,7 +820,7 @@ export function ScrollHero({ onNavigate }: ScrollHeroProps) {
           if (!drag.current?.moved) endDrag(event);
         }}
         onScroll={() => {
-          readScrollView();
+          scheduleScrollView();
           window.clearTimeout(saveTimeout.current);
           saveTimeout.current = window.setTimeout(savePosition, 120);
         }}

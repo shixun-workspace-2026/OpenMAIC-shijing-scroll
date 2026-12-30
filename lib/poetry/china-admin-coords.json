@@ -1,0 +1,3341 @@
+{
+  "阿坝": {
+    "lng": 102.2214,
+    "lat": 31.8998,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "阿克苏": {
+    "lng": 80.2651,
+    "lat": 41.1707,
+    "province": "新疆维吾尔自治区",
+    "region": "西域",
+    "theme": "frontier"
+  },
+  "阿拉尔": {
+    "lng": 81.2859,
+    "lat": 40.5419,
+    "province": "新疆维吾尔自治区",
+    "region": "西域",
+    "theme": "frontier"
+  },
+  "阿拉善": {
+    "lng": 105.7064,
+    "lat": 38.8448,
+    "province": "内蒙古自治区",
+    "region": "塞外草原",
+    "theme": "frontier"
+  },
+  "阿勒泰": {
+    "lng": 88.1396,
+    "lat": 47.8484,
+    "province": "新疆维吾尔自治区",
+    "region": "西域",
+    "theme": "frontier"
+  },
+  "阿里": {
+    "lng": 80.1055,
+    "lat": 32.5032,
+    "province": "西藏自治区",
+    "region": "雪域高原",
+    "theme": "mountain"
+  },
+  "安康": {
+    "lng": 109.0293,
+    "lat": 32.6903,
+    "province": "陕西省",
+    "region": "关中三秦",
+    "theme": "capital"
+  },
+  "安庆": {
+    "lng": 117.0436,
+    "lat": 30.5088,
+    "province": "安徽省",
+    "region": "江淮皖南",
+    "theme": "mountain"
+  },
+  "安顺": {
+    "lng": 105.9322,
+    "lat": 26.2455,
+    "province": "贵州省",
+    "region": "黔贵",
+    "theme": "mountain"
+  },
+  "安阳": {
+    "lng": 114.3525,
+    "lat": 36.1034,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "鞍山": {
+    "lng": 122.9956,
+    "lat": 41.1106,
+    "province": "辽宁省",
+    "region": "辽东",
+    "theme": "frontier"
+  },
+  "巴彦淖尔": {
+    "lng": 107.417,
+    "lat": 40.7574,
+    "province": "内蒙古自治区",
+    "region": "塞外草原",
+    "theme": "frontier"
+  },
+  "巴音郭楞蒙古": {
+    "lng": 86.151,
+    "lat": 41.7686,
+    "province": "新疆维吾尔自治区",
+    "region": "西域",
+    "theme": "frontier"
+  },
+  "巴中": {
+    "lng": 106.7537,
+    "lat": 31.8588,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "白城": {
+    "lng": 122.8411,
+    "lat": 45.619,
+    "province": "吉林省",
+    "region": "东北",
+    "theme": "mountain"
+  },
+  "白沙黎族自治县": {
+    "lng": 109.4526,
+    "lat": 19.2246,
+    "province": "海南省",
+    "region": "海南岛",
+    "theme": "lake"
+  },
+  "白银": {
+    "lng": 104.1736,
+    "lat": 36.5457,
+    "province": "甘肃省",
+    "region": "陇右河西",
+    "theme": "frontier"
+  },
+  "百色": {
+    "lng": 106.6163,
+    "lat": 23.8977,
+    "province": "广西壮族自治区",
+    "region": "岭南",
+    "theme": "mountain"
+  },
+  "蚌埠": {
+    "lng": 117.3632,
+    "lat": 32.9397,
+    "province": "安徽省",
+    "region": "江淮皖南",
+    "theme": "mountain"
+  },
+  "包头": {
+    "lng": 109.8404,
+    "lat": 40.6582,
+    "province": "内蒙古自治区",
+    "region": "塞外草原",
+    "theme": "frontier"
+  },
+  "宝鸡": {
+    "lng": 107.1449,
+    "lat": 34.3693,
+    "province": "陕西省",
+    "region": "关中三秦",
+    "theme": "capital"
+  },
+  "保定": {
+    "lng": 115.4823,
+    "lat": 38.8677,
+    "province": "河北省",
+    "region": "燕赵",
+    "theme": "capital"
+  },
+  "保山": {
+    "lng": 99.1671,
+    "lat": 25.1118,
+    "province": "云南省",
+    "region": "彩云之南",
+    "theme": "mountain"
+  },
+  "保亭黎族苗族自治县": {
+    "lng": 109.7024,
+    "lat": 18.6364,
+    "province": "海南省",
+    "region": "海南岛",
+    "theme": "lake"
+  },
+  "北海": {
+    "lng": 109.1193,
+    "lat": 21.4733,
+    "province": "广西壮族自治区",
+    "region": "岭南",
+    "theme": "mountain"
+  },
+  "北屯": {
+    "lng": 87.8249,
+    "lat": 47.3532,
+    "province": "新疆维吾尔自治区",
+    "region": "西域",
+    "theme": "frontier"
+  },
+  "本溪": {
+    "lng": 123.7705,
+    "lat": 41.2979,
+    "province": "辽宁省",
+    "region": "辽东",
+    "theme": "frontier"
+  },
+  "毕节": {
+    "lng": 105.285,
+    "lat": 27.3017,
+    "province": "贵州省",
+    "region": "黔贵",
+    "theme": "mountain"
+  },
+  "滨州": {
+    "lng": 118.017,
+    "lat": 37.3835,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "亳州": {
+    "lng": 115.7829,
+    "lat": 33.8693,
+    "province": "安徽省",
+    "region": "江淮皖南",
+    "theme": "mountain"
+  },
+  "博尔塔拉蒙古": {
+    "lng": 82.0748,
+    "lat": 44.9033,
+    "province": "新疆维吾尔自治区",
+    "region": "西域",
+    "theme": "frontier"
+  },
+  "沧州": {
+    "lng": 116.8575,
+    "lat": 38.3106,
+    "province": "河北省",
+    "region": "燕赵",
+    "theme": "capital"
+  },
+  "曹县": {
+    "lng": 115.5495,
+    "lat": 34.8233,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "昌都": {
+    "lng": 97.1785,
+    "lat": 31.1369,
+    "province": "西藏自治区",
+    "region": "雪域高原",
+    "theme": "mountain"
+  },
+  "昌吉": {
+    "lng": 87.304,
+    "lat": 44.0146,
+    "province": "新疆维吾尔自治区",
+    "region": "西域",
+    "theme": "frontier"
+  },
+  "昌江黎族自治县": {
+    "lng": 109.0534,
+    "lat": 19.261,
+    "province": "海南省",
+    "region": "海南岛",
+    "theme": "lake"
+  },
+  "常德": {
+    "lng": 111.6913,
+    "lat": 29.0402,
+    "province": "湖南省",
+    "region": "潇湘",
+    "theme": "lake"
+  },
+  "常熟": {
+    "lng": 120.7485,
+    "lat": 31.6582,
+    "province": "江苏省",
+    "region": "江南江淮",
+    "theme": "jiangnan"
+  },
+  "常州": {
+    "lng": 119.947,
+    "lat": 31.7728,
+    "province": "江苏省",
+    "region": "江南江淮",
+    "theme": "jiangnan"
+  },
+  "潮州": {
+    "lng": 116.6323,
+    "lat": 23.6617,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "郴州": {
+    "lng": 113.0321,
+    "lat": 25.7936,
+    "province": "湖南省",
+    "region": "潇湘",
+    "theme": "lake"
+  },
+  "成都": {
+    "lng": 104.0657,
+    "lat": 30.6595,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "承德": {
+    "lng": 117.9392,
+    "lat": 40.9762,
+    "province": "河北省",
+    "region": "燕赵",
+    "theme": "capital"
+  },
+  "澄迈县": {
+    "lng": 110.0071,
+    "lat": 19.7371,
+    "province": "海南省",
+    "region": "海南岛",
+    "theme": "lake"
+  },
+  "池州": {
+    "lng": 117.4892,
+    "lat": 30.656,
+    "province": "安徽省",
+    "region": "江淮皖南",
+    "theme": "mountain"
+  },
+  "赤峰": {
+    "lng": 118.9568,
+    "lat": 42.2753,
+    "province": "内蒙古自治区",
+    "region": "塞外草原",
+    "theme": "frontier"
+  },
+  "崇左": {
+    "lng": 107.3539,
+    "lat": 22.4041,
+    "province": "广西壮族自治区",
+    "region": "岭南",
+    "theme": "mountain"
+  },
+  "滁州": {
+    "lng": 118.3163,
+    "lat": 32.3036,
+    "province": "安徽省",
+    "region": "江淮皖南",
+    "theme": "mountain"
+  },
+  "楚雄": {
+    "lng": 101.546,
+    "lat": 25.042,
+    "province": "云南省",
+    "region": "彩云之南",
+    "theme": "mountain"
+  },
+  "磁县": {
+    "lng": 114.3821,
+    "lat": 36.3677,
+    "province": "河北省",
+    "region": "燕赵",
+    "theme": "capital"
+  },
+  "达州": {
+    "lng": 107.5023,
+    "lat": 31.2095,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "大理": {
+    "lng": 100.2257,
+    "lat": 25.5894,
+    "province": "云南省",
+    "region": "彩云之南",
+    "theme": "mountain"
+  },
+  "大连": {
+    "lng": 121.6186,
+    "lat": 38.9146,
+    "province": "辽宁省",
+    "region": "辽东",
+    "theme": "frontier"
+  },
+  "大名": {
+    "lng": 115.1526,
+    "lat": 36.2833,
+    "province": "河北省",
+    "region": "燕赵",
+    "theme": "capital"
+  },
+  "大庆": {
+    "lng": 125.1127,
+    "lat": 46.5907,
+    "province": "黑龙江省",
+    "region": "东北",
+    "theme": "frontier"
+  },
+  "大同": {
+    "lng": 113.2953,
+    "lat": 40.0903,
+    "province": "山西省",
+    "region": "三晋",
+    "theme": "mountain"
+  },
+  "大兴安岭": {
+    "lng": 124.7115,
+    "lat": 52.3353,
+    "province": "黑龙江省",
+    "region": "东北",
+    "theme": "frontier"
+  },
+  "丹东": {
+    "lng": 124.383,
+    "lat": 40.1243,
+    "province": "辽宁省",
+    "region": "辽东",
+    "theme": "frontier"
+  },
+  "丹阳": {
+    "lng": 119.5819,
+    "lat": 31.9915,
+    "province": "江苏省",
+    "region": "江南江淮",
+    "theme": "jiangnan"
+  },
+  "单县": {
+    "lng": 116.0826,
+    "lat": 34.7909,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "儋州": {
+    "lng": 109.5768,
+    "lat": 19.5175,
+    "province": "海南省",
+    "region": "海南岛",
+    "theme": "lake"
+  },
+  "当涂": {
+    "lng": 118.4899,
+    "lat": 31.5562,
+    "province": "安徽省",
+    "region": "江淮皖南",
+    "theme": "mountain"
+  },
+  "道县": {
+    "lng": 111.5916,
+    "lat": 25.5184,
+    "province": "湖南省",
+    "region": "潇湘",
+    "theme": "lake"
+  },
+  "德宏": {
+    "lng": 98.5784,
+    "lat": 24.4367,
+    "province": "云南省",
+    "region": "彩云之南",
+    "theme": "mountain"
+  },
+  "德阳": {
+    "lng": 104.3987,
+    "lat": 31.128,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "德州": {
+    "lng": 116.3074,
+    "lat": 37.454,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "登封": {
+    "lng": 113.0378,
+    "lat": 34.4599,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "迪庆": {
+    "lng": 99.7065,
+    "lat": 27.8269,
+    "province": "云南省",
+    "region": "彩云之南",
+    "theme": "mountain"
+  },
+  "定安县": {
+    "lng": 110.3492,
+    "lat": 19.685,
+    "province": "海南省",
+    "region": "海南岛",
+    "theme": "lake"
+  },
+  "定陶": {
+    "lng": 115.5696,
+    "lat": 35.0727,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "定西": {
+    "lng": 104.6263,
+    "lat": 35.5796,
+    "province": "甘肃省",
+    "region": "陇右河西",
+    "theme": "frontier"
+  },
+  "定州": {
+    "lng": 114.9914,
+    "lat": 38.5176,
+    "province": "河北省",
+    "region": "燕赵",
+    "theme": "capital"
+  },
+  "东阿": {
+    "lng": 116.2489,
+    "lat": 36.336,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "东方": {
+    "lng": 108.6538,
+    "lat": 19.102,
+    "province": "海南省",
+    "region": "海南岛",
+    "theme": "lake"
+  },
+  "东莞": {
+    "lng": 113.7463,
+    "lat": 23.0462,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "东平": {
+    "lng": 116.4611,
+    "lat": 35.9305,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "东营": {
+    "lng": 118.6647,
+    "lat": 37.4346,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "敦煌": {
+    "lng": 94.6643,
+    "lat": 40.1411,
+    "province": "甘肃省",
+    "region": "陇右河西",
+    "theme": "frontier"
+  },
+  "峨眉山": {
+    "lng": 103.4925,
+    "lat": 29.5975,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "鄂尔多斯": {
+    "lng": 109.9903,
+    "lat": 39.8172,
+    "province": "内蒙古自治区",
+    "region": "塞外草原",
+    "theme": "frontier"
+  },
+  "鄂州": {
+    "lng": 114.8906,
+    "lat": 30.3965,
+    "province": "湖北省",
+    "region": "荆楚",
+    "theme": "lake"
+  },
+  "恩施": {
+    "lng": 109.487,
+    "lat": 30.2831,
+    "province": "湖北省",
+    "region": "荆楚",
+    "theme": "lake"
+  },
+  "防城港": {
+    "lng": 108.3455,
+    "lat": 21.6146,
+    "province": "广西壮族自治区",
+    "region": "岭南",
+    "theme": "mountain"
+  },
+  "肥城": {
+    "lng": 116.7637,
+    "lat": 36.1856,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "凤翔": {
+    "lng": 107.4006,
+    "lat": 34.5217,
+    "province": "陕西省",
+    "region": "关中三秦",
+    "theme": "capital"
+  },
+  "凤阳": {
+    "lng": 117.5625,
+    "lat": 32.8671,
+    "province": "安徽省",
+    "region": "江淮皖南",
+    "theme": "mountain"
+  },
+  "奉节": {
+    "lng": 109.4658,
+    "lat": 31.02,
+    "province": "重庆市",
+    "region": "巴蜀",
+    "theme": "gorge"
+  },
+  "佛山": {
+    "lng": 113.1227,
+    "lat": 23.0288,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "涪陵": {
+    "lng": 107.3949,
+    "lat": 29.7037,
+    "province": "重庆市",
+    "region": "巴蜀",
+    "theme": "gorge"
+  },
+  "福州": {
+    "lng": 119.3062,
+    "lat": 26.0753,
+    "province": "福建省",
+    "region": "八闽",
+    "theme": "mountain"
+  },
+  "抚顺": {
+    "lng": 123.9211,
+    "lat": 41.876,
+    "province": "辽宁省",
+    "region": "辽东",
+    "theme": "frontier"
+  },
+  "抚州": {
+    "lng": 116.3584,
+    "lat": 27.9839,
+    "province": "江西省",
+    "region": "赣鄱",
+    "theme": "mountain"
+  },
+  "阜新": {
+    "lng": 121.649,
+    "lat": 42.0118,
+    "province": "辽宁省",
+    "region": "辽东",
+    "theme": "frontier"
+  },
+  "阜阳": {
+    "lng": 115.8197,
+    "lat": 32.897,
+    "province": "安徽省",
+    "region": "江淮皖南",
+    "theme": "mountain"
+  },
+  "富阳": {
+    "lng": 119.9499,
+    "lat": 30.0499,
+    "province": "浙江省",
+    "region": "江南吴越",
+    "theme": "jiangnan"
+  },
+  "甘南": {
+    "lng": 102.911,
+    "lat": 34.9864,
+    "province": "甘肃省",
+    "region": "陇右河西",
+    "theme": "frontier"
+  },
+  "甘孜": {
+    "lng": 101.9638,
+    "lat": 30.0507,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "赣州": {
+    "lng": 114.9403,
+    "lat": 25.851,
+    "province": "江西省",
+    "region": "赣鄱",
+    "theme": "mountain"
+  },
+  "高密": {
+    "lng": 119.757,
+    "lat": 36.3775,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "高邮": {
+    "lng": 119.4438,
+    "lat": 32.7852,
+    "province": "江苏省",
+    "region": "江南江淮",
+    "theme": "jiangnan"
+  },
+  "公安": {
+    "lng": 112.2302,
+    "lat": 30.0591,
+    "province": "湖北省",
+    "region": "荆楚",
+    "theme": "lake"
+  },
+  "巩义": {
+    "lng": 112.9828,
+    "lat": 34.7522,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "固原": {
+    "lng": 106.2852,
+    "lat": 36.0046,
+    "province": "宁夏回族自治区",
+    "region": "塞上江南",
+    "theme": "frontier"
+  },
+  "广安": {
+    "lng": 106.6334,
+    "lat": 30.4564,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "广元": {
+    "lng": 105.8298,
+    "lat": 32.4337,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "广州": {
+    "lng": 113.2806,
+    "lat": 23.1252,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "贵港": {
+    "lng": 109.6021,
+    "lat": 23.0936,
+    "province": "广西壮族自治区",
+    "region": "岭南",
+    "theme": "mountain"
+  },
+  "贵阳": {
+    "lng": 106.7135,
+    "lat": 26.5783,
+    "province": "贵州省",
+    "region": "黔贵",
+    "theme": "mountain"
+  },
+  "桂林": {
+    "lng": 110.2991,
+    "lat": 25.2742,
+    "province": "广西壮族自治区",
+    "region": "岭南",
+    "theme": "mountain"
+  },
+  "果洛": {
+    "lng": 100.2421,
+    "lat": 34.4736,
+    "province": "青海省",
+    "region": "青藏高原",
+    "theme": "frontier"
+  },
+  "哈尔滨": {
+    "lng": 126.6425,
+    "lat": 45.757,
+    "province": "黑龙江省",
+    "region": "东北",
+    "theme": "frontier"
+  },
+  "哈密": {
+    "lng": 93.5132,
+    "lat": 42.8332,
+    "province": "新疆维吾尔自治区",
+    "region": "西域",
+    "theme": "frontier"
+  },
+  "海北": {
+    "lng": 100.9011,
+    "lat": 36.9594,
+    "province": "青海省",
+    "region": "青藏高原",
+    "theme": "frontier"
+  },
+  "海东": {
+    "lng": 102.1033,
+    "lat": 36.5029,
+    "province": "青海省",
+    "region": "青藏高原",
+    "theme": "frontier"
+  },
+  "海口": {
+    "lng": 110.3312,
+    "lat": 20.032,
+    "province": "海南省",
+    "region": "海南岛",
+    "theme": "lake"
+  },
+  "海南": {
+    "lng": 100.6195,
+    "lat": 36.2804,
+    "province": "青海省",
+    "region": "青藏高原",
+    "theme": "frontier"
+  },
+  "海西": {
+    "lng": 97.3708,
+    "lat": 37.3747,
+    "province": "青海省",
+    "region": "青藏高原",
+    "theme": "frontier"
+  },
+  "邯郸": {
+    "lng": 114.4907,
+    "lat": 36.6123,
+    "province": "河北省",
+    "region": "燕赵",
+    "theme": "capital"
+  },
+  "韩城": {
+    "lng": 110.4524,
+    "lat": 35.4752,
+    "province": "陕西省",
+    "region": "关中三秦",
+    "theme": "capital"
+  },
+  "汉中": {
+    "lng": 107.0286,
+    "lat": 33.0777,
+    "province": "陕西省",
+    "region": "关中三秦",
+    "theme": "capital"
+  },
+  "杭州": {
+    "lng": 120.1536,
+    "lat": 30.2875,
+    "province": "浙江省",
+    "region": "江南吴越",
+    "theme": "jiangnan"
+  },
+  "合肥": {
+    "lng": 117.283,
+    "lat": 31.8612,
+    "province": "安徽省",
+    "region": "江淮皖南",
+    "theme": "mountain"
+  },
+  "合浦": {
+    "lng": 109.2007,
+    "lat": 21.6636,
+    "province": "广西壮族自治区",
+    "region": "岭南",
+    "theme": "mountain"
+  },
+  "和田": {
+    "lng": 79.9253,
+    "lat": 37.1107,
+    "province": "新疆维吾尔自治区",
+    "region": "西域",
+    "theme": "frontier"
+  },
+  "和县": {
+    "lng": 118.363,
+    "lat": 31.7166,
+    "province": "安徽省",
+    "region": "江淮皖南",
+    "theme": "mountain"
+  },
+  "河池": {
+    "lng": 108.0621,
+    "lat": 24.6959,
+    "province": "广西壮族自治区",
+    "region": "岭南",
+    "theme": "mountain"
+  },
+  "河源": {
+    "lng": 114.6978,
+    "lat": 23.7463,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "菏泽": {
+    "lng": 115.4694,
+    "lat": 35.2465,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "贺州": {
+    "lng": 111.5521,
+    "lat": 24.4141,
+    "province": "广西壮族自治区",
+    "region": "岭南",
+    "theme": "mountain"
+  },
+  "鹤壁": {
+    "lng": 114.2954,
+    "lat": 35.7482,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "鹤岗": {
+    "lng": 130.2775,
+    "lat": 47.3321,
+    "province": "黑龙江省",
+    "region": "东北",
+    "theme": "frontier"
+  },
+  "黑河": {
+    "lng": 127.499,
+    "lat": 50.2496,
+    "province": "黑龙江省",
+    "region": "东北",
+    "theme": "frontier"
+  },
+  "衡水": {
+    "lng": 115.666,
+    "lat": 37.7351,
+    "province": "河北省",
+    "region": "燕赵",
+    "theme": "capital"
+  },
+  "衡阳": {
+    "lng": 112.6077,
+    "lat": 26.9004,
+    "province": "湖南省",
+    "region": "潇湘",
+    "theme": "lake"
+  },
+  "红河": {
+    "lng": 103.3842,
+    "lat": 23.3668,
+    "province": "云南省",
+    "region": "彩云之南",
+    "theme": "mountain"
+  },
+  "呼和浩特": {
+    "lng": 111.6708,
+    "lat": 40.8183,
+    "province": "内蒙古自治区",
+    "region": "塞外草原",
+    "theme": "frontier"
+  },
+  "呼伦贝尔": {
+    "lng": 119.7582,
+    "lat": 49.2153,
+    "province": "内蒙古自治区",
+    "region": "塞外草原",
+    "theme": "frontier"
+  },
+  "胡杨河": {
+    "lng": 84.8276,
+    "lat": 44.6929,
+    "province": "新疆维吾尔自治区",
+    "region": "西域",
+    "theme": "frontier"
+  },
+  "湖州": {
+    "lng": 120.1024,
+    "lat": 30.8672,
+    "province": "浙江省",
+    "region": "江南吴越",
+    "theme": "jiangnan"
+  },
+  "葫芦岛": {
+    "lng": 120.8564,
+    "lat": 40.7556,
+    "province": "辽宁省",
+    "region": "辽东",
+    "theme": "frontier"
+  },
+  "华阴": {
+    "lng": 110.0895,
+    "lat": 34.5654,
+    "province": "陕西省",
+    "region": "关中三秦",
+    "theme": "capital"
+  },
+  "滑县": {
+    "lng": 114.524,
+    "lat": 35.5746,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "怀化": {
+    "lng": 109.9782,
+    "lat": 27.5501,
+    "province": "湖南省",
+    "region": "潇湘",
+    "theme": "lake"
+  },
+  "淮安": {
+    "lng": 119.0213,
+    "lat": 33.5975,
+    "province": "江苏省",
+    "region": "江南江淮",
+    "theme": "jiangnan"
+  },
+  "淮北": {
+    "lng": 116.7947,
+    "lat": 33.9717,
+    "province": "安徽省",
+    "region": "江淮皖南",
+    "theme": "mountain"
+  },
+  "淮南": {
+    "lng": 117.0183,
+    "lat": 32.6476,
+    "province": "安徽省",
+    "region": "江淮皖南",
+    "theme": "mountain"
+  },
+  "淮阳": {
+    "lng": 114.8702,
+    "lat": 33.7325,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "黄冈": {
+    "lng": 114.8794,
+    "lat": 30.4477,
+    "province": "湖北省",
+    "region": "荆楚",
+    "theme": "lake"
+  },
+  "黄梅": {
+    "lng": 115.9425,
+    "lat": 30.0751,
+    "province": "湖北省",
+    "region": "荆楚",
+    "theme": "lake"
+  },
+  "黄南": {
+    "lng": 102.02,
+    "lat": 35.5177,
+    "province": "青海省",
+    "region": "青藏高原",
+    "theme": "frontier"
+  },
+  "黄山": {
+    "lng": 118.3173,
+    "lat": 29.7092,
+    "province": "安徽省",
+    "region": "江淮皖南",
+    "theme": "mountain"
+  },
+  "黄石": {
+    "lng": 115.077,
+    "lat": 30.2201,
+    "province": "湖北省",
+    "region": "荆楚",
+    "theme": "lake"
+  },
+  "惠州": {
+    "lng": 114.4126,
+    "lat": 23.0794,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "鸡西": {
+    "lng": 130.976,
+    "lat": 45.3,
+    "province": "黑龙江省",
+    "region": "东北",
+    "theme": "frontier"
+  },
+  "吉安": {
+    "lng": 114.9864,
+    "lat": 27.1117,
+    "province": "江西省",
+    "region": "赣鄱",
+    "theme": "mountain"
+  },
+  "吉林": {
+    "lng": 126.553,
+    "lat": 43.8436,
+    "province": "吉林省",
+    "region": "东北",
+    "theme": "mountain"
+  },
+  "吉水": {
+    "lng": 115.1346,
+    "lat": 27.2134,
+    "province": "江西省",
+    "region": "赣鄱",
+    "theme": "mountain"
+  },
+  "济南": {
+    "lng": 117.0009,
+    "lat": 36.6758,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "济宁": {
+    "lng": 116.5872,
+    "lat": 35.4154,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "济源": {
+    "lng": 112.59,
+    "lat": 35.0904,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "佳木斯": {
+    "lng": 130.3616,
+    "lat": 46.8096,
+    "province": "黑龙江省",
+    "region": "东北",
+    "theme": "frontier"
+  },
+  "嘉兴": {
+    "lng": 120.7509,
+    "lat": 30.7627,
+    "province": "浙江省",
+    "region": "江南吴越",
+    "theme": "jiangnan"
+  },
+  "嘉峪关": {
+    "lng": 98.2773,
+    "lat": 39.7865,
+    "province": "甘肃省",
+    "region": "陇右河西",
+    "theme": "frontier"
+  },
+  "建德": {
+    "lng": 119.2791,
+    "lat": 29.4723,
+    "province": "浙江省",
+    "region": "江南吴越",
+    "theme": "jiangnan"
+  },
+  "建瓯": {
+    "lng": 118.3218,
+    "lat": 27.035,
+    "province": "福建省",
+    "region": "八闽",
+    "theme": "mountain"
+  },
+  "剑阁": {
+    "lng": 105.527,
+    "lat": 32.2865,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "江门": {
+    "lng": 113.0949,
+    "lat": 22.5904,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "江阴": {
+    "lng": 120.2759,
+    "lat": 31.911,
+    "province": "江苏省",
+    "region": "江南江淮",
+    "theme": "jiangnan"
+  },
+  "江油": {
+    "lng": 104.7444,
+    "lat": 31.7764,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "焦作": {
+    "lng": 113.2383,
+    "lat": 35.239,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "揭阳": {
+    "lng": 116.3557,
+    "lat": 23.5438,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "金昌": {
+    "lng": 102.1879,
+    "lat": 38.5142,
+    "province": "甘肃省",
+    "region": "陇右河西",
+    "theme": "frontier"
+  },
+  "金华": {
+    "lng": 119.6495,
+    "lat": 29.0895,
+    "province": "浙江省",
+    "region": "江南吴越",
+    "theme": "jiangnan"
+  },
+  "锦州": {
+    "lng": 121.1357,
+    "lat": 41.1193,
+    "province": "辽宁省",
+    "region": "辽东",
+    "theme": "frontier"
+  },
+  "晋城": {
+    "lng": 112.8513,
+    "lat": 35.4976,
+    "province": "山西省",
+    "region": "三晋",
+    "theme": "mountain"
+  },
+  "晋中": {
+    "lng": 112.7365,
+    "lat": 37.6965,
+    "province": "山西省",
+    "region": "三晋",
+    "theme": "mountain"
+  },
+  "荆州": {
+    "lng": 112.2381,
+    "lat": 30.3269,
+    "province": "湖北省",
+    "region": "荆楚",
+    "theme": "lake"
+  },
+  "景德镇": {
+    "lng": 117.2147,
+    "lat": 29.2926,
+    "province": "江西省",
+    "region": "赣鄱",
+    "theme": "mountain"
+  },
+  "九江": {
+    "lng": 115.9928,
+    "lat": 29.712,
+    "province": "江西省",
+    "region": "赣鄱",
+    "theme": "mountain"
+  },
+  "酒泉": {
+    "lng": 98.5108,
+    "lat": 39.744,
+    "province": "甘肃省",
+    "region": "陇右河西",
+    "theme": "frontier"
+  },
+  "巨野": {
+    "lng": 116.0893,
+    "lat": 35.391,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "鄄城": {
+    "lng": 115.5143,
+    "lat": 35.5603,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "浚县": {
+    "lng": 114.5502,
+    "lat": 35.6713,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "喀什": {
+    "lng": 75.9891,
+    "lat": 39.4677,
+    "province": "新疆维吾尔自治区",
+    "region": "西域",
+    "theme": "frontier"
+  },
+  "开封": {
+    "lng": 114.3414,
+    "lat": 34.797,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "可克达拉": {
+    "lng": 80.6358,
+    "lat": 43.6832,
+    "province": "新疆维吾尔自治区",
+    "region": "西域",
+    "theme": "frontier"
+  },
+  "克拉玛依": {
+    "lng": 84.8739,
+    "lat": 45.5959,
+    "province": "新疆维吾尔自治区",
+    "region": "西域",
+    "theme": "frontier"
+  },
+  "克孜勒苏": {
+    "lng": 76.1728,
+    "lat": 39.7134,
+    "province": "新疆维吾尔自治区",
+    "region": "西域",
+    "theme": "frontier"
+  },
+  "昆明": {
+    "lng": 102.7123,
+    "lat": 25.0406,
+    "province": "云南省",
+    "region": "彩云之南",
+    "theme": "mountain"
+  },
+  "昆山": {
+    "lng": 120.9581,
+    "lat": 31.3819,
+    "province": "江苏省",
+    "region": "江南江淮",
+    "theme": "jiangnan"
+  },
+  "昆玉": {
+    "lng": 79.2874,
+    "lat": 37.208,
+    "province": "新疆维吾尔自治区",
+    "region": "西域",
+    "theme": "frontier"
+  },
+  "拉萨": {
+    "lng": 91.1322,
+    "lat": 29.6604,
+    "province": "西藏自治区",
+    "region": "雪域高原",
+    "theme": "mountain"
+  },
+  "来宾": {
+    "lng": 109.2298,
+    "lat": 23.7338,
+    "province": "广西壮族自治区",
+    "region": "岭南",
+    "theme": "mountain"
+  },
+  "莱州": {
+    "lng": 119.9421,
+    "lat": 37.1827,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "兰考": {
+    "lng": 114.8206,
+    "lat": 34.8299,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "兰溪": {
+    "lng": 119.4605,
+    "lat": 29.2101,
+    "province": "浙江省",
+    "region": "江南吴越",
+    "theme": "jiangnan"
+  },
+  "兰州": {
+    "lng": 103.8236,
+    "lat": 36.058,
+    "province": "甘肃省",
+    "region": "陇右河西",
+    "theme": "frontier"
+  },
+  "蓝田": {
+    "lng": 109.3176,
+    "lat": 34.1562,
+    "province": "陕西省",
+    "region": "关中三秦",
+    "theme": "capital"
+  },
+  "廊坊": {
+    "lng": 116.7044,
+    "lat": 39.5239,
+    "province": "河北省",
+    "region": "燕赵",
+    "theme": "capital"
+  },
+  "阆中": {
+    "lng": 105.9753,
+    "lat": 31.5805,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "乐东黎族自治县": {
+    "lng": 109.1754,
+    "lat": 18.7476,
+    "province": "海南省",
+    "region": "海南岛",
+    "theme": "lake"
+  },
+  "乐山": {
+    "lng": 103.7613,
+    "lat": 29.582,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "雷州": {
+    "lng": 110.0883,
+    "lat": 20.9085,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "丽江": {
+    "lng": 100.233,
+    "lat": 26.8721,
+    "province": "云南省",
+    "region": "彩云之南",
+    "theme": "mountain"
+  },
+  "丽水": {
+    "lng": 119.9218,
+    "lat": 28.452,
+    "province": "浙江省",
+    "region": "江南吴越",
+    "theme": "jiangnan"
+  },
+  "连云港": {
+    "lng": 119.1788,
+    "lat": 34.6,
+    "province": "江苏省",
+    "region": "江南江淮",
+    "theme": "jiangnan"
+  },
+  "连州": {
+    "lng": 112.3793,
+    "lat": 24.784,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "凉山": {
+    "lng": 102.2587,
+    "lat": 27.8868,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "辽阳": {
+    "lng": 123.1815,
+    "lat": 41.2694,
+    "province": "辽宁省",
+    "region": "辽东",
+    "theme": "frontier"
+  },
+  "辽源": {
+    "lng": 125.1453,
+    "lat": 42.9027,
+    "province": "吉林省",
+    "region": "东北",
+    "theme": "mountain"
+  },
+  "聊城": {
+    "lng": 115.9804,
+    "lat": 36.456,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "林芝": {
+    "lng": 94.3623,
+    "lat": 29.6547,
+    "province": "西藏自治区",
+    "region": "雪域高原",
+    "theme": "mountain"
+  },
+  "临沧": {
+    "lng": 100.087,
+    "lat": 23.8866,
+    "province": "云南省",
+    "region": "彩云之南",
+    "theme": "mountain"
+  },
+  "临川": {
+    "lng": 116.3614,
+    "lat": 27.9819,
+    "province": "江西省",
+    "region": "赣鄱",
+    "theme": "mountain"
+  },
+  "临汾": {
+    "lng": 111.518,
+    "lat": 36.0842,
+    "province": "山西省",
+    "region": "三晋",
+    "theme": "mountain"
+  },
+  "临高县": {
+    "lng": 109.6877,
+    "lat": 19.9083,
+    "province": "海南省",
+    "region": "海南岛",
+    "theme": "lake"
+  },
+  "临海": {
+    "lng": 121.1312,
+    "lat": 28.8454,
+    "province": "浙江省",
+    "region": "江南吴越",
+    "theme": "jiangnan"
+  },
+  "临清": {
+    "lng": 115.7135,
+    "lat": 36.8426,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "临潼": {
+    "lng": 109.214,
+    "lat": 34.3721,
+    "province": "陕西省",
+    "region": "关中三秦",
+    "theme": "capital"
+  },
+  "临夏": {
+    "lng": 103.212,
+    "lat": 35.5994,
+    "province": "甘肃省",
+    "region": "陇右河西",
+    "theme": "frontier"
+  },
+  "临沂": {
+    "lng": 118.3264,
+    "lat": 35.0653,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "临漳": {
+    "lng": 114.6107,
+    "lat": 36.3376,
+    "province": "河北省",
+    "region": "燕赵",
+    "theme": "capital"
+  },
+  "临淄": {
+    "lng": 118.306,
+    "lat": 36.8167,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "陵水黎族自治县": {
+    "lng": 110.0372,
+    "lat": 18.505,
+    "province": "海南省",
+    "region": "海南岛",
+    "theme": "lake"
+  },
+  "零陵": {
+    "lng": 111.6263,
+    "lat": 26.2233,
+    "province": "湖南省",
+    "region": "潇湘",
+    "theme": "lake"
+  },
+  "柳州": {
+    "lng": 109.4117,
+    "lat": 24.3146,
+    "province": "广西壮族自治区",
+    "region": "岭南",
+    "theme": "mountain"
+  },
+  "六安": {
+    "lng": 116.5077,
+    "lat": 31.7529,
+    "province": "安徽省",
+    "region": "江淮皖南",
+    "theme": "mountain"
+  },
+  "六盘水": {
+    "lng": 104.8467,
+    "lat": 26.5846,
+    "province": "贵州省",
+    "region": "黔贵",
+    "theme": "mountain"
+  },
+  "龙岩": {
+    "lng": 117.0298,
+    "lat": 25.0916,
+    "province": "福建省",
+    "region": "八闽",
+    "theme": "mountain"
+  },
+  "陇南": {
+    "lng": 104.9294,
+    "lat": 33.3886,
+    "province": "甘肃省",
+    "region": "陇右河西",
+    "theme": "frontier"
+  },
+  "娄底": {
+    "lng": 112.0085,
+    "lat": 27.7281,
+    "province": "湖南省",
+    "region": "潇湘",
+    "theme": "lake"
+  },
+  "庐山": {
+    "lng": 116.0437,
+    "lat": 29.4562,
+    "province": "江西省",
+    "region": "赣鄱",
+    "theme": "mountain"
+  },
+  "泸州": {
+    "lng": 105.4433,
+    "lat": 28.8891,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "鹿邑": {
+    "lng": 115.4864,
+    "lat": 33.8611,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "吕梁": {
+    "lng": 111.1343,
+    "lat": 37.5244,
+    "province": "山西省",
+    "region": "三晋",
+    "theme": "mountain"
+  },
+  "洛阳": {
+    "lng": 112.4345,
+    "lat": 34.663,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "漯河": {
+    "lng": 114.0264,
+    "lat": 33.5759,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "麻城": {
+    "lng": 115.0254,
+    "lat": 31.1779,
+    "province": "湖北省",
+    "region": "荆楚",
+    "theme": "lake"
+  },
+  "马鞍山": {
+    "lng": 118.5079,
+    "lat": 31.6894,
+    "province": "安徽省",
+    "region": "江淮皖南",
+    "theme": "mountain"
+  },
+  "茂名": {
+    "lng": 110.9192,
+    "lat": 21.6598,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "眉山": {
+    "lng": 103.8318,
+    "lat": 30.0483,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "梅州": {
+    "lng": 116.1176,
+    "lat": 24.2991,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "孟津": {
+    "lng": 112.4439,
+    "lat": 34.8265,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "汨罗": {
+    "lng": 113.0794,
+    "lat": 28.8031,
+    "province": "湖南省",
+    "region": "潇湘",
+    "theme": "lake"
+  },
+  "绵阳": {
+    "lng": 104.7417,
+    "lat": 31.464,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "牡丹江": {
+    "lng": 129.6186,
+    "lat": 44.583,
+    "province": "黑龙江省",
+    "region": "东北",
+    "theme": "frontier"
+  },
+  "那曲": {
+    "lng": 92.0602,
+    "lat": 31.476,
+    "province": "西藏自治区",
+    "region": "雪域高原",
+    "theme": "mountain"
+  },
+  "南昌": {
+    "lng": 115.8922,
+    "lat": 28.6765,
+    "province": "江西省",
+    "region": "赣鄱",
+    "theme": "mountain"
+  },
+  "南充": {
+    "lng": 106.083,
+    "lat": 30.7953,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "南丰": {
+    "lng": 116.533,
+    "lat": 27.2101,
+    "province": "江西省",
+    "region": "赣鄱",
+    "theme": "mountain"
+  },
+  "南京": {
+    "lng": 118.7674,
+    "lat": 32.0415,
+    "province": "江苏省",
+    "region": "江南江淮",
+    "theme": "jiangnan"
+  },
+  "南宁": {
+    "lng": 108.32,
+    "lat": 22.824,
+    "province": "广西壮族自治区",
+    "region": "岭南",
+    "theme": "mountain"
+  },
+  "南平": {
+    "lng": 118.1785,
+    "lat": 26.6356,
+    "province": "福建省",
+    "region": "八闽",
+    "theme": "mountain"
+  },
+  "南通": {
+    "lng": 120.8646,
+    "lat": 32.0162,
+    "province": "江苏省",
+    "region": "江南江淮",
+    "theme": "jiangnan"
+  },
+  "南雄": {
+    "lng": 114.3112,
+    "lat": 25.1153,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "南阳": {
+    "lng": 112.5409,
+    "lat": 32.9991,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "内江": {
+    "lng": 105.0661,
+    "lat": 29.5871,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "宁波": {
+    "lng": 121.5498,
+    "lat": 29.8684,
+    "province": "浙江省",
+    "region": "江南吴越",
+    "theme": "jiangnan"
+  },
+  "宁德": {
+    "lng": 119.5271,
+    "lat": 26.6592,
+    "province": "福建省",
+    "region": "八闽",
+    "theme": "mountain"
+  },
+  "怒江": {
+    "lng": 98.8543,
+    "lat": 25.8509,
+    "province": "云南省",
+    "region": "彩云之南",
+    "theme": "mountain"
+  },
+  "攀枝花": {
+    "lng": 101.716,
+    "lat": 26.5804,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "盘锦": {
+    "lng": 122.0696,
+    "lat": 41.1245,
+    "province": "辽宁省",
+    "region": "辽东",
+    "theme": "frontier"
+  },
+  "沛县": {
+    "lng": 116.9372,
+    "lat": 34.729,
+    "province": "江苏省",
+    "region": "江南江淮",
+    "theme": "jiangnan"
+  },
+  "彭泽": {
+    "lng": 116.5558,
+    "lat": 29.8989,
+    "province": "江西省",
+    "region": "赣鄱",
+    "theme": "mountain"
+  },
+  "蓬莱": {
+    "lng": 120.7591,
+    "lat": 37.811,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "邳州": {
+    "lng": 117.9639,
+    "lat": 34.3147,
+    "province": "江苏省",
+    "region": "江南江淮",
+    "theme": "jiangnan"
+  },
+  "平顶山": {
+    "lng": 113.3077,
+    "lat": 33.7352,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "平凉": {
+    "lng": 106.6847,
+    "lat": 35.5428,
+    "province": "甘肃省",
+    "region": "陇右河西",
+    "theme": "frontier"
+  },
+  "萍乡": {
+    "lng": 113.8522,
+    "lat": 27.6229,
+    "province": "江西省",
+    "region": "赣鄱",
+    "theme": "mountain"
+  },
+  "鄱阳": {
+    "lng": 116.6737,
+    "lat": 28.9934,
+    "province": "江西省",
+    "region": "赣鄱",
+    "theme": "mountain"
+  },
+  "莆田": {
+    "lng": 119.0076,
+    "lat": 25.431,
+    "province": "福建省",
+    "region": "八闽",
+    "theme": "mountain"
+  },
+  "蒲城": {
+    "lng": 109.5897,
+    "lat": 34.956,
+    "province": "陕西省",
+    "region": "关中三秦",
+    "theme": "capital"
+  },
+  "濮阳": {
+    "lng": 115.0413,
+    "lat": 35.7682,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "浦城": {
+    "lng": 118.5368,
+    "lat": 27.9204,
+    "province": "福建省",
+    "region": "八闽",
+    "theme": "mountain"
+  },
+  "普洱": {
+    "lng": 100.9723,
+    "lat": 22.7773,
+    "province": "云南省",
+    "region": "彩云之南",
+    "theme": "mountain"
+  },
+  "七台河": {
+    "lng": 131.0156,
+    "lat": 45.7713,
+    "province": "黑龙江省",
+    "region": "东北",
+    "theme": "frontier"
+  },
+  "齐齐哈尔": {
+    "lng": 123.9579,
+    "lat": 47.3421,
+    "province": "黑龙江省",
+    "region": "东北",
+    "theme": "frontier"
+  },
+  "蕲春": {
+    "lng": 115.434,
+    "lat": 30.2349,
+    "province": "湖北省",
+    "region": "荆楚",
+    "theme": "lake"
+  },
+  "杞县": {
+    "lng": 114.7705,
+    "lat": 34.5546,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "潜江": {
+    "lng": 112.8969,
+    "lat": 30.4212,
+    "province": "湖北省",
+    "region": "荆楚",
+    "theme": "lake"
+  },
+  "黔东南": {
+    "lng": 107.9775,
+    "lat": 26.5834,
+    "province": "贵州省",
+    "region": "黔贵",
+    "theme": "mountain"
+  },
+  "黔南": {
+    "lng": 107.5172,
+    "lat": 26.2582,
+    "province": "贵州省",
+    "region": "黔贵",
+    "theme": "mountain"
+  },
+  "黔西南": {
+    "lng": 104.898,
+    "lat": 25.0881,
+    "province": "贵州省",
+    "region": "黔贵",
+    "theme": "mountain"
+  },
+  "钦州": {
+    "lng": 108.6242,
+    "lat": 21.9671,
+    "province": "广西壮族自治区",
+    "region": "岭南",
+    "theme": "mountain"
+  },
+  "秦皇岛": {
+    "lng": 119.5866,
+    "lat": 39.9425,
+    "province": "河北省",
+    "region": "燕赵",
+    "theme": "capital"
+  },
+  "青岛": {
+    "lng": 120.3552,
+    "lat": 36.083,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "青州": {
+    "lng": 118.4847,
+    "lat": 36.6979,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "清远": {
+    "lng": 113.0512,
+    "lat": 23.685,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "庆阳": {
+    "lng": 107.6384,
+    "lat": 35.7342,
+    "province": "甘肃省",
+    "region": "陇右河西",
+    "theme": "frontier"
+  },
+  "琼海": {
+    "lng": 110.4668,
+    "lat": 19.246,
+    "province": "海南省",
+    "region": "海南岛",
+    "theme": "lake"
+  },
+  "琼中黎族苗族自治县": {
+    "lng": 109.84,
+    "lat": 19.0356,
+    "province": "海南省",
+    "region": "海南岛",
+    "theme": "lake"
+  },
+  "曲阜": {
+    "lng": 116.9919,
+    "lat": 35.5928,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "曲靖": {
+    "lng": 103.7979,
+    "lat": 25.5016,
+    "province": "云南省",
+    "region": "彩云之南",
+    "theme": "mountain"
+  },
+  "衢州": {
+    "lng": 118.8726,
+    "lat": 28.9417,
+    "province": "浙江省",
+    "region": "江南吴越",
+    "theme": "jiangnan"
+  },
+  "全州": {
+    "lng": 111.073,
+    "lat": 25.9299,
+    "province": "广西壮族自治区",
+    "region": "岭南",
+    "theme": "mountain"
+  },
+  "泉州": {
+    "lng": 118.5894,
+    "lat": 24.9089,
+    "province": "福建省",
+    "region": "八闽",
+    "theme": "mountain"
+  },
+  "日喀则": {
+    "lng": 88.8851,
+    "lat": 29.2675,
+    "province": "西藏自治区",
+    "region": "雪域高原",
+    "theme": "mountain"
+  },
+  "日照": {
+    "lng": 119.4612,
+    "lat": 35.4286,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "三门峡": {
+    "lng": 111.1941,
+    "lat": 34.7773,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "三明": {
+    "lng": 117.635,
+    "lat": 26.2654,
+    "province": "福建省",
+    "region": "八闽",
+    "theme": "mountain"
+  },
+  "三沙": {
+    "lng": 112.3488,
+    "lat": 16.831,
+    "province": "海南省",
+    "region": "海南岛",
+    "theme": "lake"
+  },
+  "三台": {
+    "lng": 105.0903,
+    "lat": 31.0909,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "三亚": {
+    "lng": 109.5083,
+    "lat": 18.2479,
+    "province": "海南省",
+    "region": "海南岛",
+    "theme": "lake"
+  },
+  "厦门": {
+    "lng": 118.1102,
+    "lat": 24.4905,
+    "province": "福建省",
+    "region": "八闽",
+    "theme": "mountain"
+  },
+  "山南": {
+    "lng": 91.7665,
+    "lat": 29.236,
+    "province": "西藏自治区",
+    "region": "雪域高原",
+    "theme": "mountain"
+  },
+  "汕头": {
+    "lng": 116.7085,
+    "lat": 23.371,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "汕尾": {
+    "lng": 115.3642,
+    "lat": 22.7745,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "商洛": {
+    "lng": 109.9398,
+    "lat": 33.8683,
+    "province": "陕西省",
+    "region": "关中三秦",
+    "theme": "capital"
+  },
+  "商丘": {
+    "lng": 115.6505,
+    "lat": 34.4371,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "上饶": {
+    "lng": 117.9712,
+    "lat": 28.4444,
+    "province": "江西省",
+    "region": "赣鄱",
+    "theme": "mountain"
+  },
+  "韶关": {
+    "lng": 113.5915,
+    "lat": 24.8013,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "邵武": {
+    "lng": 117.4915,
+    "lat": 27.338,
+    "province": "福建省",
+    "region": "八闽",
+    "theme": "mountain"
+  },
+  "邵阳": {
+    "lng": 111.4692,
+    "lat": 27.2378,
+    "province": "湖南省",
+    "region": "潇湘",
+    "theme": "lake"
+  },
+  "绍兴": {
+    "lng": 120.5821,
+    "lat": 29.9971,
+    "province": "浙江省",
+    "region": "江南吴越",
+    "theme": "jiangnan"
+  },
+  "射洪": {
+    "lng": 105.3818,
+    "lat": 30.8688,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "歙县": {
+    "lng": 118.428,
+    "lat": 29.8677,
+    "province": "安徽省",
+    "region": "江淮皖南",
+    "theme": "mountain"
+  },
+  "深圳": {
+    "lng": 114.0859,
+    "lat": 22.547,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "神农架": {
+    "lng": 110.6715,
+    "lat": 31.7444,
+    "province": "湖北省",
+    "region": "荆楚",
+    "theme": "lake"
+  },
+  "沈阳": {
+    "lng": 123.4291,
+    "lat": 41.7968,
+    "province": "辽宁省",
+    "region": "辽东",
+    "theme": "frontier"
+  },
+  "嵊州": {
+    "lng": 120.8289,
+    "lat": 29.5866,
+    "province": "浙江省",
+    "region": "江南吴越",
+    "theme": "jiangnan"
+  },
+  "十堰": {
+    "lng": 110.7879,
+    "lat": 32.6469,
+    "province": "湖北省",
+    "region": "荆楚",
+    "theme": "lake"
+  },
+  "石河子": {
+    "lng": 86.0411,
+    "lat": 44.3059,
+    "province": "新疆维吾尔自治区",
+    "region": "西域",
+    "theme": "frontier"
+  },
+  "石家庄": {
+    "lng": 114.5025,
+    "lat": 38.0455,
+    "province": "河北省",
+    "region": "燕赵",
+    "theme": "capital"
+  },
+  "石嘴山": {
+    "lng": 106.3762,
+    "lat": 39.0133,
+    "province": "宁夏回族自治区",
+    "region": "塞上江南",
+    "theme": "frontier"
+  },
+  "寿光": {
+    "lng": 118.7365,
+    "lat": 36.8744,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "寿县": {
+    "lng": 116.7853,
+    "lat": 32.5773,
+    "province": "安徽省",
+    "region": "江淮皖南",
+    "theme": "mountain"
+  },
+  "双河": {
+    "lng": 82.3537,
+    "lat": 44.8405,
+    "province": "新疆维吾尔自治区",
+    "region": "西域",
+    "theme": "frontier"
+  },
+  "双鸭山": {
+    "lng": 131.1573,
+    "lat": 46.6434,
+    "province": "黑龙江省",
+    "region": "东北",
+    "theme": "frontier"
+  },
+  "朔州": {
+    "lng": 112.4334,
+    "lat": 39.3313,
+    "province": "山西省",
+    "region": "三晋",
+    "theme": "mountain"
+  },
+  "四平": {
+    "lng": 124.3708,
+    "lat": 43.1703,
+    "province": "吉林省",
+    "region": "东北",
+    "theme": "mountain"
+  },
+  "松原": {
+    "lng": 124.8236,
+    "lat": 45.1182,
+    "province": "吉林省",
+    "region": "东北",
+    "theme": "mountain"
+  },
+  "苏州": {
+    "lng": 120.6196,
+    "lat": 31.2994,
+    "province": "江苏省",
+    "region": "江南江淮",
+    "theme": "jiangnan"
+  },
+  "宿迁": {
+    "lng": 118.2752,
+    "lat": 33.963,
+    "province": "江苏省",
+    "region": "江南江淮",
+    "theme": "jiangnan"
+  },
+  "宿州": {
+    "lng": 116.9841,
+    "lat": 33.6339,
+    "province": "安徽省",
+    "region": "江淮皖南",
+    "theme": "mountain"
+  },
+  "绥化": {
+    "lng": 126.9929,
+    "lat": 46.6374,
+    "province": "黑龙江省",
+    "region": "东北",
+    "theme": "frontier"
+  },
+  "随州": {
+    "lng": 113.3738,
+    "lat": 31.7175,
+    "province": "湖北省",
+    "region": "荆楚",
+    "theme": "lake"
+  },
+  "遂宁": {
+    "lng": 105.5713,
+    "lat": 30.5133,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "塔城": {
+    "lng": 82.9857,
+    "lat": 46.7463,
+    "province": "新疆维吾尔自治区",
+    "region": "西域",
+    "theme": "frontier"
+  },
+  "台州": {
+    "lng": 121.4286,
+    "lat": 28.6614,
+    "province": "浙江省",
+    "region": "江南吴越",
+    "theme": "jiangnan"
+  },
+  "太原": {
+    "lng": 112.5492,
+    "lat": 37.857,
+    "province": "山西省",
+    "region": "三晋",
+    "theme": "mountain"
+  },
+  "泰安": {
+    "lng": 117.1291,
+    "lat": 36.195,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "泰和": {
+    "lng": 114.9014,
+    "lat": 26.7902,
+    "province": "江西省",
+    "region": "赣鄱",
+    "theme": "mountain"
+  },
+  "泰州": {
+    "lng": 119.9152,
+    "lat": 32.4849,
+    "province": "江苏省",
+    "region": "江南江淮",
+    "theme": "jiangnan"
+  },
+  "汤阴": {
+    "lng": 114.3624,
+    "lat": 35.9223,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "唐山": {
+    "lng": 118.1754,
+    "lat": 39.6351,
+    "province": "河北省",
+    "region": "燕赵",
+    "theme": "capital"
+  },
+  "滕州": {
+    "lng": 117.1621,
+    "lat": 35.0885,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "天门": {
+    "lng": 113.1659,
+    "lat": 30.6531,
+    "province": "湖北省",
+    "region": "荆楚",
+    "theme": "lake"
+  },
+  "天水": {
+    "lng": 105.725,
+    "lat": 34.5785,
+    "province": "甘肃省",
+    "region": "陇右河西",
+    "theme": "frontier"
+  },
+  "天台": {
+    "lng": 121.0312,
+    "lat": 29.1411,
+    "province": "浙江省",
+    "region": "江南吴越",
+    "theme": "jiangnan"
+  },
+  "铁岭": {
+    "lng": 123.8443,
+    "lat": 42.2906,
+    "province": "辽宁省",
+    "region": "辽东",
+    "theme": "frontier"
+  },
+  "铁门关": {
+    "lng": 85.5012,
+    "lat": 41.8273,
+    "province": "新疆维吾尔自治区",
+    "region": "西域",
+    "theme": "frontier"
+  },
+  "通化": {
+    "lng": 125.9365,
+    "lat": 41.7212,
+    "province": "吉林省",
+    "region": "东北",
+    "theme": "mountain"
+  },
+  "通辽": {
+    "lng": 122.2631,
+    "lat": 43.6174,
+    "province": "内蒙古自治区",
+    "region": "塞外草原",
+    "theme": "frontier"
+  },
+  "桐城": {
+    "lng": 116.9597,
+    "lat": 31.0506,
+    "province": "安徽省",
+    "region": "江淮皖南",
+    "theme": "mountain"
+  },
+  "桐庐": {
+    "lng": 119.685,
+    "lat": 29.7974,
+    "province": "浙江省",
+    "region": "江南吴越",
+    "theme": "jiangnan"
+  },
+  "铜川": {
+    "lng": 108.9796,
+    "lat": 34.9166,
+    "province": "陕西省",
+    "region": "关中三秦",
+    "theme": "capital"
+  },
+  "铜陵": {
+    "lng": 117.8166,
+    "lat": 30.9299,
+    "province": "安徽省",
+    "region": "江淮皖南",
+    "theme": "mountain"
+  },
+  "铜仁": {
+    "lng": 109.1916,
+    "lat": 27.7183,
+    "province": "贵州省",
+    "region": "黔贵",
+    "theme": "mountain"
+  },
+  "潼关": {
+    "lng": 110.2473,
+    "lat": 34.5445,
+    "province": "陕西省",
+    "region": "关中三秦",
+    "theme": "capital"
+  },
+  "图木舒克": {
+    "lng": 79.078,
+    "lat": 39.8673,
+    "province": "新疆维吾尔自治区",
+    "region": "西域",
+    "theme": "frontier"
+  },
+  "吐鲁番": {
+    "lng": 89.1841,
+    "lat": 42.9476,
+    "province": "新疆维吾尔自治区",
+    "region": "西域",
+    "theme": "frontier"
+  },
+  "屯昌县": {
+    "lng": 110.1028,
+    "lat": 19.3629,
+    "province": "海南省",
+    "region": "海南岛",
+    "theme": "lake"
+  },
+  "万宁": {
+    "lng": 110.3888,
+    "lat": 18.7962,
+    "province": "海南省",
+    "region": "海南岛",
+    "theme": "lake"
+  },
+  "万州": {
+    "lng": 108.3802,
+    "lat": 30.8078,
+    "province": "重庆市",
+    "region": "巴蜀",
+    "theme": "gorge"
+  },
+  "威海": {
+    "lng": 122.1164,
+    "lat": 37.5097,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "微山": {
+    "lng": 117.1286,
+    "lat": 34.8095,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "潍坊": {
+    "lng": 119.1071,
+    "lat": 36.7092,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "渭南": {
+    "lng": 109.5029,
+    "lat": 34.4994,
+    "province": "陕西省",
+    "region": "关中三秦",
+    "theme": "capital"
+  },
+  "温州": {
+    "lng": 120.6721,
+    "lat": 28.0006,
+    "province": "浙江省",
+    "region": "江南吴越",
+    "theme": "jiangnan"
+  },
+  "文昌": {
+    "lng": 110.754,
+    "lat": 19.613,
+    "province": "海南省",
+    "region": "海南岛",
+    "theme": "lake"
+  },
+  "文山": {
+    "lng": 104.244,
+    "lat": 23.3695,
+    "province": "云南省",
+    "region": "彩云之南",
+    "theme": "mountain"
+  },
+  "乌海": {
+    "lng": 106.8256,
+    "lat": 39.6737,
+    "province": "内蒙古自治区",
+    "region": "塞外草原",
+    "theme": "frontier"
+  },
+  "乌兰察布": {
+    "lng": 113.1145,
+    "lat": 41.0341,
+    "province": "内蒙古自治区",
+    "region": "塞外草原",
+    "theme": "frontier"
+  },
+  "乌鲁木齐": {
+    "lng": 87.6177,
+    "lat": 43.7928,
+    "province": "新疆维吾尔自治区",
+    "region": "西域",
+    "theme": "frontier"
+  },
+  "巫山": {
+    "lng": 109.8789,
+    "lat": 31.0748,
+    "province": "重庆市",
+    "region": "巴蜀",
+    "theme": "gorge"
+  },
+  "无锡": {
+    "lng": 120.3017,
+    "lat": 31.5747,
+    "province": "江苏省",
+    "region": "江南江淮",
+    "theme": "jiangnan"
+  },
+  "吴忠": {
+    "lng": 106.1994,
+    "lat": 37.9862,
+    "province": "宁夏回族自治区",
+    "region": "塞上江南",
+    "theme": "frontier"
+  },
+  "芜湖": {
+    "lng": 118.3765,
+    "lat": 31.3263,
+    "province": "安徽省",
+    "region": "江淮皖南",
+    "theme": "mountain"
+  },
+  "梧州": {
+    "lng": 111.2976,
+    "lat": 23.4748,
+    "province": "广西壮族自治区",
+    "region": "岭南",
+    "theme": "mountain"
+  },
+  "五家渠": {
+    "lng": 87.5269,
+    "lat": 44.1674,
+    "province": "新疆维吾尔自治区",
+    "region": "西域",
+    "theme": "frontier"
+  },
+  "五指山": {
+    "lng": 109.5167,
+    "lat": 18.7769,
+    "province": "海南省",
+    "region": "海南岛",
+    "theme": "lake"
+  },
+  "武汉": {
+    "lng": 114.2986,
+    "lat": 30.5844,
+    "province": "湖北省",
+    "region": "荆楚",
+    "theme": "lake"
+  },
+  "武威": {
+    "lng": 102.6347,
+    "lat": 37.93,
+    "province": "甘肃省",
+    "region": "陇右河西",
+    "theme": "frontier"
+  },
+  "武夷山": {
+    "lng": 118.0328,
+    "lat": 27.7517,
+    "province": "福建省",
+    "region": "八闽",
+    "theme": "mountain"
+  },
+  "婺源": {
+    "lng": 117.8622,
+    "lat": 29.254,
+    "province": "江西省",
+    "region": "赣鄱",
+    "theme": "mountain"
+  },
+  "西安": {
+    "lng": 108.948,
+    "lat": 34.2632,
+    "province": "陕西省",
+    "region": "关中三秦",
+    "theme": "capital"
+  },
+  "西宁": {
+    "lng": 101.7789,
+    "lat": 36.6232,
+    "province": "青海省",
+    "region": "青藏高原",
+    "theme": "frontier"
+  },
+  "西双版纳": {
+    "lng": 100.7979,
+    "lat": 22.0017,
+    "province": "云南省",
+    "region": "彩云之南",
+    "theme": "mountain"
+  },
+  "锡林郭勒": {
+    "lng": 116.091,
+    "lat": 43.944,
+    "province": "内蒙古自治区",
+    "region": "塞外草原",
+    "theme": "frontier"
+  },
+  "仙桃": {
+    "lng": 113.454,
+    "lat": 30.365,
+    "province": "湖北省",
+    "region": "荆楚",
+    "theme": "lake"
+  },
+  "咸宁": {
+    "lng": 114.329,
+    "lat": 29.8328,
+    "province": "湖北省",
+    "region": "荆楚",
+    "theme": "lake"
+  },
+  "咸阳": {
+    "lng": 108.7051,
+    "lat": 34.3334,
+    "province": "陕西省",
+    "region": "关中三秦",
+    "theme": "capital"
+  },
+  "湘潭": {
+    "lng": 112.9441,
+    "lat": 27.8297,
+    "province": "湖南省",
+    "region": "潇湘",
+    "theme": "lake"
+  },
+  "湘西": {
+    "lng": 109.7397,
+    "lat": 28.3143,
+    "province": "湖南省",
+    "region": "潇湘",
+    "theme": "lake"
+  },
+  "湘阴": {
+    "lng": 112.8897,
+    "lat": 28.6775,
+    "province": "湖南省",
+    "region": "潇湘",
+    "theme": "lake"
+  },
+  "襄阳": {
+    "lng": 112.1441,
+    "lat": 32.0424,
+    "province": "湖北省",
+    "region": "荆楚",
+    "theme": "lake"
+  },
+  "孝感": {
+    "lng": 113.9267,
+    "lat": 30.9264,
+    "province": "湖北省",
+    "region": "荆楚",
+    "theme": "lake"
+  },
+  "忻州": {
+    "lng": 112.7335,
+    "lat": 38.4177,
+    "province": "山西省",
+    "region": "三晋",
+    "theme": "mountain"
+  },
+  "新昌": {
+    "lng": 120.9057,
+    "lat": 29.5012,
+    "province": "浙江省",
+    "region": "江南吴越",
+    "theme": "jiangnan"
+  },
+  "新乡": {
+    "lng": 113.884,
+    "lat": 35.3026,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "新余": {
+    "lng": 114.9308,
+    "lat": 27.8108,
+    "province": "江西省",
+    "region": "赣鄱",
+    "theme": "mountain"
+  },
+  "新郑": {
+    "lng": 113.7397,
+    "lat": 34.3942,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "信阳": {
+    "lng": 114.075,
+    "lat": 32.1233,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "邢台": {
+    "lng": 114.5089,
+    "lat": 37.0682,
+    "province": "河北省",
+    "region": "燕赵",
+    "theme": "capital"
+  },
+  "荥阳": {
+    "lng": 113.3915,
+    "lat": 34.7891,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "兴安": {
+    "lng": 122.0703,
+    "lat": 46.0763,
+    "province": "内蒙古自治区",
+    "region": "塞外草原",
+    "theme": "frontier"
+  },
+  "修水": {
+    "lng": 114.5734,
+    "lat": 29.0327,
+    "province": "江西省",
+    "region": "赣鄱",
+    "theme": "mountain"
+  },
+  "徐州": {
+    "lng": 117.1848,
+    "lat": 34.2618,
+    "province": "江苏省",
+    "region": "江南江淮",
+    "theme": "jiangnan"
+  },
+  "许昌": {
+    "lng": 113.8261,
+    "lat": 34.023,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "宣城": {
+    "lng": 118.758,
+    "lat": 30.9457,
+    "province": "安徽省",
+    "region": "江淮皖南",
+    "theme": "mountain"
+  },
+  "雅安": {
+    "lng": 103.001,
+    "lat": 29.9877,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "烟台": {
+    "lng": 121.3914,
+    "lat": 37.5393,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "延安": {
+    "lng": 109.4908,
+    "lat": 36.5965,
+    "province": "陕西省",
+    "region": "关中三秦",
+    "theme": "capital"
+  },
+  "延边": {
+    "lng": 129.5132,
+    "lat": 42.9048,
+    "province": "吉林省",
+    "region": "东北",
+    "theme": "mountain"
+  },
+  "盐城": {
+    "lng": 120.14,
+    "lat": 33.3776,
+    "province": "江苏省",
+    "region": "江南江淮",
+    "theme": "jiangnan"
+  },
+  "兖州": {
+    "lng": 116.829,
+    "lat": 35.5564,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "偃师": {
+    "lng": 112.7877,
+    "lat": 34.723,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "扬州": {
+    "lng": 119.421,
+    "lat": 32.3932,
+    "province": "江苏省",
+    "region": "江南江淮",
+    "theme": "jiangnan"
+  },
+  "阳江": {
+    "lng": 111.9751,
+    "lat": 21.8592,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "阳泉": {
+    "lng": 113.5833,
+    "lat": 37.8612,
+    "province": "山西省",
+    "region": "三晋",
+    "theme": "mountain"
+  },
+  "阳朔": {
+    "lng": 110.4947,
+    "lat": 24.7753,
+    "province": "广西壮族自治区",
+    "region": "岭南",
+    "theme": "mountain"
+  },
+  "伊川": {
+    "lng": 112.4294,
+    "lat": 34.4234,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "伊春": {
+    "lng": 128.8994,
+    "lat": 47.7248,
+    "province": "黑龙江省",
+    "region": "东北",
+    "theme": "frontier"
+  },
+  "伊犁": {
+    "lng": 81.3179,
+    "lat": 43.9219,
+    "province": "新疆维吾尔自治区",
+    "region": "西域",
+    "theme": "frontier"
+  },
+  "仪征": {
+    "lng": 119.1824,
+    "lat": 32.272,
+    "province": "江苏省",
+    "region": "江南江淮",
+    "theme": "jiangnan"
+  },
+  "宜宾": {
+    "lng": 104.6308,
+    "lat": 28.7602,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "宜昌": {
+    "lng": 111.2908,
+    "lat": 30.7026,
+    "province": "湖北省",
+    "region": "荆楚",
+    "theme": "lake"
+  },
+  "宜春": {
+    "lng": 114.3911,
+    "lat": 27.8043,
+    "province": "江西省",
+    "region": "赣鄱",
+    "theme": "mountain"
+  },
+  "宜兴": {
+    "lng": 119.8205,
+    "lat": 31.3644,
+    "province": "江苏省",
+    "region": "江南江淮",
+    "theme": "jiangnan"
+  },
+  "义乌": {
+    "lng": 120.0749,
+    "lat": 29.3069,
+    "province": "浙江省",
+    "region": "江南吴越",
+    "theme": "jiangnan"
+  },
+  "易县": {
+    "lng": 115.5011,
+    "lat": 39.353,
+    "province": "河北省",
+    "region": "燕赵",
+    "theme": "capital"
+  },
+  "益阳": {
+    "lng": 112.355,
+    "lat": 28.5701,
+    "province": "湖南省",
+    "region": "潇湘",
+    "theme": "lake"
+  },
+  "银川": {
+    "lng": 106.2782,
+    "lat": 38.4664,
+    "province": "宁夏回族自治区",
+    "region": "塞上江南",
+    "theme": "frontier"
+  },
+  "英德": {
+    "lng": 113.4054,
+    "lat": 24.1861,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "鹰潭": {
+    "lng": 117.0338,
+    "lat": 28.2386,
+    "province": "江西省",
+    "region": "赣鄱",
+    "theme": "mountain"
+  },
+  "营口": {
+    "lng": 122.2352,
+    "lat": 40.6674,
+    "province": "辽宁省",
+    "region": "辽东",
+    "theme": "frontier"
+  },
+  "永济": {
+    "lng": 110.448,
+    "lat": 34.8651,
+    "province": "山西省",
+    "region": "三晋",
+    "theme": "mountain"
+  },
+  "永州": {
+    "lng": 111.608,
+    "lat": 26.4345,
+    "province": "湖南省",
+    "region": "潇湘",
+    "theme": "lake"
+  },
+  "余姚": {
+    "lng": 121.1563,
+    "lat": 30.0454,
+    "province": "浙江省",
+    "region": "江南吴越",
+    "theme": "jiangnan"
+  },
+  "榆林": {
+    "lng": 109.7412,
+    "lat": 38.2902,
+    "province": "陕西省",
+    "region": "关中三秦",
+    "theme": "capital"
+  },
+  "玉林": {
+    "lng": 110.1544,
+    "lat": 22.6314,
+    "province": "广西壮族自治区",
+    "region": "岭南",
+    "theme": "mountain"
+  },
+  "玉树": {
+    "lng": 97.0085,
+    "lat": 33.004,
+    "province": "青海省",
+    "region": "青藏高原",
+    "theme": "frontier"
+  },
+  "玉溪": {
+    "lng": 102.5439,
+    "lat": 24.3505,
+    "province": "云南省",
+    "region": "彩云之南",
+    "theme": "mountain"
+  },
+  "岳阳": {
+    "lng": 113.1329,
+    "lat": 29.3703,
+    "province": "湖南省",
+    "region": "潇湘",
+    "theme": "lake"
+  },
+  "云浮": {
+    "lng": 112.0444,
+    "lat": 22.9298,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "运城": {
+    "lng": 111.004,
+    "lat": 35.0228,
+    "province": "山西省",
+    "region": "三晋",
+    "theme": "mountain"
+  },
+  "郓城": {
+    "lng": 115.9389,
+    "lat": 35.5948,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "枣庄": {
+    "lng": 117.558,
+    "lat": 34.8564,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "湛江": {
+    "lng": 110.365,
+    "lat": 21.2749,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "张家界": {
+    "lng": 110.4799,
+    "lat": 29.1274,
+    "province": "湖南省",
+    "region": "潇湘",
+    "theme": "lake"
+  },
+  "张家口": {
+    "lng": 114.8841,
+    "lat": 40.8119,
+    "province": "河北省",
+    "region": "燕赵",
+    "theme": "capital"
+  },
+  "张掖": {
+    "lng": 100.4555,
+    "lat": 38.9329,
+    "province": "甘肃省",
+    "region": "陇右河西",
+    "theme": "frontier"
+  },
+  "漳州": {
+    "lng": 117.6618,
+    "lat": 24.5109,
+    "province": "福建省",
+    "region": "八闽",
+    "theme": "mountain"
+  },
+  "长春": {
+    "lng": 125.3245,
+    "lat": 43.8868,
+    "province": "吉林省",
+    "region": "东北",
+    "theme": "mountain"
+  },
+  "长沙": {
+    "lng": 112.9823,
+    "lat": 28.1941,
+    "province": "湖南省",
+    "region": "潇湘",
+    "theme": "lake"
+  },
+  "长汀": {
+    "lng": 116.361,
+    "lat": 25.8423,
+    "province": "福建省",
+    "region": "八闽",
+    "theme": "mountain"
+  },
+  "昭通": {
+    "lng": 103.7172,
+    "lat": 27.337,
+    "province": "云南省",
+    "region": "彩云之南",
+    "theme": "mountain"
+  },
+  "赵县": {
+    "lng": 114.7754,
+    "lat": 37.7543,
+    "province": "河北省",
+    "region": "燕赵",
+    "theme": "capital"
+  },
+  "肇庆": {
+    "lng": 112.4725,
+    "lat": 23.0515,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "镇江": {
+    "lng": 119.4528,
+    "lat": 32.2044,
+    "province": "江苏省",
+    "region": "江南江淮",
+    "theme": "jiangnan"
+  },
+  "正定": {
+    "lng": 114.5699,
+    "lat": 38.1478,
+    "province": "河北省",
+    "region": "燕赵",
+    "theme": "capital"
+  },
+  "郑州": {
+    "lng": 113.6654,
+    "lat": 34.758,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "中山": {
+    "lng": 113.3824,
+    "lat": 22.5211,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "忠县": {
+    "lng": 108.0375,
+    "lat": 30.2915,
+    "province": "重庆市",
+    "region": "巴蜀",
+    "theme": "gorge"
+  },
+  "舟山": {
+    "lng": 122.1069,
+    "lat": 30.016,
+    "province": "浙江省",
+    "region": "江南吴越",
+    "theme": "jiangnan"
+  },
+  "周口": {
+    "lng": 114.6497,
+    "lat": 33.6204,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "株洲": {
+    "lng": 113.1517,
+    "lat": 27.8358,
+    "province": "湖南省",
+    "region": "潇湘",
+    "theme": "lake"
+  },
+  "珠海": {
+    "lng": 113.554,
+    "lat": 22.225,
+    "province": "广东省",
+    "region": "岭南",
+    "theme": "jiangnan"
+  },
+  "诸城": {
+    "lng": 119.4032,
+    "lat": 35.9971,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "驻马店": {
+    "lng": 114.0247,
+    "lat": 32.9802,
+    "province": "河南省",
+    "region": "中原",
+    "theme": "capital"
+  },
+  "涿州": {
+    "lng": 115.9734,
+    "lat": 39.4858,
+    "province": "河北省",
+    "region": "燕赵",
+    "theme": "capital"
+  },
+  "资阳": {
+    "lng": 104.6419,
+    "lat": 30.1222,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "淄博": {
+    "lng": 118.0476,
+    "lat": 36.8149,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "梓潼": {
+    "lng": 105.1635,
+    "lat": 31.6352,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "自贡": {
+    "lng": 104.7734,
+    "lat": 29.3528,
+    "province": "四川省",
+    "region": "巴蜀",
+    "theme": "mountain"
+  },
+  "邹城": {
+    "lng": 116.9667,
+    "lat": 35.4053,
+    "province": "山东省",
+    "region": "齐鲁",
+    "theme": "mountain"
+  },
+  "遵义": {
+    "lng": 106.9373,
+    "lat": 27.7066,
+    "province": "贵州省",
+    "region": "黔贵",
+    "theme": "mountain"
+  }
+}

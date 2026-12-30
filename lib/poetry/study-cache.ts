@@ -19,6 +19,7 @@ export interface StudyData {
 }
 
 const STUDY_CACHE_TTL_MS = 5 * 60_000;
+const STUDY_SESSION_STORAGE_KEY = 'shijing:study-cache:v1';
 
 interface CachedStudyEntry {
   ownerKey: string;
@@ -38,6 +39,59 @@ let cachedStudy: CachedStudyEntry | null = null;
 let cachedShelf: CachedShelfEntry | null = null;
 let inflightStudy: { ownerKey: string; promise: Promise<StudyData> } | null = null;
 
+function readSessionStudy(ownerKey: string): CachedStudyEntry | null {
+  if (typeof window === 'undefined' || !ownerKey) return null;
+  try {
+    const raw = window.sessionStorage.getItem(STUDY_SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedStudyEntry> | null;
+    if (
+      !parsed ||
+      parsed.ownerKey !== ownerKey ||
+      typeof parsed.fetchedAt !== 'number' ||
+      !parsed.data ||
+      !Array.isArray(parsed.data.stages) ||
+      !Array.isArray(parsed.data.runs)
+    ) {
+      return null;
+    }
+    if (Date.now() - parsed.fetchedAt > STUDY_CACHE_TTL_MS) {
+      window.sessionStorage.removeItem(STUDY_SESSION_STORAGE_KEY);
+      return null;
+    }
+    return parsed as CachedStudyEntry;
+  } catch {
+    return null;
+  }
+}
+
+function writeSessionStudy(entry: CachedStudyEntry): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(STUDY_SESSION_STORAGE_KEY, JSON.stringify(entry));
+  } catch {
+    // Ignore quota / privacy mode failures.
+  }
+}
+
+function clearSessionStudy(ownerKey?: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!ownerKey) {
+      window.sessionStorage.removeItem(STUDY_SESSION_STORAGE_KEY);
+      return;
+    }
+    const raw = window.sessionStorage.getItem(STUDY_SESSION_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as { ownerKey?: string } | null;
+    if (!parsed || parsed.ownerKey === ownerKey) {
+      window.sessionStorage.removeItem(STUDY_SESSION_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
 function normalizeStudyData(result: StudyData): StudyData {
   return {
     ...result,
@@ -46,18 +100,29 @@ function normalizeStudyData(result: StudyData): StudyData {
 }
 
 export function readCachedPersonalStudy(ownerKey: string): StudyData | null {
-  if (!ownerKey || !cachedStudy || cachedStudy.ownerKey !== ownerKey) return null;
-  if (Date.now() - cachedStudy.fetchedAt > STUDY_CACHE_TTL_MS) {
+  if (!ownerKey) return null;
+  if (cachedStudy && cachedStudy.ownerKey === ownerKey) {
+    if (Date.now() - cachedStudy.fetchedAt <= STUDY_CACHE_TTL_MS) {
+      return cachedStudy.data;
+    }
     cachedStudy = null;
+    clearSessionStudy(ownerKey);
     return null;
   }
-  return cachedStudy.data;
+  const fromSession = readSessionStudy(ownerKey);
+  if (fromSession) {
+    cachedStudy = fromSession;
+    return fromSession.data;
+  }
+  return null;
 }
 
 export function writeCachedPersonalStudy(ownerKey: string, data: StudyData): StudyData {
   const normalized = normalizeStudyData(data);
   if (ownerKey) {
-    cachedStudy = { ownerKey, data: normalized, fetchedAt: Date.now() };
+    const entry: CachedStudyEntry = { ownerKey, data: normalized, fetchedAt: Date.now() };
+    cachedStudy = entry;
+    writeSessionStudy(entry);
   }
   return normalized;
 }
@@ -66,6 +131,7 @@ export function invalidatePersonalStudyCache(ownerKey?: string): void {
   if (!ownerKey || cachedStudy?.ownerKey === ownerKey) {
     cachedStudy = null;
   }
+  clearSessionStudy(ownerKey);
   if (!ownerKey || cachedShelf?.ownerKey === ownerKey) {
     cachedShelf = null;
   }

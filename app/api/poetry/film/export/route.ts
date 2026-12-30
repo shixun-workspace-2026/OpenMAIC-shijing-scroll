@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { sanitizeFilmFilename } from '@/lib/poetry/film';
+import { findPoetryFilmBgm } from '@/lib/server/poetry-film-bgm';
 import { renderPoetryFilmMp4, resolveFfmpegPath } from '@/lib/server/poetry-film-render';
 import { consumeApiRateLimit, requireSameOriginWrite } from '@/lib/server/api-rate-limit';
 import { getSessionUserFromHeaders } from '@/lib/server/shijing-auth';
@@ -15,10 +16,12 @@ const MAX_AUDIO_BYTES = 15 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 160 * 1024 * 1024;
 
 const manifestSchema = z.object({
+  stageId: z.string().trim().max(120).optional(),
   title: z.string().trim().min(1).max(80),
   subtitle: z.string().trim().max(80).optional().default(''),
   burnSubtitles: z.boolean().optional().default(true),
   includeAudio: z.boolean().optional().default(true),
+  includeBgm: z.boolean().optional().default(true),
   hasTitleAudio: z.boolean().optional().default(false),
   shots: z
     .array(
@@ -172,11 +175,30 @@ export async function POST(request: Request) {
   }
 
   try {
+    let customBgm:
+      | { readonly bytes: Buffer; readonly ext: string; readonly meanVolumeDb: number }
+      | undefined;
+    if (manifest.includeAudio && manifest.includeBgm) {
+      const storedBgm = await findPoetryFilmBgm({
+        stageId: manifest.stageId,
+        poemTitle: manifest.title,
+      }).catch(() => null);
+      if (storedBgm && storedBgm.audioBytes.byteLength > 0) {
+        customBgm = {
+          bytes: storedBgm.audioBytes,
+          ext: storedBgm.mime.includes('wav') ? 'wav' : 'mp3',
+          meanVolumeDb: storedBgm.meanVolumeDb,
+        };
+      }
+    }
+
     const result = await renderPoetryFilmMp4({
       title: manifest.title,
       subtitle: manifest.subtitle,
       burnSubtitles: manifest.burnSubtitles,
       includeAudio: manifest.includeAudio,
+      includeBgm: manifest.includeAudio && manifest.includeBgm,
+      ...(customBgm ? { customBgm } : {}),
       ...(titleAudio ? { titleAudio } : {}),
       shots,
     });

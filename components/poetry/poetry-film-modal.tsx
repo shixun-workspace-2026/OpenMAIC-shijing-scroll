@@ -16,6 +16,7 @@ import {
   type PoetryFilmManifest,
   type PoetryFilmSegmentTiming,
 } from '@/lib/poetry/film';
+import { getCachedFilmClip, putCachedFilmClip } from '@/lib/poetry/film-clip-cache';
 import { resolveAudioBlob } from '@/lib/media/resolve-audio-bytes';
 import { resolveStoredBytes } from '@/lib/media/resolve-stored-bytes';
 import { isConcreteMediaAddress } from '@/lib/media/resolve-media-ref';
@@ -178,55 +179,73 @@ export function PoetryFilmModal({ open, onOpenChange, manifest }: PoetryFilmModa
           if (!cancelled) setServerExportAvailable(false);
         });
 
-      const results: ResolvedShotMedia[] = [];
-      for (let i = 0; i < manifest.shots.length; i++) {
-        const shot = manifest.shots[i];
-        const clipBlob = await resolveClipBlob(manifest.stageId, shot.videoRef);
-        if (cancelled) return;
-        if (!clipBlob) continue;
+      const settled = await Promise.all(
+        manifest.shots.map(async (shot, i): Promise<ResolvedShotMedia | null> => {
+          const cached = await getCachedFilmClip(manifest.stageId, shot.videoRef);
+          if (cancelled) return null;
 
-        const clipUrl = URL.createObjectURL(clipBlob);
-        createdUrls.push(clipUrl);
-        const clipDurationMs =
-          (await probeMediaElementDurationMs(clipUrl, 'video')) ??
-          shot.defaultDurationMs ??
-          FILM_DEFAULT_SHOT_MS;
-        if (cancelled) return;
-
-        const audioItems: ResolvedAudioItem[] = [];
-        let totalAudioMs = 0;
-        for (const audioId of shot.audioIds) {
-          const audioBlob = await resolveAudioBlob(audioId);
-          if (cancelled) return;
-          if (!audioBlob) continue;
-          const audioUrl = URL.createObjectURL(audioBlob);
-          createdUrls.push(audioUrl);
-          const durMs = (await probeMediaElementDurationMs(audioUrl, 'audio')) ?? 0;
-          if (cancelled) return;
-          if (durMs > 0) {
-            audioItems.push({ blob: audioBlob, url: audioUrl, durationMs: durMs });
-            totalAudioMs += durMs;
+          let clipBlob: Blob;
+          let clipUrl: string;
+          let clipDurationMs: number;
+          if (cached) {
+            clipBlob = cached.blob;
+            clipUrl = URL.createObjectURL(clipBlob);
+            createdUrls.push(clipUrl);
+            clipDurationMs = cached.durationMs;
+          } else {
+            const fetched = await resolveClipBlob(manifest.stageId, shot.videoRef);
+            if (cancelled || !fetched) return null;
+            clipBlob = fetched;
+            clipUrl = URL.createObjectURL(clipBlob);
+            createdUrls.push(clipUrl);
+            clipDurationMs =
+              (await probeMediaElementDurationMs(clipUrl, 'video')) ??
+              shot.defaultDurationMs ??
+              FILM_DEFAULT_SHOT_MS;
+            if (cancelled) return null;
+            void putCachedFilmClip(manifest.stageId, shot.videoRef, {
+              blob: clipBlob,
+              mediaKind: clipBlob.type.startsWith('image/') ? 'image' : 'video',
+              durationMs: clipDurationMs,
+            });
           }
-        }
 
-        const targetDurationMs = Math.min(
-          FILM_MAX_SHOT_MS,
-          Math.max(
-            FILM_MIN_SHOT_MS,
-            Math.max(clipDurationMs, totalAudioMs > 0 ? totalAudioMs + 450 : 0),
-          ),
-        );
+          const audioItems: ResolvedAudioItem[] = [];
+          let totalAudioMs = 0;
+          for (const audioId of shot.audioIds) {
+            const audioBlob = await resolveAudioBlob(audioId);
+            if (cancelled) return null;
+            if (!audioBlob) continue;
+            const audioUrl = URL.createObjectURL(audioBlob);
+            createdUrls.push(audioUrl);
+            const durMs = (await probeMediaElementDurationMs(audioUrl, 'audio')) ?? 0;
+            if (cancelled) return null;
+            if (durMs > 0) {
+              audioItems.push({ blob: audioBlob, url: audioUrl, durationMs: durMs });
+              totalAudioMs += durMs;
+            }
+          }
 
-        results.push({
-          shotIndex: i,
-          clipBlob,
-          clipUrl,
-          clipDurationMs,
-          audioItems,
-          totalAudioMs,
-          targetDurationMs,
-        });
-      }
+          const targetDurationMs = Math.min(
+            FILM_MAX_SHOT_MS,
+            Math.max(
+              FILM_MIN_SHOT_MS,
+              Math.max(clipDurationMs, totalAudioMs > 0 ? totalAudioMs + 450 : 0),
+            ),
+          );
+
+          return {
+            shotIndex: i,
+            clipBlob,
+            clipUrl,
+            clipDurationMs,
+            audioItems,
+            totalAudioMs,
+            targetDurationMs,
+          };
+        }),
+      );
+      const results = settled.filter((item): item is ResolvedShotMedia => item !== null);
 
       if (cancelled) return;
       if (results.length === 0) {

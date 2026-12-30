@@ -21,7 +21,9 @@ export function useClassroomStudyNotes(
   );
   const context = localContext ?? poem.data?.context ?? null;
   const summary = useNotesResource<StudyNoteSummary>(
-    context ? `?view=sources&poemKey=${encodeURIComponent(context.poemKey)}` : null,
+    context
+      ? `?view=sources&poemKey=${encodeURIComponent(context.poemKey)}&poemTitle=${encodeURIComponent(context.title)}&poemAuthor=${encodeURIComponent(context.author)}`
+      : null,
     '/api/poetry/notebooks',
   );
   const [request, setRequest] = useState<

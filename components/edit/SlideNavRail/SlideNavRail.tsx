@@ -13,6 +13,7 @@ import { SCENE_CREATION_ENABLED } from '@/lib/edit/scene-creation-enabled';
 import type { Scene } from '@/lib/types/stage';
 import { ThumbItem } from './ThumbItem';
 import { InsertionZone } from './InsertionZone';
+import { safeRandomUUID } from '@/lib/utils/random-uuid';
 
 /**
  * Pro mode slide-navigation left rail (Studio Editor aesthetic).
@@ -93,7 +94,7 @@ export function SlideNavRail({
           ? duplicateSlideScene(source, t('edit.nav.copySuffix'), newOrder)
           : {
               ...source,
-              id: crypto.randomUUID(),
+              id: safeRandomUUID(),
               title: `${source.title} ${t('edit.nav.copySuffix')}`,
               order: newOrder,
               createdAt: Date.now(),

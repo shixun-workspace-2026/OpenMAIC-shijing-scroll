@@ -7,6 +7,8 @@
  * grounded to accurate map positions without third-party geocoding keys.
  */
 
+import importedChinaAdminCoords from './china-admin-coords.json';
+
 export type GeoCategory = 'city' | 'landmark' | 'mountain' | 'water' | 'frontier';
 
 export type SceneryTheme = 'jiangnan' | 'gorge' | 'capital' | 'frontier' | 'lake' | 'mountain';
@@ -917,13 +919,19 @@ export const POETRY_GEO_LANDMARKS: readonly GeoLandmarkEntry[] = [
   ),
 ];
 
-/** Standard provincial & major municipal fallback coordinates (WGS84). */
+/** Standard provincial, prefecture-level municipal & historic county fallback coordinates (WGS84 / DataV). */
 export const CHINA_ADMIN_COORDS: Readonly<
   Record<
     string,
     { lng: number; lat: number; province: string; region: string; theme: SceneryTheme }
   >
 > = {
+  ...(importedChinaAdminCoords as Readonly<
+    Record<
+      string,
+      { lng: number; lat: number; province: string; region: string; theme: SceneryTheme }
+    >
+  >),
   滁州: { lng:118.32, lat:32.3, province:'安徽省', region:'江淮', theme:'mountain' },
   奉节: { lng:109.46, lat:31.02, province:'重庆市', region:'三峡', theme:'gorge' },
   永济: { lng:110.45, lat:34.87, province:'山西省', region:'河东', theme:'capital' },
@@ -949,6 +957,7 @@ export const CHINA_ADMIN_COORDS: Readonly<
   邯郸: { lng: 114.49, lat: 36.61, province: '河北省', region: '燕赵', theme: 'capital' },
   山西: { lng: 112.55, lat: 37.87, province: '山西省', region: '三晋', theme: 'mountain' },
   太原: { lng: 112.55, lat: 37.87, province: '山西省', region: '三晋', theme: 'mountain' },
+  长治: { lng: 113.12, lat: 36.2, province: '山西省', region: '上党三晋', theme: 'mountain' },
   运城: { lng: 111.01, lat: 35.03, province: '山西省', region: '河东', theme: 'capital' },
   大同: { lng: 113.3, lat: 40.08, province: '山西省', region: '塞北', theme: 'frontier' },
   内蒙古: {
@@ -1091,6 +1100,51 @@ export const HISTORICAL_CITY_NAMES: Readonly<Record<string, string>> = {
   洪都: '南昌', 豫章: '南昌', 嘉州: '乐山', 沙州: '敦煌',
   岳州: '岳阳', 巴陵: '岳阳', 桂州: '桂林', 夔州: '奉节',
   蒲州: '永济', 河中: '永济', 云中: '大同',
+  // 建安 / 魏晋 / 齐鲁 / 中原 / 燕赵 / 三晋 / 古九州
+  冀州: '衡水', 豫州: '洛阳', 司州: '洛阳', 交州: '南宁',
+  邺城: '临漳', 邺都: '临漳', 许都: '许昌', 颍川: '许昌', 谯郡: '亳州', 谯县: '亳州',
+  陈郡: '淮阳', 陈州: '淮阳', 陈留: '开封', 宛城: '南阳', 沛郡: '沛县', 下邳: '邳州',
+  东郡: '濮阳', 河内: '焦作', 弘农: '三门峡', 汝南: '驻马店', 梁国: '商丘', 济阴: '菏泽',
+  齐州: '济南', 历下: '济南', 齐郡: '淄博', 济州: '济宁', 任城: '济宁', 鲁郡: '曲阜',
+  郓州: '东平', 曹州: '菏泽', 濮州: '鄄城', 博州: '聊城', 登州: '蓬莱', 胶东: '烟台',
+  沂州: '临沂', 琅琊: '临沂', 琅邪: '临沂', 东海郡: '连云港', 海州: '连云港', 泰山郡: '泰安',
+  汴州: '开封', 汴梁: '开封', 汴京: '开封', 东京: '开封', 大梁: '开封',
+  东都: '洛阳', 神都: '洛阳', 汝州: '平顶山', 颍州: '阜阳', 宋州: '商丘', 睢阳: '商丘',
+  相州: '安阳', 魏州: '大名', 滑州: '滑县', 卫州: '新乡', 怀州: '焦作',
+  陕州: '三门峡', 虢州: '三门峡', 邓州: '南阳', 蔡州: '驻马店', 光州: '信阳', 申州: '信阳',
+  幽州: '北京', 范阳: '涿州', 涿郡: '涿州', 燕京: '北京', 大都: '北京',
+  真定: '正定', 常山: '正定', 恒州: '正定', 镇州: '正定', 深州: '衡水',
+  赵州: '赵县', 易州: '易县', 瀛州: '沧州', 莫州: '沧州', 河间: '沧州', 渤海: '沧州',
+  邢州: '邢台', 巨鹿: '邢台', 贝州: '邢台', 清河: '邢台', 洺州: '邯郸', 广平: '邯郸', 磁州: '磁县',
+  并州: '太原', 晋阳: '太原', 河东: '运城', 解州: '运城', 绛州: '运城',
+  晋州: '临汾', 平阳: '临汾', 汾州: '吕梁', 代州: '忻州', 雁门: '忻州',
+  上党: '长治', 潞州: '长治', 泽州: '晋城', 代郡: '大同', 云州: '大同',
+  // 江南 / 吴越 / 赣鄱 / 皖江 / 八闽
+  建业: '南京', 建康: '南京', 秣陵: '南京', 江宁: '南京',
+  吴兴: '湖州', 毗陵: '常州', 晋陵: '常州', 丹徒: '镇江', 曲阿: '丹阳',
+  江都: '扬州', 维扬: '扬州', 淮阴: '淮安', 楚州: '淮安', 海陵: '泰州', 彭城: '徐州',
+  平江: '苏州', 秀州: '嘉兴', 明州: '宁波', 四明: '宁波', 庆元: '宁波',
+  越中: '绍兴', 婺州: '金华', 括州: '丽水', 处州: '丽水', 永嘉: '温州',
+  严州: '建德', 新安: '歙县', 徽州: '歙县', 歙州: '歙县',
+  庐州: '合肥', 寿春: '寿县', 寿州: '寿县', 濠州: '凤阳', 舒州: '安庆', 和州: '和县',
+  吉州: '吉安', 庐陵: '吉安', 饶州: '鄱阳', 信州: '上饶', 虔州: '赣州', 袁州: '宜春', 筠州: '宜春',
+  建州: '建瓯', 崇安: '武夷山', 汀州: '长汀', 温陵: '泉州', 刺桐: '泉州',
+  // 荆楚 / 潇湘 / 岭南
+  郢州: '荆州', 南郡: '荆州', 鄂州: '武汉', 汉阳: '武汉', 蕲州: '蕲春', 安州: '孝感', 德安: '孝感',
+  峡州: '宜昌', 归州: '宜昌', 朗州: '常德', 鼎州: '常德', 澧州: '常德', 武陵: '常德', 辰州: '怀化',
+  衡州: '衡阳', 道州: '道县', 邵州: '邵阳', 桂阳: '郴州',
+  番禺: '广州', 韶州: '韶关', 英州: '英德', 循州: '惠州', 端州: '肇庆', 高州: '茂名',
+  琼州: '海口', 崖州: '三亚', 苍梧: '梧州', 邕州: '南宁', 龙城: '柳州', 宜州: '河池', 象州: '来宾', 昭州: '贺州',
+  // 巴蜀 / 关中 / 陇右 / 西域
+  益州: '成都', 蜀郡: '成都', 巴郡: '重庆', 绵州: '绵阳', 汉州: '德阳', 眉州: '眉山', 嘉定: '乐山',
+  戎州: '宜宾', 叙州: '宜宾', 果州: '南充', 阆州: '阆中', 利州: '广元', 剑州: '剑阁',
+  遂州: '遂宁', 渝州: '重庆', 恭州: '重庆', 忠州: '忠县', 涪州: '涪陵',
+  西京: '西安', 镐京: '西安', 雍州: '西安', 奉天: '咸阳', 岐州: '凤翔',
+  华州: '渭南', 同州: '渭南', 兴元: '汉中', 梁州: '汉中', 南郑: '汉中', 延州: '延安', 鄜州: '延安', 绥州: '榆林',
+  朔方: '榆林', 夏州: '榆林', 胜州: '包头', 丰州: '包头',
+  秦州: '天水', 陇西: '定西', 凉州: '武威', 甘州: '张掖', 肃州: '酒泉', 瓜州: '酒泉',
+  灵州: '银川', 灵武: '银川', 金城: '兰州', 湟州: '西宁',
+  庭州: '昌吉', 轮台: '昌吉', 伊州: '哈密', 西州: '吐鲁番', 龟兹: '阿克苏', 疏勒: '喀什', 于阗: '和田',
 };
 
 /** Keep related names visible without borrowing another site's coordinates. */
@@ -1107,13 +1161,54 @@ const provinceKeys = new Set([
   '江西','山东','河南','湖北','湖南','广东','广西','海南','四川','贵州','云南',
   '西藏','陕西','甘肃','青海','宁夏','新疆','台湾','中原',
 ]);
+const STANDARD_PROVINCES = new Set([
+  '北京', '天津', '上海', '重庆',
+  '河北', '山西', '内蒙古', '辽宁', '吉林', '黑龙江',
+  '江苏', '浙江', '安徽', '福建', '江西', '山东',
+  '河南', '湖北', '湖南', '广东', '广西', '海南',
+  '四川', '贵州', '云南', '西藏', '陕西', '甘肃', '青海', '宁夏', '新疆',
+  '台湾', '香港', '澳门',
+]);
 const normalizedProvince = (name: string) =>
   name.replace(/省|市|壮族自治区|回族自治区|维吾尔自治区|自治区|特别行政区/gu, '');
+
+/**
+ * Extract all standard Chinese provinces mentioned in an input string.
+ * - Single standard province ("广东省") -> Set{"广东"} (enforces strict province check)
+ * - Multi-province string ("江苏、浙江" / "江苏省、浙江省") -> Set{"江苏", "浙江"} (accepts any listed province)
+ * - Macro-region / non-standard label ("江南" / "关中" / "巴蜀") -> null (does not block concrete city/landmark matches)
+ */
+function extractAllowedProvinces(province?: string): Set<string> | null {
+  const raw = (province ?? '').trim();
+  if (!raw) return null;
+  const tokens = raw
+    .split(/[\s、,，/／;；|&和及与至到\-—–~～()（）]+/u)
+    .map((t) => normalizedProvince(t.trim()))
+    .filter(Boolean);
+  const matched = new Set<string>();
+  for (const tok of tokens) {
+    if (STANDARD_PROVINCES.has(tok)) {
+      matched.add(tok);
+    } else {
+      for (const prov of STANDARD_PROVINCES) {
+        if (tok.includes(prov)) matched.add(prov);
+      }
+    }
+  }
+  return matched.size > 0 ? matched : null;
+}
+
+function provinceMatches(candidateProvince: string, inputProvince?: string): boolean {
+  const allowed = extractAllowedProvinces(inputProvince);
+  if (!allowed) return true;
+  return allowed.has(normalizedProvince(candidateProvince));
+}
+
 export function cityGeoAnchor(name: string, province = ''): GeoAnchorMatch | null {
-  const key = HISTORICAL_CITY_NAMES[name] ?? name.replace(/市$/u, '');
-  const hit = CHINA_ADMIN_COORDS[key];
+  const key = HISTORICAL_CITY_NAMES[name] ?? name.replace(/(?:市|区|县)$/u, '');
+  const hit = CHINA_ADMIN_COORDS[key] ?? CHINA_ADMIN_COORDS[name];
   if (!hit || provinceKeys.has(key)) return null;
-  if (province && normalizedProvince(province) !== normalizedProvince(hit.province)) return null;
+  if (!provinceMatches(hit.province, province)) return null;
   return { lng: hit.lng, lat: hit.lat, province: hit.province, region: hit.region,
     coordSource: 'admin-fallback', sceneryTheme: hit.theme };
 }
@@ -1132,15 +1227,16 @@ export function resolveGeoAnchor(input: {
     .filter((v): v is string => Boolean(v && v.trim()))
     .map(cleanName);
 
-  if (Object.hasOwn(UNLOCATED_GEO_NAMES, cleanName(input.ancientName ?? ''))) return null;
-  const city = cityGeoAnchor(cleanName(input.ancientName ?? ''));
-  if (city) return !input.province || normalizedProvince(input.province) === normalizedProvince(city.province) ? city : null;
+  const cleanedAncient = cleanName(input.ancientName ?? '');
+  if (Object.hasOwn(UNLOCATED_GEO_NAMES, cleanedAncient)) return null;
+  const city = cityGeoAnchor(cleanedAncient);
+  if (city) return provinceMatches(city.province, input.province) ? city : null;
 
   // 1. Exact alias match in curated poetry landmark gazetteer
   for (const cand of candidates) {
     for (const entry of POETRY_GEO_LANDMARKS) {
       if (
-        (!input.province || normalizedProvince(entry.province) === normalizedProvince(input.province)) &&
+        provinceMatches(entry.province, input.province) &&
         (
         cleanName(entry.name) === cand ||
         entry.ancientNames.some((alias) => cleanName(alias) === cand)
@@ -1165,7 +1261,7 @@ export function resolveGeoAnchor(input: {
   let bestScore = 0;
   const combined = cleanName(`${input.ancientName ?? ''} ${input.modernName ?? ''}`);
   for (const entry of POETRY_GEO_LANDMARKS) {
-    if (input.province && normalizedProvince(entry.province) !== normalizedProvince(input.province)) continue;
+    if (!provinceMatches(entry.province, input.province)) continue;
     for (const alias of [entry.name, ...entry.ancientNames]) {
       const normalized = cleanName(alias);
       if (normalized.length < 2) continue;
@@ -1188,11 +1284,25 @@ export function resolveGeoAnchor(input: {
     };
   }
 
-  // Prefer a named city in the modern address over a province of equal length.
+  // 3. Match a historical city alias or concrete city/county inside ancientName or modernName
+  const historicalKeys = Object.keys(HISTORICAL_CITY_NAMES).sort((a, b) => b.length - a.length);
+  for (const key of historicalKeys) {
+    if (!cleanedAncient.includes(key)) continue;
+    const anchor = cityGeoAnchor(key, input.province);
+    if (anchor) return anchor;
+  }
+
+  // Prefer a named city/county in the modern address or ancient name over a province of equal length.
   const modern = cleanName(input.modernName ?? '');
-  const keys = Object.keys(CHINA_ADMIN_COORDS).sort((a,b)=>b.length-a.length);
-  for (const key of keys.filter(key=>!provinceKeys.has(key))) {
+  const keys = Object.keys(CHINA_ADMIN_COORDS).sort((a, b) => b.length - a.length);
+  const nonProvinceKeys = keys.filter((key) => !provinceKeys.has(key));
+  for (const key of nonProvinceKeys) {
     if (!modern.includes(key)) continue;
+    const anchor = cityGeoAnchor(key, input.province);
+    if (anchor) return anchor;
+  }
+  for (const key of nonProvinceKeys) {
+    if (!cleanedAncient.includes(key)) continue;
     const anchor = cityGeoAnchor(key, input.province);
     if (anchor) return anchor;
   }
@@ -1202,7 +1312,7 @@ export function resolveGeoAnchor(input: {
   for (const key of keys) {
     if (!adminHaystack.includes(key)) continue;
     const hit = CHINA_ADMIN_COORDS[key];
-    if (input.province && normalizedProvince(input.province) !== normalizedProvince(hit.province)) continue;
+    if (!provinceMatches(hit.province, input.province)) continue;
     return { lng: hit.lng, lat: hit.lat, province: hit.province, region: hit.region,
       coordSource: 'admin-fallback', sceneryTheme: hit.theme };
   }

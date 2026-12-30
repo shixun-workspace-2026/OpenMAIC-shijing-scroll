@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { changeAssetRoots } from '@openmaic/storage/asset/pg';
 import type { Queryable } from '@openmaic/storage/document/pg';
@@ -12,15 +12,23 @@ import {
 } from '@/lib/persistence/poetry-publications';
 import type {
   OwnedPublication,
+  PublicationPage,
   PublicationSummary,
   PublicPublication,
 } from '@/lib/poetry/publication-types';
 import { authDatabase, ensureAuthSchema, type ShijingUser } from './shijing-auth';
 import { accountRoute, accountTransaction, AccountRequestError } from './shijing-account-route';
+import {
+  buildCoverThumbnail,
+  getCachedCoverThumbnail,
+  putCachedCoverThumbnail,
+} from './cover-thumbnail';
 import { copyPublicationAssets, projectPublicScenes } from './poetry-publication-snapshot';
 import { publicationMediaResponse } from './publication-media';
 import { publicationFilmSnapshot } from './poetry-publication-film';
 import { extractCoverFromPublicPayload } from './stage-cover';
+import { ensureStageFirstFrame } from './stage-first-frame';
+import { extractVideoFirstFrame } from './video-first-frame';
 import type { AppDocumentOutline } from '@/lib/document-store/persistence-types';
 
 type Row = Record<string, unknown>;
@@ -246,11 +254,149 @@ async function publish(tx: Queryable, stageId: string, user: ShijingUser, input:
   return { publication: owned(result.rows[0]!) };
 }
 
+const pendingPublicationCovers = new Map<string, Promise<string | null>>();
+
+function firstVideoRefInPayload(rawPayload: unknown): string | null {
+  const saved = (
+    typeof rawPayload === 'string' ? JSON.parse(rawPayload) : rawPayload
+  ) as { scenes?: Array<{ media?: Array<{ kind?: string; ref?: string }> }> } | null;
+  for (const scene of saved?.scenes ?? []) {
+    for (const item of scene.media ?? []) {
+      if (item.kind === 'video' && typeof item.ref === 'string' && item.ref.startsWith('ast_')) {
+        return item.ref;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Self-heal already-published video works whose snapshot predates first-frame cover
+ * extraction (e.g. cover_ref IS NULL and scenes only contain video/audio).
+ * Prefers reusing an already-extracted first-frame JPEG blob matching the video's
+ * content_hash so even servers without FFmpeg get the exact same cover as /mine.
+ */
+async function ensurePublicationFirstFrameCover(
+  persistence: Awaited<ReturnType<typeof getServerPersistenceProvider>>,
+  row: Row,
+): Promise<string | null> {
+  const pubId = String(row.id);
+  const revision = Number(row.revision);
+  const dedupeKey = `${pubId}:${revision}`;
+  const inflight = pendingPublicationCovers.get(dedupeKey);
+  if (inflight) return inflight;
+
+  const task = (async (): Promise<string | null> => {
+    try {
+      const videoRef = firstVideoRefInPayload(row.payload);
+      if (!videoRef) return null;
+      const principal = publicationPrincipal(pubId);
+      const videoEntry = await persistence.pool.query<{ id: string; content_hash: string }>(
+        "SELECT id, content_hash FROM asset_entries WHERE id=$1 AND principal=$2 AND mime LIKE 'video/%'",
+        [videoRef, principal],
+      );
+      const video = videoEntry.rows[0];
+      if (!video) return null;
+
+      // 1. Reuse an already-extracted first-frame JPEG blob for this exact video hash if available
+      let coverHash: string | null = null;
+      let coverBytes: Uint8Array | null = null;
+      const existingPoster = await persistence.pool.query<{ content_hash: string }>(
+        `SELECT e.content_hash
+         FROM asset_entries e
+         JOIN asset_blobs b ON b.content_hash = e.content_hash
+         WHERE e.mime = 'image/jpeg' AND e.meta->>'firstFrameOf' = $1
+         LIMIT 1`,
+        [video.content_hash],
+      );
+      if (existingPoster.rows[0]?.content_hash) {
+        coverHash = existingPoster.rows[0].content_hash;
+      } else {
+        // 2. Fallback: extract first frame directly from the publication's video bytes
+        const resolved = await persistence.assetStore.resolve({ key: principal }, video.id);
+        if (!resolved?.bytes?.byteLength) return null;
+        coverBytes = await extractVideoFirstFrame(resolved.bytes);
+        coverHash = `sha256-${createHash('sha256').update(coverBytes).digest('hex')}`;
+      }
+      if (!coverHash) return null;
+
+      return await persistence.withTransaction(async (tx) => {
+        const current = await tx.query<{
+          cover_ref: string | null;
+          revision: number;
+          asset_ids: string[];
+        }>('SELECT cover_ref, revision, asset_ids FROM shijing_publications WHERE id=$1 FOR UPDATE', [
+          pubId,
+        ]);
+        const cur = current.rows[0];
+        if (!cur || Number(cur.revision) !== revision) return cur?.cover_ref ?? null;
+        if (cur.cover_ref) return cur.cover_ref;
+
+        if (coverBytes) {
+          await tx.query(
+            `INSERT INTO asset_blobs (content_hash, byte_size, bytes, unreferenced_at)
+             VALUES ($1, $2, $3, NULL)
+             ON CONFLICT (content_hash) DO UPDATE SET unreferenced_at = NULL`,
+            [coverHash, coverBytes.byteLength, Buffer.from(coverBytes)],
+          );
+        } else {
+          await tx.query(
+            'UPDATE asset_blobs SET unreferenced_at = NULL WHERE content_hash = $1',
+            [coverHash],
+          );
+        }
+
+        const newCoverId = `ast_${randomBytes(16).toString('hex')}`;
+        await tx.query(
+          `INSERT INTO asset_entries(id, principal, content_hash, mime, meta, revision, created_at, expires_at)
+           VALUES($1, $2, $3, 'image/jpeg', $4::jsonb, 1, $5, now() + interval '1 day')`,
+          [
+            newCoverId,
+            principal,
+            coverHash,
+            JSON.stringify({ kind: 'poster', firstFrameOf: video.content_hash }),
+            Date.now(),
+          ],
+        );
+
+        const nextAssetIds = Array.from(new Set([...(cur.asset_ids ?? []), newCoverId]));
+        await changeAssetRoots(tx, {
+          add: [
+            {
+              rootKind: PUBLICATION_ROOT_KIND,
+              rootId: publicationRootId(pubId, revision),
+              assetIds: nextAssetIds,
+            },
+          ],
+          principals: [principal],
+        });
+
+        await tx.query(
+          'UPDATE shijing_publications SET cover_ref = $2, asset_ids = $3 WHERE id = $1',
+          [pubId, newCoverId, nextAssetIds],
+        );
+        return newCoverId;
+      });
+    } catch {
+      return null;
+    }
+  })().finally(() => {
+    pendingPublicationCovers.delete(dedupeKey);
+  });
+
+  pendingPublicationCovers.set(dedupeKey, task);
+  return task;
+}
+
 export async function handlePublicationRequest(request: Request) {
   return accountRoute(async () => {
     await provider();
     const [stageId, ...extra] = segments(request, '/api/poetry/publications');
     if (extra.length) throw new AccountRequestError(404, '接口不存在。');
+    // Ensure video first-frame poster is materialized before listing cover candidates or publishing.
+    if (stageId && (request.method === 'GET' || request.method === 'POST')) {
+      await ensureStageFirstFrame(stageId).catch(() => null);
+    }
     return accountTransaction(request, {}, async (tx, user) => {
       if (!stageId && request.method === 'GET') {
         const result = await tx.query(
@@ -302,6 +448,77 @@ function page(request: Request) {
     author: params.get('author') ?? '',
   });
 }
+async function queryPlazaPage(
+  persistence: Awaited<ReturnType<typeof provider>>,
+  input: { readonly q: string; readonly author: string; readonly page: number; readonly pageSize: number },
+): Promise<PublicationPage<PublicationSummary>> {
+  const { q, author, page: current, pageSize } = input;
+  const listData = await persistence.withTransaction(async (tx) => {
+    const where = `${live} AND ($1='' OR strpos(lower(p.title),lower($1))>0 OR strpos(lower(p.description),lower($1))>0 OR strpos(lower(p.author_name),lower($1))>0) AND ($2='' OR p.author_name=$2)`;
+    const [total, result, authorRows] = await Promise.all([
+      tx.query(`SELECT count(*)::int AS count ${joins} WHERE ${where}`, [q, author]),
+      tx.query(
+        `SELECT p.* ${joins} WHERE ${where} ORDER BY p.published_at DESC,p.id LIMIT $3 OFFSET $4`,
+        [q, author, pageSize, (current - 1) * pageSize],
+      ),
+      tx.query(
+        `SELECT p.author_name AS name, count(*)::int AS count, max(p.published_at) AS latest ${joins} WHERE ${live} GROUP BY p.author_name ORDER BY count DESC, latest DESC, p.author_name ASC LIMIT 30`,
+      ),
+    ]);
+    return {
+      rows: result.rows,
+      total: Number(total.rows[0]?.count ?? 0),
+      page: current,
+      pageSize,
+      authors: authorRows.rows.map((row) => ({
+        name: String(row.name),
+        count: Number(row.count),
+      })),
+    };
+  });
+  const items = listData.rows.map((row) => {
+    const base = summary(row);
+    if (!base.coverRef) {
+      // Repair missing legacy publication covers in the background so the plaza list never blocks on FFmpeg.
+      void ensurePublicationFirstFrameCover(persistence, row);
+    }
+    return base;
+  });
+  return {
+    items,
+    total: listData.total,
+    page: listData.page,
+    pageSize: listData.pageSize,
+    authors: listData.authors,
+  };
+}
+
+/**
+ * Server-side loader for `/plaza` SSR first paint. Returns `null` cleanly when
+ * the database is not configured or temporarily unavailable so the client can
+ * fall back without crashing SSR.
+ */
+export async function loadInitialPlazaPage(input?: {
+  readonly q?: string;
+  readonly author?: string;
+  readonly page?: number;
+  readonly pageSize?: number;
+}): Promise<PublicationPage<PublicationSummary> | null> {
+  if (!process.env.DATABASE_URL?.trim()) return null;
+  try {
+    const persistence = await provider();
+    const parsed = pageSchema.parse({
+      q: input?.q ?? '',
+      author: input?.author ?? '',
+      page: input?.page ?? 1,
+      pageSize: input?.pageSize ?? 12,
+    });
+    return await queryPlazaPage(persistence, parsed);
+  } catch {
+    return null;
+  }
+}
+
 export async function handlePlazaRequest(request: Request) {
   return accountRoute(async () => {
     const persistence = await provider();
@@ -310,31 +527,10 @@ export async function handlePlazaRequest(request: Request) {
       throw new AccountRequestError(404, '作品不存在。');
     // Retryable post-delete cleanup also covers out-of-band deletion and folder removal.
     await persistence.withTransaction((tx) => cleanupDeletedPublicationsIn(tx));
+    if (!id) {
+      return queryPlazaPage(persistence, page(request));
+    }
     return persistence.withTransaction(async (tx) => {
-      if (!id) {
-        const { page: current, pageSize, q, author } = page(request);
-        const where = `${live} AND ($1='' OR strpos(lower(p.title),lower($1))>0 OR strpos(lower(p.description),lower($1))>0 OR strpos(lower(p.author_name),lower($1))>0) AND ($2='' OR p.author_name=$2)`;
-        const [total, result, authorRows] = await Promise.all([
-          tx.query(`SELECT count(*)::int AS count ${joins} WHERE ${where}`, [q, author]),
-          tx.query(
-            `SELECT p.* ${joins} WHERE ${where} ORDER BY p.published_at DESC,p.id LIMIT $3 OFFSET $4`,
-            [q, author, pageSize, (current - 1) * pageSize],
-          ),
-          tx.query(
-            `SELECT p.author_name AS name, count(*)::int AS count, max(p.published_at) AS latest ${joins} WHERE ${live} GROUP BY p.author_name ORDER BY count DESC, latest DESC, p.author_name ASC LIMIT 30`,
-          ),
-        ]);
-        return {
-          items: result.rows.map(summary),
-          total: Number(total.rows[0]?.count ?? 0),
-          page: current,
-          pageSize,
-          authors: authorRows.rows.map((row) => ({
-            name: String(row.name),
-            count: Number(row.count),
-          })),
-        };
-      }
       const result = await tx.query(
         `SELECT p.* ${joins} WHERE p.id=$1 AND ${live} FOR SHARE OF p`,
         [id],
@@ -354,14 +550,45 @@ export async function handlePlazaRequest(request: Request) {
         return { ...summary(row), scenes: saved.scenes, filmManifest } as PublicPublication;
       }
       if (action !== 'media') throw new AccountRequestError(404, '媒体不存在。');
-      const ref = parse(z.string().min(1).max(2048), new URL(request.url).searchParams.get('ref'));
+      const url = new URL(request.url);
+      const ref = parse(z.string().min(1).max(2048), url.searchParams.get('ref'));
       if (!(row.asset_ids as string[]).includes(ref))
         throw new AccountRequestError(404, '媒体不存在。');
+      const revisionTag = url.searchParams.get('v')?.trim();
+      const cacheable = Boolean(revisionTag && revisionTag === String(row.revision));
+      const wantThumb = url.searchParams.get('thumb') === '1';
+
+      if (wantThumb) {
+        const cacheKey = `plaza:${id}:${ref}:v${String(row.revision)}`;
+        const cached = getCachedCoverThumbnail(cacheKey);
+        if (cached) {
+          return publicationMediaResponse(
+            { mime: cached.contentType, bytes: cached.bytes, revision: Number(row.revision) || 1 },
+            request,
+            { cacheable },
+          );
+        }
+        const resolved = await persistence
+          .assetStoreIn(tx)
+          .resolve({ key: publicationPrincipal(id) }, ref);
+        if (!resolved) throw new AccountRequestError(404, '媒体暂不可用。');
+        if (resolved.mime.startsWith('image/')) {
+          const thumb = await buildCoverThumbnail(resolved.bytes, resolved.mime);
+          putCachedCoverThumbnail(cacheKey, thumb);
+          return publicationMediaResponse(
+            { mime: thumb.contentType, bytes: thumb.bytes, revision: resolved.revision },
+            request,
+            { cacheable },
+          );
+        }
+        return publicationMediaResponse(resolved, request, { cacheable });
+      }
+
       const bytes = await persistence
         .assetStoreIn(tx)
         .resolve({ key: publicationPrincipal(id) }, ref);
       if (!bytes) throw new AccountRequestError(404, '媒体暂不可用。');
-      return publicationMediaResponse(bytes, request);
+      return publicationMediaResponse(bytes, request, { cacheable });
     });
   });
 }

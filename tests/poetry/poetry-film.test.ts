@@ -8,6 +8,7 @@ import {
   extractPoetryFilmFromRun,
   extractPoetryFilmFromScenes,
   hasClassroomVideoClips,
+  isPlaceholderAuthorSubtitle,
 } from '@/lib/poetry/film';
 import { renderPoetryFilmMp4, resolveFfmpegPath } from '@/lib/server/poetry-film-render';
 import type { Scene } from '@/lib/types/stage';
@@ -272,4 +273,79 @@ describe('server poetry film MP4 renderer', () => {
     expect(result.mp4Bytes.subarray(4, 8).toString('ascii')).toBe('ftyp');
     expect(result.totalDurationMs).toBeGreaterThan(8000);
   }, 60_000);
+
+  it('mixes recitation voice with sidechain-ducked BGM and centered lead-in', async () => {
+    const ffmpeg = await resolveFfmpegPath();
+    if (!ffmpeg) return;
+
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+    const clip1 = await readFile(
+      path.join(repoRoot, 'public/poetry/characters/yunjian/video/idle.mp4'),
+    );
+    const bgmSample = await readFile(
+      path.join(repoRoot, 'public/poetry/audio/shijing-bgm-instrumental.m4a'),
+    );
+
+    const result = await renderPoetryFilmMp4({
+      title: '《相思》',
+      subtitle: '唐 · 王维',
+      burnSubtitles: true,
+      includeAudio: true,
+      includeBgm: true,
+      titleAudio: { bytes: bgmSample, ext: 'm4a' },
+      shots: [
+        {
+          verseText: '红豆生南国，春来发几枝。',
+          caption: '南国红豆',
+          clipBytes: clip1,
+          clipExt: 'mp4',
+          audioFiles: [{ bytes: bgmSample, ext: 'm4a' }],
+        },
+      ],
+    });
+
+    expect(result.mp4Bytes.byteLength).toBeGreaterThan(80_000);
+    expect(result.mp4Bytes.subarray(4, 8).toString('ascii')).toBe('ftyp');
+    expect(result.totalDurationMs).toBeGreaterThan(6000);
+  }, 60_000);
+
+  it('never mistakes slide section headings like "原诗" for the poet author', () => {
+    const sceneWithHeading = makeSlideScene({
+      id: 'scene-xiangsi-1',
+      order: 0,
+      title: '红豆生南国',
+      elements: [
+        { id: 'h1', type: 'text', left: 40, top: 40, width: 120, height: 32, content: '<p>原诗</p>' },
+        { id: 't1', type: 'text', left: 60, top: 120, width: 320, height: 80, content: '<p>红豆生南国，秋来发故枝。</p>' },
+        { id: 'v1', type: 'video', left: 460, top: 140, width: 420, height: 240, src: 'ast_xiangsi_1' },
+      ],
+    });
+
+    const manifestNoAuthor = extractPoetryFilmFromScenes(
+      { id: 'stage-xiangsi', name: '《相思》' },
+      [sceneWithHeading],
+      {},
+    );
+    expect(manifestNoAuthor.title).toBe('《相思》');
+    expect(manifestNoAuthor.subtitle).toBe('诗境声画成片');
+    expect(isPlaceholderAuthorSubtitle('原诗', '《相思》')).toBe(true);
+    expect(isPlaceholderAuthorSubtitle('唐 · 王维', '《相思》')).toBe(false);
+
+    const sceneWithAuthor = makeSlideScene({
+      id: 'scene-xiangsi-2',
+      order: 0,
+      title: '红豆生南国',
+      elements: [
+        { id: 'h1', type: 'text', left: 40, top: 40, width: 120, height: 32, content: '<p>原诗</p>' },
+        { id: 'a1', type: 'text', left: 40, top: 80, width: 180, height: 32, content: '<p>唐 · 王维</p>' },
+        { id: 'v1', type: 'video', left: 460, top: 140, width: 420, height: 240, src: 'ast_xiangsi_2' },
+      ],
+    });
+    const manifestWithAuthor = extractPoetryFilmFromScenes(
+      { id: 'stage-xiangsi-2', name: '《相思》' },
+      [sceneWithAuthor],
+      {},
+    );
+    expect(manifestWithAuthor.subtitle).toBe('唐 · 王维');
+  });
 });

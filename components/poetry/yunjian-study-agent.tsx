@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { nanoid } from 'nanoid';
+import { safeCopyText } from '@/lib/utils/clipboard';
 import remarkCjkFriendly from 'remark-cjk-friendly';
 import { defaultRemarkPlugins, Streamdown } from 'streamdown';
 import { AiEvidenceDrawer } from '@/components/poetry/ai-evidence-drawer';
@@ -564,14 +565,11 @@ export function YunjianStudyAgent({
 
   const handleCopy = async (msg: StudyMessage) => {
     const snippet = `【${YUNJIAN_NAME} · ${roleSubtitle}（${subjectLabel}）】\n${msg.content}`;
-    try {
-      await navigator.clipboard.writeText(snippet);
+    if (await safeCopyText(snippet)) {
       setCopiedId(msg.id);
       window.setTimeout(() => {
         setCopiedId((prev) => (prev === msg.id ? null : prev));
       }, 1800);
-    } catch {
-      // Clipboard may be unavailable in restricted contexts.
     }
   };
 

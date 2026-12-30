@@ -1,7 +1,10 @@
 import type { Pool } from 'pg';
 import type { AiChatEvidenceItem } from '@/lib/poetry/ai-chat-logs';
+import { featuredAuthorFor } from '@/lib/poetry/featured-author-aliases';
 import { findGeoLandmarksInText, POETRY_GEO_LANDMARKS } from '@/lib/poetry/geo-gazetteer';
+import { POET_ITINERARIES, type PoetItinerary } from '@/lib/poetry/poet-itineraries';
 import { getServerPersistenceProvider } from '@/lib/persistence/server-provider';
+import { readStoredPoetItinerary } from './poetry-itinerary-cache';
 import { normalizePoetryQuery } from './poetry-library';
 
 export interface ChatKnowledge {
@@ -44,12 +47,87 @@ interface AuthorBioRow {
 }
 
 const POET_BIO_INTENT_RE =
-  /什么时候|何时|年代|朝代|背景|生平|经历|行迹|去过|哪里|地方|代表作|诗风|风格|其他诗|还写过|名篇|哪些诗|为什么|谁|作者|诗人|简介|一生|仕途/;
+  /什么时候|何时|年代|朝代|背景|生平|经历|行迹|去过|哪里|地方|代表作|诗风|风格|其他诗|还写过|名篇|哪些诗|为什么|谁|作者|诗人|简介|一生|仕途|仕宦|做官|任官|任职|为官|当官|官职|贬谪|贬官|游历|足迹|年谱|生卒|字号|哪里人|籍贯|家乡|故乡|出生|去世|晚年|早年/;
+const POET_ITINERARY_INTENT_RE =
+  /做官|任官|任职|为官|当官|官职|仕宦|仕途|贬谪|贬官|行迹|游历|足迹|去过|哪里|地方|生平|经历|一生|晚年|早年|年谱/;
 const OTHER_WORKS_INTENT_RE = /代表作|其他诗|还写过|名篇|哪些诗|还有什么诗/;
 const GEO_INTENT_RE =
   /舆图|地图|地理|风物|景点|名胜|地标|地名|在哪里|哪儿|今何处|位于|坐标|实景|山水/;
 const DYNASTY_PREFIX_RE =
   /^(?:[\[【〔(])?(?:先秦|两汉|汉|魏晋|晋|南北朝|隋|唐|五代|宋|北宋|南宋|金|元|明|清|近代|现代|当代)(?:代|朝)?(?:[\]】〕)])?\s*[·•・\-—\s]+/u;
+
+const KNOWN_POET_ALIASES: ReadonlyArray<{ readonly token: string; readonly canonical: string }> = (() => {
+  const entries = new Map<string, string>();
+  for (const item of POET_ITINERARIES) {
+    entries.set(item.name, item.name);
+  }
+  for (const alias of ['东坡居士', '苏东坡', '东坡', '青莲居士', '易安居士', '稼轩']) {
+    const canonical = featuredAuthorFor(alias);
+    if (canonical) entries.set(alias, canonical);
+  }
+  return [...entries.entries()]
+    .map(([token, canonical]) => ({ token, canonical }))
+    .sort((a, b) => b.token.length - a.token.length);
+})();
+
+const LANDMARK_BY_ID = new Map(POETRY_GEO_LANDMARKS.map((entry) => [entry.id, entry]));
+
+function detectKnownPoetsInText(text: string): string[] {
+  const trimmed = text.trim();
+  if (!trimmed) return [];
+  const found: string[] = [];
+  for (const { token, canonical } of KNOWN_POET_ALIASES) {
+    if (trimmed.includes(token) && !found.includes(canonical)) {
+      found.push(canonical);
+      if (found.length >= 2) break;
+    }
+  }
+  return found;
+}
+
+async function detectQuestionAuthorFallback(pool: Pool, question: string): Promise<string[]> {
+  const known = detectKnownPoetsInText(question);
+  if (known.length > 0) return known;
+  if (!POET_BIO_INTENT_RE.test(question)) return [];
+
+  // Extract a leading 2-4 char poet name before biographical keywords (e.g. "贺知章在哪里做过官")
+  const cleaned = question
+    .trim()
+    .replace(/^(?:请问|帮我|给我|说说|讲讲|聊聊|介绍一下|查一下|关于|那|那么)+/u, '')
+    .trim();
+  const lead = cleaned.match(
+    /^([\p{Script=Han}]{2,4})(?:一生|生平|仕途|仕宦|做官|任官|任职|为官|当官|官职|贬谪|贬官|行迹|游历|去过|在|是|的|都|曾|曾经|写过|有哪些|有什么)/u,
+  )?.[1];
+  if (!lead) return [];
+  const norm = normalizePoetryQuery(lead);
+  if (norm.length < 2) return [];
+  try {
+    const res = await pool.query<{ name?: string }>(
+      'SELECT name FROM poetry_authors WHERE normalized_name = $1 LIMIT 1',
+      [norm],
+    );
+    if (res.rows[0]?.name) return [res.rows[0].name];
+  } catch {
+    // poetry_authors table may be absent in lightweight tests
+  }
+  return [];
+}
+
+function formatItineraryEvidence(itinerary: PoetItinerary): AiChatEvidenceItem {
+  const lines = itinerary.stops.slice(0, 12).map((stop, idx) => {
+    const landmark = stop.landmarkId ? LANDMARK_BY_ID.get(stop.landmarkId) : undefined;
+    const placeName = stop.placeName || landmark?.name || stop.modernName || '待考';
+    const modern = stop.modernName || landmark?.modernName || '';
+    const placeLabel = modern && !modern.includes(placeName) ? `${placeName}（今${modern}）` : placeName;
+    const summary = [stop.stageNote, stop.event].filter(Boolean).join('：');
+    return `${idx + 1}. ${stop.yearLabel} · ${placeLabel} — ${summary}`;
+  });
+  return {
+    source: '诗境舆图诗人行迹库 (poet-itineraries)',
+    title: `${itinerary.dynasty} · ${itinerary.name}（生平与仕宦行迹）`,
+    snippet: [itinerary.summary, ...lines].filter(Boolean).join('\n').slice(0, 1400),
+  };
+}
 
 function buildGeoEvidenceForQuestion(question: string): AiChatEvidenceItem[] {
   const matched = findGeoLandmarksInText(question, 3);
@@ -90,6 +168,7 @@ export async function retrieveChatPoetry(
   const titles = input.titles ?? extractChatPoemTitles(input.question);
   const question = normalizePoetryQuery(input.question);
   const wantPoetBio = authors.length > 0 && POET_BIO_INTENT_RE.test(input.question);
+  const wantPoetItinerary = authors.length > 0 && POET_ITINERARY_INTENT_RE.test(input.question);
   const wantOtherWorks = authors.length > 0 && OTHER_WORKS_INTENT_RE.test(input.question);
   const condition = `($1::text[] = '{}' OR normalized_author = ANY($1::text[]))
     AND (normalized_title = ANY($3::text[]) OR
@@ -100,22 +179,25 @@ export async function retrieveChatPoetry(
   const order = `CASE WHEN normalized_title = ANY($3::text[]) THEN 0 ELSE 1 END,
     char_length(normalized_title), id`;
   const params = [authors, question, titles];
-  const [poems, annotations, authorBios, otherWorks] = await Promise.all([
-    pool
-      .query<KnowledgeRow>(
-        `WITH matches AS (SELECT id, normalized_title, normalized_author, title, author,
+  const [poems, annotations, authorBios, otherWorks, itineraries] = await Promise.all([
+    titles.length > 0 || authors.length > 0
+      ? pool
+          .query<KnowledgeRow>(
+            `WITH matches AS (SELECT id, normalized_title, normalized_author, title, author,
         left((SELECT string_agg(line, E'\n' ORDER BY n)
           FROM jsonb_array_elements_text(paragraphs) WITH ORDINALITY AS lines(line,n)), 2200) AS excerpt,
         'poetry_library' AS source
        FROM poetry_library WHERE ${condition})
        SELECT *, (SELECT count(DISTINCT normalized_author) FROM matches) AS author_count
        FROM matches ORDER BY ${order} LIMIT 2`,
-        params,
-      )
-      .catch(() => ({ rows: [] as KnowledgeRow[] })),
-    pool
-      .query<KnowledgeRow>(
-        `WITH matches AS (SELECT id, normalized_title, normalized_author, title, author,
+            params,
+          )
+          .catch(() => ({ rows: [] as KnowledgeRow[] }))
+      : Promise.resolve({ rows: [] as KnowledgeRow[] }),
+    titles.length > 0 || authors.length > 0
+      ? pool
+          .query<KnowledgeRow>(
+            `WITH matches AS (SELECT id, normalized_title, normalized_author, title, author,
         concat_ws(E'\n',
           CASE WHEN remark <> '' THEN '注释：' || left(remark, 350) END,
           CASE WHEN translation <> '' THEN '译文：' || left(translation, 350) END,
@@ -124,14 +206,15 @@ export async function retrieveChatPoetry(
        FROM poetry_annotations WHERE ${condition})
        SELECT *, (SELECT count(DISTINCT normalized_author) FROM matches) AS author_count
        FROM matches ORDER BY ${order} LIMIT 2`,
-        params,
-      )
-      .catch(() => ({ rows: [] as KnowledgeRow[] })),
+            params,
+          )
+          .catch(() => ({ rows: [] as KnowledgeRow[] }))
+      : Promise.resolve({ rows: [] as KnowledgeRow[] }),
     wantPoetBio
       ? pool
           .query<AuthorBioRow>(
             `SELECT name, dynasty,
-              left(COALESCE(NULLIF(trim(bio), ''), NULLIF(trim(short_bio), ''), ''), 480) AS excerpt
+              left(COALESCE(NULLIF(trim(bio), ''), NULLIF(trim(short_bio), ''), ''), 800) AS excerpt
              FROM poetry_authors
              WHERE normalized_name = ANY($1::text[])
              ORDER BY poem_count DESC, id
@@ -156,6 +239,11 @@ export async function retrieveChatPoetry(
           )
           .catch(() => ({ rows: [] as KnowledgeRow[] }))
       : Promise.resolve({ rows: [] as KnowledgeRow[] }),
+    wantPoetItinerary
+      ? Promise.all(authors.slice(0, 2).map((name) => readStoredPoetItinerary(name).catch(() => null)))
+          .then((list) => list.filter((item): item is PoetItinerary => Boolean(item)))
+          .catch(() => [] as PoetItinerary[])
+      : Promise.resolve([] as PoetItinerary[]),
   ]);
   const rows = [...poems.rows, ...annotations.rows];
   // Without an author, same-title works by different people require clarification.
@@ -185,6 +273,7 @@ export async function retrieveChatPoetry(
         title: row.dynasty ? `${row.dynasty} · ${row.name}（人物小传）` : `${row.name}（人物小传）`,
         snippet: row.excerpt,
       })),
+    ...itineraries.map(formatItineraryEvidence),
     ...otherWorks.rows
       .filter((row) => row.excerpt?.trim())
       .map((row) => ({
@@ -225,21 +314,41 @@ export async function lessonPoetryKnowledge(
     .replace(/的$/u, '')
     .trim();
   const sameLesson = !explicit.length || explicit.some((title) => contextTitles.includes(title));
-  const rawAuthorLine = context.match(/作者\s*[：:]\s*([^\r\n，。；;]+)/u)?.[1];
+  const rawAuthorLine = context.match(/(?:作者|诗人)\s*[：:]\s*([^\r\n，。；;]+)/u)?.[1];
+  const dynastyAuthorMatch = context.match(
+    /(?:^|\n|\s)(?:[\[【〔(])?(?:先秦|两汉|汉|魏晋|南北朝|隋|唐|五代|宋|北宋|南宋|金|元|明|清)(?:代|朝)?(?:[\]】〕)])?\s*[·•・]\s*([\p{Script=Han}]{2,4})(?:\s|$|\n|，|。)/u,
+  )?.[1];
   const lessonAuthor =
     stripDynastyPrefix(rawAuthorLine) ??
     titleLine.match(
       /》\s*(?:[·•—-]\s*)?(?:(?:唐|宋|清|明|元|先秦|汉)\s*[·•—-]\s*)?([\p{Script=Han}]{2,5})\s*$/u,
-    )?.[1];
-  const author =
-    explicit.length && /^[\p{Script=Han}]{2,5}$/u.test(questionAuthor)
-      ? questionAuthor
-      : sameLesson
-        ? lessonAuthor
-        : undefined;
+    )?.[1] ??
+    dynastyAuthorMatch;
+  const explicitAuthor =
+    explicit.length && /^[\p{Script=Han}]{2,5}$/u.test(questionAuthor) ? questionAuthor : undefined;
+
   try {
     const { pool } = await getServerPersistenceProvider(databaseUrl);
-    return await retrieveChatPoetry(pool, { question, titles, authors: author ? [author] : [] });
+    const mentionedPoets = explicitAuthor ? [] : await detectQuestionAuthorFallback(pool, question);
+    const resolvedAuthors = explicitAuthor
+      ? [explicitAuthor]
+      : mentionedPoets.length > 0
+        ? mentionedPoets
+        : sameLesson && lessonAuthor
+          ? [lessonAuthor]
+          : [];
+    // If the user explicitly asks about a different poet (without naming a poem),
+    // focus retrieval on that poet's bio & itinerary rather than forcing the current classroom poem title.
+    const askingDifferentPoet =
+      !explicit.length &&
+      mentionedPoets.length > 0 &&
+      Boolean(lessonAuthor) &&
+      !mentionedPoets.includes(lessonAuthor!);
+    return await retrieveChatPoetry(pool, {
+      question,
+      titles: askingDifferentPoet ? [] : titles,
+      authors: resolvedAuthors,
+    });
   } catch {
     return { promptText: '', evidence: [] };
   }

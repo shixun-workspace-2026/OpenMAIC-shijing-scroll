@@ -13,6 +13,7 @@ import {
   StudyNoteRequestError,
 } from '@/lib/poetry/study-note-client';
 import { useShijingAuth } from '@/lib/store/shijing-auth';
+import { safeRandomUUID } from '@/lib/utils/random-uuid';
 import styles from './study-notes.module.css';
 
 interface Props {
@@ -39,7 +40,7 @@ export function StudyNoteEditor({
   const key = draftKey(ownerId!, poemKey, note?.id ?? 'new');
   const fieldId = useId();
   const initial = (): StudyNoteDraft => ({
-    id: note?.id ?? crypto.randomUUID(),
+    id: note?.id ?? safeRandomUUID(),
     content: note?.content ?? '',
     tag: note?.tag ?? null,
     revision: note?.revision ?? 0,
@@ -296,7 +297,7 @@ export function StudyNoteEditor({
               onClick={() => {
                 if (!window.confirm('请先确认原札记是否已保存。仍要将当前文字另存为一条新札记吗？'))
                   return;
-                setDraft((d) => ({ ...d, id: crypto.randomUUID() }));
+                setDraft((d) => ({ ...d, id: safeRandomUUID() }));
                 setConflict(false);
                 setError('');
               }}

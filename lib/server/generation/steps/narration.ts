@@ -21,6 +21,11 @@ import { resolveTTSModel, slotTTSModel } from '@/lib/server/provider-config';
 import { adapterOptions, type MediaConnection } from '@/lib/server/model-config/media';
 
 import { StepRefusal, type StepContext } from './context';
+import {
+  findCachedRecitationAudio,
+  isCacheableRecitationAudioId,
+  saveCachedRecitationAudio,
+} from '@/lib/server/poetry-recitation-audio';
 
 export interface NarrationInput {
   text: string;
@@ -41,6 +46,8 @@ export interface NarrationInput {
   providerOptions?: Record<string, unknown>;
   /** Filled in as the provider and voice resolve, for the caller's failure log. */
   trace?: { providerId?: string; voice?: string };
+  /** Skip shared PostgreSQL recitation cache (e.g. settings voice preview). */
+  skipServerCache?: boolean;
 }
 
 export type NarrationRefusal =
@@ -171,8 +178,36 @@ export async function synthesizeNarration(
       `registeredVoiceId=${voxcpmRegisteredVoiceId || 'none'}, audioId=${audioId}, textLen=${text.length}`,
   );
 
-  // Generate audio
+  // Generate audio (or reuse permanently persisted PostgreSQL recitation cache)
   authorizeMediaModel(connection, 'tts', config.modelId);
+  const recitationCacheKeyInput =
+    !input.skipServerCache && isCacheableRecitationAudioId(audioId)
+      ? {
+          audioId,
+          providerId: ttsProviderId,
+          modelId: config.modelId,
+          voice: ttsVoice,
+          speed: config.speed,
+          instructions: config.instructions,
+          text,
+        }
+      : null;
+
+  if (recitationCacheKeyInput) {
+    const cached = await findCachedRecitationAudio(recitationCacheKeyInput);
+    if (cached) {
+      ctx.log.info(
+        `TTS cache hit (PostgreSQL): provider=${ttsProviderId}, model=${config.modelId || 'default'}, voice=${ttsVoice}, audioId=${audioId}, bytes=${cached.audioBytes.byteLength}`,
+      );
+      return {
+        audio: cached.audioBytes,
+        format: cached.format,
+        providerId: ttsProviderId,
+        modelId: config.modelId,
+      };
+    }
+  }
+
   const startedAt = Date.now();
   let audio: Uint8Array;
   let format: string;
@@ -197,6 +232,10 @@ export async function synthesizeNarration(
       )
       .catch(() => {});
     throw error;
+  }
+
+  if (recitationCacheKeyInput) {
+    await saveCachedRecitationAudio(recitationCacheKeyInput, audio, format);
   }
 
   void recordGenerationUsage({

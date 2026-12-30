@@ -17,7 +17,7 @@ export function SentenceActions({
   onExcerpt: () => void;
   onActivate?: () => void;
   jump?: { label: string; onSelect: () => void };
-  geography?: { href: string; onSelect?: () => void };
+  geography?: { href: string; label?: string; onSelect?: () => void };
   count?: number;
 }) {
   const [open, setOpen] = useState(false);
@@ -97,7 +97,7 @@ export function SentenceActions({
               geography.onSelect?.();
             }}
           >
-            查看本句地理 ↗
+            {geography.label ?? '查看本句地理'} ↗
           </a>
         )}
         {count > 0 && <small>已收入札记 {count} 处</small>}

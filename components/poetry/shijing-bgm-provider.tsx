@@ -19,6 +19,11 @@ const DEFAULT_VOLUME = 0.22;
 const MIN_VOLUME = 0.04;
 const MAX_VOLUME = 0.65;
 
+export type ShijingBgmDuckMode = 'mute' | 'soft';
+
+const SOFT_DUCK_RATIO = 0.28;
+const SOFT_DUCK_MIN_VOLUME = 0.03;
+
 export interface ShijingBgmContextValue {
   /** User's desired preference (true = wants BGM on when not ducked). */
   readonly enabled: boolean;
@@ -33,7 +38,7 @@ export interface ShijingBgmContextValue {
   readonly toggle: () => void;
   readonly setEnabled: (next: boolean) => void;
   readonly setVolume: (next: number) => void;
-  readonly setDuckReason: (key: string, active: boolean) => void;
+  readonly setDuckReason: (key: string, active: boolean, mode?: ShijingBgmDuckMode) => void;
 }
 
 const ShijingBgmContext = createContext<ShijingBgmContextValue | null>(null);
@@ -79,20 +84,35 @@ export function ShijingBgmProvider({ children }: { readonly children: ReactNode 
   const [playing, setPlaying] = useState(false);
   const [awaitingGesture, setAwaitingGesture] = useState(false);
   const [volume, setVolumeState] = useState(DEFAULT_VOLUME);
-  const [duckKeys, setDuckKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const [duckReasons, setDuckReasons] = useState<ReadonlyMap<string, ShijingBgmDuckMode>>(
+    () => new Map(),
+  );
 
   const fadeRafRef = useRef<number | null>(null);
   const targetVolumeRef = useRef(DEFAULT_VOLUME);
   const enabledRef = useRef(false);
-  const duckedRef = useRef(false);
+  const duckModeRef = useRef<'none' | ShijingBgmDuckMode>('none');
 
-  const ducked = duckKeys.size > 0;
+  const duckMode: 'none' | ShijingBgmDuckMode = useMemo(() => {
+    if (duckReasons.size === 0) return 'none';
+    for (const mode of duckReasons.values()) {
+      if (mode === 'mute') return 'mute';
+    }
+    return 'soft';
+  }, [duckReasons]);
+  const ducked = duckMode === 'mute';
+
+  const effectiveTargetVolume = useCallback((baseVolume: number, mode: 'none' | ShijingBgmDuckMode) => {
+    if (mode === 'mute') return 0;
+    if (mode === 'soft') return Math.max(SOFT_DUCK_MIN_VOLUME, baseVolume * SOFT_DUCK_RATIO);
+    return baseVolume;
+  }, []);
 
   useEffect(() => {
     enabledRef.current = enabled;
-    duckedRef.current = ducked;
+    duckModeRef.current = duckMode;
     targetVolumeRef.current = volume;
-  }, [enabled, ducked, volume]);
+  }, [enabled, duckMode, volume]);
 
   const cancelFade = useCallback(() => {
     if (fadeRafRef.current !== null) {
@@ -133,8 +153,9 @@ export function ShijingBgmProvider({ children }: { readonly children: ReactNode 
     (fadeMs: number) => {
       const audio = getSingletonAudio();
       if (!audio) return;
+      const desiredVolume = effectiveTargetVolume(targetVolumeRef.current, duckModeRef.current);
       if (!audio.paused) {
-        rampVolume(audio, targetVolumeRef.current, fadeMs);
+        rampVolume(audio, desiredVolume, fadeMs);
         return;
       }
       audio.volume = 0;
@@ -143,24 +164,24 @@ export function ShijingBgmProvider({ children }: { readonly children: ReactNode 
       if (playPromise && typeof playPromise.then === 'function') {
         playPromise
           .then(() => {
-            if (!enabledRef.current || duckedRef.current) {
+            if (!enabledRef.current || duckModeRef.current === 'mute') {
               audio.pause();
               audio.volume = 0;
               return;
             }
-            rampVolume(audio, targetVolumeRef.current, fadeMs);
+            rampVolume(audio, effectiveTargetVolume(targetVolumeRef.current, duckModeRef.current), fadeMs);
           })
           .catch(() => {
             // Browser Autoplay Policy blocked ungestured playback on cold load/refresh
-            if (enabledRef.current && !duckedRef.current) {
+            if (enabledRef.current && duckModeRef.current !== 'mute') {
               setAwaitingGesture(true);
             }
           });
       } else {
-        rampVolume(audio, targetVolumeRef.current, fadeMs);
+        rampVolume(audio, desiredVolume, fadeMs);
       }
     },
-    [rampVolume],
+    [effectiveTargetVolume, rampVolume],
   );
 
   const stopPlayback = useCallback(
@@ -209,7 +230,7 @@ export function ShijingBgmProvider({ children }: { readonly children: ReactNode 
     audio.addEventListener('ended', onEnded);
     window.addEventListener('pagehide', onPageHide);
 
-    if (enabledRef.current && !duckedRef.current && document.visibilityState === 'visible') {
+    if (enabledRef.current && duckModeRef.current !== 'mute' && document.visibilityState === 'visible') {
       startPlayback(1000);
     }
 
@@ -222,20 +243,20 @@ export function ShijingBgmProvider({ children }: { readonly children: ReactNode 
     };
   }, [cancelFade, startPlayback]);
 
-  // React to classroom ducking (fade out when classroom audio plays, fade back in when done)
+  // React to classroom ducking (mute during lecture/Q&A, gently soften during poetry recitation)
   useEffect(() => {
     if (!enabledRef.current) return;
-    if (ducked) {
+    if (duckMode === 'mute') {
       stopPlayback(500);
     } else if (document.visibilityState === 'visible') {
-      startPlayback(1000);
+      startPlayback(duckMode === 'soft' ? 550 : 950);
     }
-  }, [ducked, startPlayback, stopPlayback]);
+  }, [duckMode, startPlayback, stopPlayback]);
 
-  // Resume automatically when the tab becomes visible if enabled and not ducked
+  // Resume automatically when the tab becomes visible if enabled and not hard-muted
   useEffect(() => {
     const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible' && enabledRef.current && !duckedRef.current) {
+      if (document.visibilityState === 'visible' && enabledRef.current && duckModeRef.current !== 'mute') {
         startPlayback(1000);
       }
     };
@@ -252,7 +273,7 @@ export function ShijingBgmProvider({ children }: { readonly children: ReactNode 
       const target = event.target as HTMLElement | null;
       // Let the BGM button's own onClick handle playback cleanly without double-triggering
       if (target?.closest?.('[data-shijing-bgm-control]')) return;
-      if (!enabledRef.current || duckedRef.current) return;
+      if (!enabledRef.current || duckModeRef.current === 'mute') return;
       startPlayback(900);
     };
     window.addEventListener('pointerdown', unlock, { capture: true, passive: true });
@@ -278,7 +299,7 @@ export function ShijingBgmProvider({ children }: { readonly children: ReactNode 
           audio.volume = 0;
         }
         setPlaying(false);
-      } else if (!duckedRef.current) {
+      } else if (duckModeRef.current !== 'mute') {
         startPlayback(800);
       }
     },
@@ -289,10 +310,11 @@ export function ShijingBgmProvider({ children }: { readonly children: ReactNode 
   // silent right now -> 1st click plays immediately; audible right now -> 1st click mutes immediately.
   const toggle = useCallback(() => {
     const audio = getSingletonAudio();
-    const isActuallyPlaying = enabledRef.current && !duckedRef.current && Boolean(audio && !audio.paused);
+    const isActuallyPlaying =
+      enabledRef.current && duckModeRef.current !== 'mute' && Boolean(audio && !audio.paused);
     if (isActuallyPlaying) {
       setEnabled(false);
-    } else if (enabledRef.current && duckedRef.current) {
+    } else if (enabledRef.current && duckModeRef.current === 'mute') {
       setEnabled(false);
     } else {
       setEnabled(true);
@@ -310,27 +332,31 @@ export function ShijingBgmProvider({ children }: { readonly children: ReactNode 
         // Ignore storage failures
       }
       const audio = getSingletonAudio();
-      if (audio && !audio.paused && enabledRef.current && !duckedRef.current) {
+      if (audio && !audio.paused && enabledRef.current && duckModeRef.current !== 'mute') {
         cancelFade();
-        audio.volume = clamped;
+        audio.volume = effectiveTargetVolume(clamped, duckModeRef.current);
       }
     },
-    [cancelFade],
+    [cancelFade, effectiveTargetVolume],
   );
 
-  const setDuckReason = useCallback((key: string, active: boolean) => {
-    setDuckKeys((prev) => {
-      const hasKey = prev.has(key);
-      if (active === hasKey) return prev;
-      const next = new Set(prev);
-      if (active) {
-        next.add(key);
-      } else {
-        next.delete(key);
-      }
-      return next;
-    });
-  }, []);
+  const setDuckReason = useCallback(
+    (key: string, active: boolean, mode: ShijingBgmDuckMode = 'mute') => {
+      setDuckReasons((prev) => {
+        const currentMode = prev.get(key);
+        if (active && currentMode === mode) return prev;
+        if (!active && currentMode === undefined) return prev;
+        const next = new Map(prev);
+        if (active) {
+          next.set(key, mode);
+        } else {
+          next.delete(key);
+        }
+        return next;
+      });
+    },
+    [],
+  );
 
   const value = useMemo<ShijingBgmContextValue>(
     () => ({
@@ -383,13 +409,17 @@ export function useShijingBgm(): ShijingBgmContextValue {
  * classroom recitation, lecture TTS, or video playback), and releases the lock
  * cleanly on unmount or when playback pauses.
  */
-export function useShijingBgmDuck(key: string, active: boolean): void {
+export function useShijingBgmDuck(
+  key: string,
+  active: boolean,
+  mode: ShijingBgmDuckMode = 'mute',
+): void {
   const { setDuckReason } = useShijingBgm();
 
   useEffect(() => {
-    setDuckReason(key, active);
+    setDuckReason(key, active, mode);
     return () => {
-      setDuckReason(key, false);
+      setDuckReason(key, false, mode);
     };
-  }, [key, active, setDuckReason]);
+  }, [key, active, mode, setDuckReason]);
 }

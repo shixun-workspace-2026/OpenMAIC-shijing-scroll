@@ -13,6 +13,8 @@ import {
 import styles from './yunjian-figure.module.css';
 
 const poses: readonly YunjianVideoState[] = ['idle', 'lecturing', 'annotating'];
+/** Track personas whose inactive action loops have already been warmed in this tab. */
+const warmedFigurePersonas = new Set<YunjianPersona>();
 
 export function useYunjianPersona() {
   const [persona, setPersona] = useState<YunjianPersona>('female');
@@ -47,6 +49,19 @@ export function YunjianFigure({
   const profile = getYunjianPersona(persona);
   const videos = useRef<Partial<Record<YunjianVideoState, HTMLVideoElement | null>>>({});
   const introFinished = useRef<YunjianPersona | null>(null);
+  const [warmedPersona, setWarmedPersona] = useState<YunjianPersona | null>(() =>
+    warmedFigurePersonas.has(persona) ? persona : null,
+  );
+  const secondaryWarmed = warmedPersona === persona || warmedFigurePersonas.has(persona);
+
+  useEffect(() => {
+    if (warmedFigurePersonas.has(persona)) return;
+    const timer = window.setTimeout(() => {
+      warmedFigurePersonas.add(persona);
+      setWarmedPersona(persona);
+    }, 1800);
+    return () => window.clearTimeout(timer);
+  }, [persona]);
   useEffect(() => {
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const video = videos.current[state];
@@ -99,7 +114,15 @@ export function YunjianFigure({
             loop={!loopStart}
             src={media.src}
             poster={media.poster}
-            preload="none"
+            preload={pose === state || secondaryWarmed ? 'auto' : 'none'}
+            onCanPlay={
+              pose === state && !secondaryWarmed
+                ? () => {
+                    warmedFigurePersonas.add(persona);
+                    setWarmedPersona(persona);
+                  }
+                : undefined
+            }
             onTimeUpdate={
               loopStart
                 ? (e) => {

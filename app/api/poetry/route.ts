@@ -49,7 +49,10 @@ export async function GET(request: NextRequest) {
     if (id) {
       const poem = await readLibraryPoem(id);
       return poem
-        ? Response.json({ poem })
+        ? Response.json(
+            { poem },
+            { headers: { 'Cache-Control': 'public, max-age=600, stale-while-revalidate=3600' } },
+          )
         : Response.json({ error: 'POEM_NOT_FOUND' }, { status: 404 });
     }
     const filters = readLibraryFilters((key) => params.get(key));
@@ -141,7 +144,9 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    return Response.json(literal);
+    return Response.json(literal, {
+      headers: { 'Cache-Control': 'public, max-age=300, stale-while-revalidate=3600' },
+    });
   } catch {
     return Response.json({ error: 'POETRY_LIBRARY_UNAVAILABLE' }, { status: 503 });
   }

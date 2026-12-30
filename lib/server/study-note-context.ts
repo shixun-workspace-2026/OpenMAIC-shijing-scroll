@@ -2,11 +2,12 @@ import { createHash } from 'node:crypto';
 import type { Queryable } from './shijing-auth';
 import { AccountRequestError } from './shijing-account-route';
 import { customPoemFromInput, findPoem } from '@/lib/poetry/catalog';
+import { canonicalPoemNoteKey, normalizePoemNotePart } from '@/lib/poetry/poem-note-key';
 import type { StudyPoemContext } from '@/lib/poetry/study-note-types';
 
 export const noteHash = (value: unknown) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const normal = (s: string) => s.normalize('NFC').replace(/[\s，。！？；：、,.!?;:'"“”‘’]/gu, '');
+const normal = normalizePoemNotePart;
 type Row = Record<string, unknown>;
 const json = (v: unknown): Row => (typeof v === 'string' ? JSON.parse(v) : ((v as Row) ?? {}));
 
@@ -90,7 +91,7 @@ export async function studyPoemContext(
   const poemKey =
     sourceKind === 'legacy'
       ? `legacy-stage:v1:${stageId}`
-      : `poem:v1:${noteHash([normal(title), normal(author), lines.map(normal)])}`;
+      : canonicalPoemNoteKey({ title, author, verses: lines });
   const verses = lines.map((text, index) => ({
     index,
     text,
